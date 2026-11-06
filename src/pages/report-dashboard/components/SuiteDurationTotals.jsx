@@ -8,7 +8,7 @@ const { Text } = Typography
  * One bar per suite: its length is the summed duration of every timed test in
  * the suite, so suites can be compared by the time they consume in a run.
  */
-export default function SuiteDurationTotals({ suites }) {
+export default function SuiteDurationTotals({ suites, scopeLabel = 'отчёта' }) {
   const rows = useMemo(
     () => [...suites].filter((suite) => suite.durationMs > 0).sort((left, right) => right.durationMs - left.durationMs),
     [suites],
@@ -31,7 +31,7 @@ export default function SuiteDurationTotals({ suites }) {
                 <div className="suite-totals-label" title={row.name}>{row.name}</div>
                 <div
                   className="suite-totals-track"
-                  title={`${row.name}: ${formatDuration(row.durationMs)} · ${share}% времени отчёта · тестов с временем: ${row.timed} из ${row.total}`}
+                  title={`${row.name}: ${formatDuration(row.durationMs)} · ${share}% времени ${scopeLabel} · тестов с временем: ${row.timed} из ${row.total}`}
                 >
                   <span className="suite-totals-bar" style={{ width: `${(row.durationMs / max) * 100}%` }} />
                 </div>

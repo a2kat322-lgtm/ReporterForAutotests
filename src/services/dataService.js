@@ -26,7 +26,7 @@ export async function getData(route = { page: 'phases' }) {
     const launches = await getLaunches(workspaceId)
     return { phases: [], reports: [], results: [], launches }
   }
-  if (route.page === 'launch') {
+  if (route.page === 'launch' || route.page === 'launchAnalytics') {
     const launch = await getLaunch(route.launchId)
     return { phases: [], reports: [], results: launch.results, launch: launch.launch }
   }

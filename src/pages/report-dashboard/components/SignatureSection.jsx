@@ -38,7 +38,7 @@ function SignatureTests({ tests }) {
   )
 }
 
-export default function SignatureSection({ signatures, failedTotal }) {
+export default function SignatureSection({ signatures, failedTotal, emptyText = 'В отчёте нет падений' }) {
   const [expandedKeys, setExpandedKeys] = useState([])
   const expanded = expandedKeys.length > 0
 
@@ -83,7 +83,7 @@ export default function SignatureSection({ signatures, failedTotal }) {
             }}
           />
         </>
-      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В отчёте нет падений" />}
+      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />}
     </Card>
   )
 }

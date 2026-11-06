@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Space, Tag, Typography } from 'antd'
-import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, BarChartOutlined, ReloadOutlined } from '@ant-design/icons'
 import ResultsExplorer from '../components/ResultsExplorer'
 import ResultDetailsDrawer from '../components/ResultDetailsDrawer'
 import { envColors, runOriginMeta } from '../constants'
@@ -49,6 +49,7 @@ export default function LaunchReportPage({ launch, results, navigate, reload }) 
           </div>
         </div>
         <Space>
+          <Button icon={<BarChartOutlined />} onClick={() => navigate({ page: 'launchAnalytics', launchId: launch.id })}>Открыть аналитику</Button>
           <Button icon={<ReloadOutlined />} onClick={reload}>Обновить результаты</Button>
         </Space>
       </div>

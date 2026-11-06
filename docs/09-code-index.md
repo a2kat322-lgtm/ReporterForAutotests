@@ -38,12 +38,14 @@
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
 | `utils/reportView.js` | 39 | сводка результатов | `buildReportView` (фильтры, статусы, группировка по наборам) |
 | `utils/testFileParser.js` | 79 | парсер JSON-каталога | `parseTestsFile`; внутренние `cleanString`, `cleanTags`, `normalizeEntry` |
-| `pages/Dashboard.jsx` | 83 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PhaseAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage` |
+| `pages/Dashboard.jsx` | 85 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PhaseAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics` |
 | `pages/PhasesPage.jsx` | 139 | список фаз | `default PhasesPage` |
 | `pages/ReportsPage.jsx` | 117 | отчёты фазы | `default ReportsPage`; внутри `create`, `remove`, колонки |
 | `pages/ReportPage.jsx` | 48 | результаты отчёта | `default ReportPage`; `ResultsExplorer`, импорт архива, drawer деталей |
 | `pages/RunsHistoryPage.jsx` | 186 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
-| `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer` |
+| `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer`, кнопка «Открыть аналитику» |
+| `pages/LaunchAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/launch-analytics/` |
+| `pages/launch-analytics/` | 4 файла, ~270 | аналитика прогона | `LaunchAnalytics.jsx` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `RetriesTable.jsx`, `index.js`; разделы переиспользуются из `report-dashboard` |
 | `pages/ReportDashboard.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/report-dashboard/` |
 | `pages/report-dashboard/` | 21 файл, ~670 | аналитика отчёта | `ReportDashboard.jsx` (композиция страницы), `metrics.js` (`buildReportMetrics`), `constants.js`, `utils.js`; `components/*` — секции (`OwnerSection`, `AnalysisSection`, `SlowTests`) и таблицы/графики |
 | `pages/PhaseAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/phase-analytics/` |
@@ -78,6 +80,7 @@ main.jsx → App.jsx → Dashboard.jsx
                          ├─ ReportPage → ResultsExplorer → ResultsChart, ReportTables → RunDetails
                          ├─ RunsHistoryPage (lazy) → таблица прогонов
                          ├─ LaunchReportPage (lazy) → ResultsExplorer
+                         ├─ LaunchAnalytics (lazy) → launch-analytics/{metrics, RetriesTable} + report-dashboard/*
                          ├─ ReportDashboard (lazy) → report-dashboard/{metrics, components}
                          └─ PhaseAnalytics (lazy) → phase-analytics/components
 ```
@@ -88,7 +91,10 @@ main.jsx → App.jsx → Dashboard.jsx
 `buildReportMetrics` в `pages/report-dashboard/metrics.js`): статусы, эффективный
 pass rate и покрытие, длительности, нормализованные подписи ошибок, владельцев, stale green,
 флаки/ретраи и долг анализа. Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`,
-`recentStatuses`, …) приходят в строке `GET /reports/:id/results`. `PhaseAnalytics` получает
+`recentStatuses`, …) приходят в строке `GET /reports/:id/results`. `LaunchAnalytics` работает по
+тому же принципу на `GET /launches/:launchId`: `buildLaunchMetrics` переиспользует
+`buildReportMetrics` и добавляет wall-clock, параллелизм, уникальные тесты и повторы одного
+`path`; `no_run`, флаки и stale green к одному архиву не применяются. `PhaseAnalytics` получает
 готовый серверный агрегат `GET /phases/:id/analytics`: KPI, тренд, сравнение отчётов, матрицу,
 ошибки, владельцев, наборы, гигиену; клиент только фильтрует и сортирует. Подробный каталог
 метрик — в [11-analytics.md](11-analytics.md).

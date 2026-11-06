@@ -408,10 +408,16 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
   .allure-list-actions{flex:1 0 100%;justify-content:flex-end}
 }
 /* The table widens beyond the standard 1344px column by half of the available
-   extra width (wide: 50% + half the column), while the heading and the back
-   link keep the usual column and indent. */
+   extra width (wide: 50% + half the column). The heading and the back link keep
+   the usual column and indent, while the header actions ride the wider right
+   edge so they line up with the table below. */
 .page-content:has(.allure-report){max-width:none;padding:42px 48px 64px}
-.page-content:has(.allure-report) .report-header{max-width:1344px;margin-inline:auto}
+.page-content:has(.allure-report) .report-header{
+  width:calc(50% + 672px);
+  max-width:100%;
+  margin-inline:auto;
+  padding-left:max(0px,calc((min(100%,calc(50% + 672px)) - 1344px) / 2));
+}
 .page-content:has(.allure-report) .back-link{margin-left:max(0px,calc((100% - 1344px) / 2))}
 @media (max-width:800px){
   .page-content:has(.allure-report){padding:28px 18px}

@@ -14,6 +14,7 @@ const HelpPage = lazy(() => import('./HelpPage'))
 const SettingsPage = lazy(() => import('./SettingsPage'))
 const RunsHistoryPage = lazy(() => import('./RunsHistoryPage'))
 const LaunchReportPage = lazy(() => import('./LaunchReportPage'))
+const LaunchAnalytics = lazy(() => import('./LaunchAnalytics'))
 
 const { Text } = Typography
 
@@ -70,7 +71,8 @@ export default function Dashboard({ route, navigate, colorMode, onToggleTheme, w
     else if (page === 'analytics' && phase && report) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики отчёта…</Text></div>}><ReportDashboard data={data} phase={phase} report={report} navigate={navigate} /></Suspense>
     else if (page === 'runs') content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка истории запусков…</Text></div>}><RunsHistoryPage data={data} navigate={navigate} reload={reload} /></Suspense>
     else if (page === 'launch' && data.launch) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка прогона…</Text></div>}><LaunchReportPage launch={data.launch} results={data.results} navigate={navigate} reload={reload} /></Suspense>
-    else if (page === 'launch') content = <Alert type="warning" showIcon message="Прогон не найден" description="Возможно, он был удалён вместе с рабочим пространством." action={<Button onClick={() => navigate({ page: 'runs' })}>К истории запусков</Button>} />
+    else if (page === 'launchAnalytics' && data.launch) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики прогона…</Text></div>}><LaunchAnalytics launch={data.launch} results={data.results} navigate={navigate} reload={reload} /></Suspense>
+    else if (page === 'launch' || page === 'launchAnalytics') content = <Alert type="warning" showIcon message="Прогон не найден" description="Возможно, он был удалён вместе с рабочим пространством." action={<Button onClick={() => navigate({ page: 'runs' })}>К истории запусков</Button>} />
     else if (page === 'help') content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка инструкции…</Text></div>}><HelpPage navigate={navigate} /></Suspense>
     else if (page !== 'phases' && !phase) content = <Alert type="warning" showIcon message="Фаза не найдена" description="Возможно, запрошенная фаза была удалена." action={<Button onClick={() => navigate({ page: 'phases' })}>Назад к фазам</Button>} />
     else content = <PhasesPage data={data} navigate={navigate} reload={reload} workspaceId={workspaceId} />

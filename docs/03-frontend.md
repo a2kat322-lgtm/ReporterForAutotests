@@ -18,6 +18,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 Роутер — регулярное выражение в `App.jsx`:
 
 ```js
+/^\/runs\/([^/]+)\/analytics\/?$/
 /^\/runs\/([^/]+)\/?$/
 /^\/phase\/(\d+)(?:\/analytics|\/report\/(\d+)(?:\/analytics)?)?\/?$/
 ```
@@ -27,6 +28,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | `/` (любой другой путь) | `phases` | `PhasesPage` | `GET /phases?workspaceId=` |
 | `/runs` | `runs` | `RunsHistoryPage` (ленивый чанк) | `GET /launches?workspaceId=` |
 | `/runs/:launchId` | `launch` | `LaunchReportPage` (ленивый чанк) | `GET /launches/:launchId` |
+| `/runs/:launchId/analytics` | `launchAnalytics` | `LaunchAnalytics` (ленивый чанк) | `GET /launches/:launchId` (аналитика считается на клиенте) |
 | `/settings` | `settings` | `SettingsPage` (ленивый чанк) | без запросов |
 | `/phase/:phaseId` | `reports` | `ReportsPage` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
 | `/phase/:phaseId/analytics` | `phaseAnalytics` | `PhaseAnalytics` (ленивый чанк) | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
@@ -39,7 +41,8 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
   React обновляется сразу, без перезагрузки.
 - При `popstate` маршрут пересчитывается из `location.pathname`.
 - ID фазы и отчёта в URL — числовые (`\d+`), потому что в БД ключи BigInt. `launchId` — строка
-  (UUID или номер CI-сборки), поэтому путь `/runs/:launchId` принимает любые символы, кроме `/`.
+  (UUID или номер CI-сборки), поэтому `/runs/:launchId[/analytics]` принимает любые символы, кроме
+  `/`.
 - Если фаза не найдена, показывается предупреждение с кнопкой «Назад к фазам»; если не найден
   прогон — предупреждение с кнопкой «К истории запусков».
 - Параметр `route.phase` / `route.report` передаётся объектом для мгновенного отображения заголовков
@@ -79,7 +82,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | --- | --- |
 | `phases` | `GET /phases[?workspaceId=]` |
 | `runs` | `GET /launches[?workspaceId=]` |
-| `launch` | `GET /launches/:launchId` |
+| `launch`, `launchAnalytics` | `GET /launches/:launchId` |
 | `reports` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
 | `phaseAnalytics` | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
 | `report`, `analytics` | `GET /reports/:id` (включает `phase`), `GET /reports/:id/results` |
@@ -172,7 +175,8 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
   счётчики `imported/enriched/duplicates`;
 - фильтры на клиенте: поиск по имени файла, `launchId` и проекту, фильтр по окружению и
   мультивыбор по источнику (`ci`/`local`/`unknown`, по умолчанию показаны все);
-- клик по строке (или стрелка) открывает `/runs/:launchId`.
+- клик по строке (или стрелка) открывает `/runs/:launchId`; кнопка-график в строке открывает
+  `/runs/:launchId/analytics`.
 
 ### `LaunchReportPage` — отчёт прогона
 
@@ -181,7 +185,29 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 отчёте прогона всё равно видны. Заголовок показывает файл, окружение, проект, `launchId`,
 длительность, процент прохождения и счётчики импорта; предупреждения импорта выводятся `Alert`-ом.
 Ниже — общий `ResultsExplorer` (донат, фильтры, наборы, «Детали» → `ResultDetailsDrawer`). Если
-архив состоял только из дублей, показывается пояснение, что новых запусков нет.
+архив состоял только из дублей, показывается пояснение, что новых запусков нет. Кнопка
+«Открыть аналитику» ведёт на `/runs/:launchId/analytics`.
+
+### `LaunchAnalytics` — аналитика прогона
+
+Ленивый чанк, данные — тот же `GET /launches/:launchId`; метрики считаются на клиенте из
+`data.results` функцией `buildLaunchMetrics` (`pages/launch-analytics/metrics.js`), которая
+переиспользует `buildReportMetrics` и добавляет специфику одного запуска:
+
+- плитки: запуски и уникальные тесты, процент прохождения, эффективный pass rate,
+  упавшие/сломанные, wall-clock и параллелизм (`Σ duration / wall-clock`), p90, повторы и доля
+  пропусков;
+- обзор статусов без `no_run`, длительности (p50/p90/p95/p99 + гистограмма), суммарная
+  длительность по наборам, владельцы, наборы, самые медленные тесты;
+- «Повторы внутри прогона» — пути, встречающиеся в архиве несколько раз: ход статусов, первый и
+  последний статус, «исправлен повтором» / «регресс»; если повторов нет, раздел показывает пустое
+  состояние;
+- подписи ошибок (Парето) и блок анализа падений;
+- в шапке — окружение, источник прогона, проект, время и явное пояснение, что история других
+  прогонов не учитывается. Кнопки «Показать результаты» и «Обновить».
+
+`no_run`, флаки и stale green в аналитике прогона не показываются: это свойства отчёта или окна,
+а не одного архива.
 
 ### `ReportDashboard` — аналитика отчёта
 
@@ -225,6 +251,7 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `ResultsChart.jsx` | донат результатов | чистая SVG, `stroke-dasharray` на `pathLength="100"`, без библиотеки графиков |
 | `ReportsSummaryChart.jsx` | сводка по отчётам | CSS-полосы, нормализация по максимальному `total` |
 | `pages/report-dashboard/` | аналитика отчёта | `ReportDashboard` (композиция), `metrics.js` (`buildReportMetrics`), секции `OwnerSection` / `AnalysisSection` / `SlowTests` и таблицы/графики в `components/*` |
+| `pages/launch-analytics/` | аналитика прогона | `LaunchAnalytics` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `RetriesTable`; переиспользует компоненты `report-dashboard` |
 | `pages/phase-analytics/` | аналитика фазы | KPI, SVG-тренд, сравнение, CSS-Grid-матрица, ошибки, владельцы, наборы, гигиена; компоненты в `components/*` |
 | `components/charts/` | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart` в отдельных файлах; без внешней chart-библиотеки |
 | `CatalogTableParts.jsx` | колонки каталога | `toDtoPayload()` — только DTO-поля; `getCaseColumns`, `getSuiteColumns` |

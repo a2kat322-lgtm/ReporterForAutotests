@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Button, Card, Empty, Input, Select, Space, Table, Tag, Tooltip, Typography } from 'antd'
-import { ClockCircleOutlined, ReloadOutlined, RightOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons'
+import { BarChartOutlined, ClockCircleOutlined, ReloadOutlined, RightOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons'
 import PageHeading from '../components/PageHeading'
 import { envColors, runOriginMeta, runOriginOptions } from '../constants'
 import { formatDate, formatDuration } from '../utils/format'
@@ -124,10 +124,22 @@ export default function RunsHistoryPage({ data, navigate, reload }) {
     },
     {
       title: '',
-      width: 44,
-      render: () => <Button type="text" icon={<RightOutlined />} aria-label="Открыть отчёт прогона" />,
+      width: 88,
+      render: (_, launch) => (
+        <Space size={0}>
+          <Tooltip title="Аналитика прогона">
+            <Button
+              type="text"
+              icon={<BarChartOutlined />}
+              aria-label="Открыть аналитику прогона"
+              onClick={(event) => { event.stopPropagation(); navigate({ page: 'launchAnalytics', launchId: launch.id }) }}
+            />
+          </Tooltip>
+          <Button type="text" icon={<RightOutlined />} aria-label="Открыть отчёт прогона" />
+        </Space>
+      ),
     },
-  ], [])
+  ], [navigate])
 
   return (
     <>

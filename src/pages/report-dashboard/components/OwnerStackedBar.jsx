@@ -1,7 +1,7 @@
 import { StackedBarChart } from '../../../components/charts'
 import { STATUS_SERIES } from '../constants'
 
-export default function OwnerStackedBar({ data }) {
+export default function OwnerStackedBar({ data, height = 260 }) {
   return (
     <StackedBarChart
       rows={data}
@@ -9,7 +9,7 @@ export default function OwnerStackedBar({ data }) {
       seriesKey="status"
       valueKey="count"
       series={STATUS_SERIES}
-      height={260}
+      height={height}
       horizontal
       normalize
     />

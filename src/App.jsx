@@ -15,10 +15,16 @@ function getRoute() {
   if (pathname === '/help' || pathname === '/help/') return { page: 'help' }
   if (pathname === '/settings' || pathname === '/settings/') return { page: 'settings' }
   if (pathname === '/runs' || pathname === '/runs/') return { page: 'runs' }
-  const launchMatch = pathname.match(/^\/runs\/([^/]+)\/?$/)
-  if (launchMatch) {
+  const launchAnalyticsMatch = pathname.match(/^\/runs\/([^/]+)\/analytics\/?$/)
+  if (launchAnalyticsMatch) {
     // A malformed escape sequence must not white-screen the app; the raw
     // segment then simply resolves to a 404 from the API.
+    let launchId = launchAnalyticsMatch[1]
+    try { launchId = decodeURIComponent(launchId) } catch { /* keep the raw segment */ }
+    return { page: 'launchAnalytics', launchId }
+  }
+  const launchMatch = pathname.match(/^\/runs\/([^/]+)\/?$/)
+  if (launchMatch) {
     let launchId = launchMatch[1]
     try { launchId = decodeURIComponent(launchId) } catch { /* keep the raw segment */ }
     return { page: 'launch', launchId }
@@ -35,6 +41,7 @@ function getPath(route) {
   if (route.page === 'help') return '/help'
   if (route.page === 'settings') return '/settings'
   if (route.page === 'runs') return '/runs'
+  if (route.page === 'launchAnalytics') return `/runs/${encodeURIComponent(route.launchId || route.launch.id)}/analytics`
   if (route.page === 'launch') return `/runs/${encodeURIComponent(route.launchId)}`
   if (route.page === 'phaseAnalytics') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}/analytics`
   if (route.page === 'reports') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}`
