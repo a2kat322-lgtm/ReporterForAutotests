@@ -37,7 +37,7 @@ function AttachmentImage({ url, name }) {
   return <Image src={url} alt={name} width={180} onError={() => setExpired(true)} />
 }
 
-function AttachmentList({ attachments }) {
+export function AttachmentList({ attachments }) {
   if (!attachments?.length) return null
   return (
     <div className="attachment-list">
@@ -90,7 +90,9 @@ function LinkChip({ link }) {
   )
 }
 
-function LinkList({ links }) {
+// Exported for the experimental report view: the details pane shows the same
+// link chips (TMS/issue) in its header instead of inside the drawer.
+export function LinkList({ links }) {
   if (!links?.length) return null
   return (
     <div className="detail-links">
@@ -99,7 +101,9 @@ function LinkList({ links }) {
   )
 }
 
-function StepNode({ step }) {
+// Exported for the experimental report view, which renders the same step tree
+// inline in the details pane instead of opening a drawer.
+export function StepNode({ step }) {
   const [expanded, setExpanded] = useState(true)
   const children = Array.isArray(step.steps) ? step.steps : []
   const attachments = Array.isArray(step.attachments) ? step.attachments : []

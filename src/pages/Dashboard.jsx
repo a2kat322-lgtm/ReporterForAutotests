@@ -11,6 +11,7 @@ import ReportsPage from './ReportsPage'
 const PhaseAnalytics = lazy(() => import('./PhaseAnalytics'))
 const ReportDashboard = lazy(() => import('./ReportDashboard'))
 const HelpPage = lazy(() => import('./HelpPage'))
+const SettingsPage = lazy(() => import('./SettingsPage'))
 const RunsHistoryPage = lazy(() => import('./RunsHistoryPage'))
 const LaunchReportPage = lazy(() => import('./LaunchReportPage'))
 
@@ -62,7 +63,8 @@ export default function Dashboard({ route, navigate, colorMode, onToggleTheme, w
   if (error) {
     content = <Alert type="error" showIcon message={error} action={<Button onClick={() => { setError(null); reload() }}>Повторить</Button>} />
   } else if (data) {
-    if (page === 'phaseAnalytics' && phase) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики фазы…</Text></div>}><PhaseAnalytics data={data} phase={phase} navigate={navigate} reload={reload} /></Suspense>
+    if (page === 'settings') content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка настроек…</Text></div>}><SettingsPage /></Suspense>
+    else if (page === 'phaseAnalytics' && phase) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики фазы…</Text></div>}><PhaseAnalytics data={data} phase={phase} navigate={navigate} reload={reload} /></Suspense>
     else if (page === 'reports' && phase) content = <ReportsPage data={data} phase={phase} navigate={navigate} reload={reload} workspaceId={workspaceId} />
     else if (page === 'report' && phase && report) content = <ReportPage data={data} phase={phase} report={report} navigate={navigate} reload={reload} />
     else if (page === 'analytics' && phase && report) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики отчёта…</Text></div>}><ReportDashboard data={data} phase={phase} report={report} navigate={navigate} /></Suspense>

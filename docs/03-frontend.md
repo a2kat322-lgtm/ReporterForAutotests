@@ -27,6 +27,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | `/` (любой другой путь) | `phases` | `PhasesPage` | `GET /phases?workspaceId=` |
 | `/runs` | `runs` | `RunsHistoryPage` (ленивый чанк) | `GET /launches?workspaceId=` |
 | `/runs/:launchId` | `launch` | `LaunchReportPage` (ленивый чанк) | `GET /launches/:launchId` |
+| `/settings` | `settings` | `SettingsPage` (ленивый чанк) | без запросов |
 | `/phase/:phaseId` | `reports` | `ReportsPage` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
 | `/phase/:phaseId/analytics` | `phaseAnalytics` | `PhaseAnalytics` (ленивый чанк) | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
 | `/phase/:phaseId/report/:reportId` | `report` | `ReportPage` | `GET /reports/:id`, `GET /reports/:id/results` |
@@ -51,6 +52,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | `route` | `App.jsx` | URL |
 | `colorMode` (`dark`/`light`) | `App.jsx` | `localStorage["reporter-for-autotests-theme"]`, по умолчанию `dark` |
 | `workspaceId` | `App.jsx` | `localStorage["reporter-for-autotests-workspace"]` |
+| `settings` (`experimentalTables`) | `SettingsProvider` (`src/settings/SettingsContext.jsx`) | `localStorage["reporter-for-autotests-settings"]`, по умолчанию `false` |
 | `data`, `error`, `loadToken` | `Dashboard.jsx` | — (перезагрузка по кнопке/маршруту) |
 | `workspaces`, `workspacesToken` | `Dashboard.jsx` | — (перезагрузка после create/delete) |
 | Состояние модальных окон, выбора, поиска | соответствующие страницы/компоненты | — |
@@ -149,6 +151,17 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - Кнопки: «Импорт allure-results» (модалка `AllureUploadModal` → `POST /allure/import`; в форме
   задаются окружение и источник прогона), «Открыть аналитику», «Обновить результаты».
 
+Если в «Настройках» включён **«Allure style таблицы»** (`settings.experimentalTables`),
+`ResultsExplorer` вместо доната и раскрывающейся таблицы рендерит `report-experimental/ExperimentalReportView`:
+слева — дерево наборов с поиском, сортировкой по порядку/имени/длительности/статусу, чипами статусов
+и фильтром по меткам; справа — карточка выбранного кейса с вкладками «Обзор» (метаданные, шаги из
+`GET /results/:resultId/details`, вложения, стектрейс и форма причины падения), «История» и «Повторы».
+В шапке карточки выводятся ссылки TMS (`details.links` с `type = "tms"`): с URL — как ссылка, без URL —
+как статичный чип с идентификатором. Ширина правой панели меняется перетаскиванием разделителя
+(процент от ширины блока, хранится в `localStorage["reporter-for-autotests-report-split"]`);
+двойной клик по разделителю сбрасывает её, стрелки ←/→ двигают разделитель с клавиатуры.
+Настройка хранится в браузере и относится и к отчёту фазы, и к отчёту прогона.
+
 ### `RunsHistoryPage` — история запусков
 
 Список загруженных архивов `allure-results` рабочего пространства (`GET /launches`).
@@ -201,10 +214,12 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 
 | Компонент | Назначение | Ключевые детали |
 | --- | --- | --- |
-| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление), переключатель темы, навигация «Тестовые фазы» / «История запусков», заглушки остальных разделов |
+| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление), переключатель темы, навигация «Тестовые фазы» / «История запусков» / «Настройки», заглушка «Тестовые наборы» |
 | `PageHeading.jsx` | заголовок страницы | `eyebrow`, `title`, `description`, слот `action` |
 | `StatusTag.jsx` | статус теста | `passed/failed/broken/skipped/no_run` → цвет и иконка |
-| `ResultsExplorer.jsx` | результаты отчёта/прогона | общий блок: `ResultsChart`, четыре фильтра, счётчик «Показано …», `SuiteTable`; фильтры локальны для страницы |
+| `ResultsExplorer.jsx` | результаты отчёта/прогона | общий блок: `ResultsChart`, четыре фильтра, счётчик «Показано …», `SuiteTable`; при включённой настройке — `ExperimentalReportView`; фильтры локальны для страницы |
+| `report-experimental/` | Allure-style вид отчёта | `ExperimentalReportView` (фильтры, сортировка, выбор кейса), `SuiteTree` (дерево наборов), `TestDetailsPane` (вкладки, шаги, форма падения), `meta.jsx` (статусы и длительности) |
+| `SettingsPage.jsx` | настройки | тумблер «Allure style таблицы» через `useSettings()` |
 | `ReportTables.jsx` | таблицы отчёта | `SuiteTable`, `CaseTable`, бейджи статусов набора, fallback `getDurationMs` |
 | `RunDetails.jsx` | детали запуска | `Descriptions`; `FailureFeedbackFields` — `Select` причин + комментарий с сохранением по `onChange`/`onBlur` |
 | `ResultsChart.jsx` | донат результатов | чистая SVG, `stroke-dasharray` на `pathLength="100"`, без библиотеки графиков |

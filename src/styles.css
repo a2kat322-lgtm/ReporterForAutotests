@@ -301,3 +301,136 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .launch-import-summary{margin-top:8px}
 .launch-warning{margin-bottom:12px}
 
+/* Settings */
+.settings-card{max-width:780px;background:var(--surface);border-color:var(--border)}
+.settings-row{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.settings-row-copy{min-width:0}
+.settings-row-hint{display:block;margin-top:4px;max-width:560px;line-height:1.5}
+.settings-note{margin-top:20px}
+
+/* Experimental report view: Allure-like suite tree + details pane. Enabled by
+   the "Allure style таблицы" switch on the settings page. */
+.allure-view{width:calc(50% + 672px);max-width:100%;margin-inline:auto}
+.allure-report{display:flex;align-items:stretch;width:100%;height:max(560px,calc(100vh - 310px));border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+.allure-pane{min-width:0;min-height:0}
+.allure-pane-list{display:flex;flex:1 1 0;min-width:280px;flex-direction:column}
+.allure-pane-detail{display:flex;flex:0 0 var(--allure-split,42%);flex-direction:column;min-width:280px;max-width:calc(100% - 290px);overflow:hidden}
+.allure-splitter{position:relative;flex:0 0 10px;background:transparent;cursor:col-resize;touch-action:none}
+.allure-splitter::after{content:'';position:absolute;top:0;bottom:0;left:calc(50% - .5px);width:1px;background:var(--border);transition:left .15s ease,width .15s ease,background .15s ease}
+.allure-splitter::before{content:'';position:absolute;top:50%;left:50%;z-index:1;width:8px;height:36px;transform:translate(-50%,-50%);background-image:radial-gradient(circle,var(--text-dim) 1px,transparent 1.2px);background-size:4px 5px;background-position:0 1px;opacity:.55;pointer-events:none;transition:opacity .15s ease}
+.allure-splitter:hover::before,.allure-splitter:focus-visible::before,.allure-report.is-resizing .allure-splitter::before{opacity:.95}
+.allure-splitter:hover::after,.allure-splitter:focus-visible::after,.allure-report.is-resizing .allure-splitter::after{left:calc(50% - 1.5px);width:3px;background:#8b5cf6}
+.allure-splitter:focus-visible{outline:none}
+.allure-report.is-resizing{user-select:none}
+.allure-list-head{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.allure-list-title{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:800;letter-spacing:-.2px;white-space:nowrap}
+.allure-list-total{padding:1px 7px;border-radius:999px;background:var(--table-head);color:var(--text-dim);font-size:11px;font-weight:600}
+.allure-list-actions{display:flex;flex:1;flex-wrap:wrap;min-width:0;align-items:center;justify-content:flex-end;gap:4px}
+.allure-search{flex:0 1 180px;width:180px;min-width:120px;max-width:100%}
+.allure-columns{display:flex;flex:none;align-items:center;gap:8px;padding:6px 12px 6px 34px;border-bottom:1px solid var(--border);background:var(--surface-alt);color:var(--text-dim);font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.allure-sort{display:inline-flex;align-items:center;gap:3px;padding:0;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}
+.allure-sort:hover,.allure-sort.active{color:var(--text)}
+.allure-sort .anticon{font-size:9px}
+.allure-sort-idle{opacity:.25}
+.allure-col-order{flex:none;width:84px;justify-content:flex-start}
+.allure-col-name{flex:1;min-width:0;justify-content:flex-start}
+.allure-col-duration{flex:none;width:90px;justify-content:flex-end}
+.allure-col-status{flex:none;width:56px;justify-content:flex-end}
+.allure-filters{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border);color:var(--text-dim);font-size:11px}
+.allure-filter-label{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.allure-filter-label-marks{margin-left:6px}
+.allure-status-filter{display:flex;gap:4px}
+.allure-status-chip{min-width:20px;height:20px;padding:0 4px;border:0;border-radius:4px;font-size:10.5px;font-weight:800;line-height:1;cursor:pointer;opacity:.32;transition:opacity .15s ease}
+.allure-status-chip:hover{opacity:.7}
+.allure-status-chip.on{opacity:1}
+.allure-marks{flex:1;min-width:110px;max-width:220px}
+.allure-list{flex:1;min-height:0;overflow:auto;padding:4px 0 10px}
+.allure-list-empty{padding:28px;text-align:center}
+.allure-suite-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.allure-suite-row:hover{background:var(--table-head)}
+.allure-suite-caret{flex:none;font-size:10px;color:var(--text-dim);transition:transform .15s ease}
+.allure-suite-caret.is-collapsed{transform:rotate(-90deg)}
+.allure-suite-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:700}
+.allure-suite-counts{display:flex;flex:none;gap:3px;padding-left:0}
+.allure-count-chip{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 3px;border-radius:3px;font-size:10px;font-weight:800;line-height:1}
+.allure-test-row{display:flex;align-items:center;gap:8px;width:100%;padding:5px 12px 5px 34px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;content-visibility:auto;contain-intrinsic-size:32px}
+.allure-test-row:hover{background:var(--table-head)}
+.allure-test-row.selected{background:color-mix(in srgb,#facc15 16%,transparent);box-shadow:inset 2px 0 0 #facc15}
+.allure-test-order{display:flex;flex:none;align-items:center;gap:6px;width:84px;color:var(--text-dim);font-size:11.5px;font-variant-numeric:tabular-nums}
+.allure-test-order .anticon{flex:none}
+.allure-test-order-number{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.allure-test-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+.allure-test-duration{flex:none;width:90px;text-align:right;color:var(--text-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.allure-test-status-cell{flex:none;width:56px}
+.allure-detail{display:flex;flex-direction:column;height:100%;min-height:0}
+.allure-detail-head{flex:none;padding:12px 18px 0;border-bottom:1px solid var(--border)}
+.allure-detail-path{display:block;margin-bottom:10px;font-size:11.5px}
+.allure-detail-title-row{display:flex;align-items:center;gap:10px;min-width:0;margin-bottom:8px}
+.allure-detail-title{min-width:0;margin:0!important;overflow:hidden;font-size:20px!important;line-height:1.25!important;letter-spacing:-.4px;text-overflow:ellipsis;white-space:nowrap}
+.allure-status-badge{display:inline-flex;flex:none;align-items:center;gap:6px;padding:3px 9px;border-radius:6px;color:color-mix(in srgb,var(--allure-status) 62%,var(--text));font-size:11.5px;font-weight:800}
+.allure-status-badge .anticon{font-size:12px}
+.allure-detail-tms{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.allure-detail-tms-label{color:var(--text-dim);font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.allure-detail-tms .detail-links{margin:0}
+.allure-detail-tms .detail-link{padding:3px 8px;border-radius:6px;font-size:11.5px}
+.allure-tabs{display:flex;flex:1;flex-direction:column;min-height:0}
+.allure-tabs .ant-tabs-nav{margin:0;padding:0 18px}
+.allure-tabs .ant-tabs-tab{padding:10px 0;font-size:13px}
+.allure-tabs .ant-tabs-content-holder{min-height:0;overflow:auto}
+.allure-tabs .ant-tabs-tabpane{padding:16px 18px 24px}
+.allure-meta{display:grid;grid-template-columns:96px minmax(0,1fr);gap:7px 12px;margin:0 0 14px;font-size:12.5px;line-height:1.45}
+.allure-meta dt{color:var(--text-dim)}
+.allure-meta dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.allure-section{margin-top:18px}
+.allure-section-title{margin-bottom:8px;color:var(--text);font-size:13px;font-weight:700}
+.allure-feedback{margin:14px 0 4px;padding:12px;border:1px solid rgba(251,113,133,.35);border-radius:10px;background:rgba(251,113,133,.08)}
+.allure-feedback-hint{display:block;margin-bottom:10px;font-size:11.5px;line-height:1.45}
+.allure-feedback .ant-select,.allure-feedback .ant-input{width:100%!important;min-width:0!important}
+.allure-pre{max-height:280px;margin:0;padding:10px 12px;overflow:auto;border-radius:8px;background:var(--table-head);color:var(--text);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.allure-parameters{display:flex;flex-direction:column;gap:4px}
+.allure-parameter{display:grid;grid-template-columns:minmax(0,.5fr) minmax(0,1fr);gap:10px;padding:4px 0;border-bottom:1px dashed var(--border);font-size:12px}
+.allure-parameter-name{color:var(--text-dim);overflow-wrap:anywhere}
+.allure-parameter-value{overflow-wrap:anywhere}
+.allure-history{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.allure-history-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.allure-history-caption{margin-left:6px;font-size:11px}
+.allure-tags-row{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px}
+.allure-footnote{display:block;margin-top:12px;font-size:11.5px;line-height:1.5}
+.allure-filter-popover{display:flex;flex-direction:column;gap:8px;width:280px}
+.allure-filter-popover .ant-typography{font-size:11px}
+@media (max-width:900px){
+  .allure-report{display:flex;flex-direction:column;height:auto}
+  .allure-pane-list{max-height:52vh;min-width:0;border-bottom:1px solid var(--border)}
+  .allure-splitter{display:none}
+  .allure-pane-detail{flex:0 0 auto;height:520px;min-width:0;max-width:none}
+  .allure-list-head{flex-wrap:wrap}
+  .allure-search{flex:0 0 100%;width:100%;max-width:none}
+  .allure-list-actions{flex:1 0 100%;justify-content:flex-end}
+}
+/* The table widens beyond the standard 1344px column by half of the available
+   extra width (wide: 50% + half the column), while the heading and the back
+   link keep the usual column and indent. */
+.page-content:has(.allure-report){max-width:none;padding:42px 48px 64px}
+.page-content:has(.allure-report) .report-header{max-width:1344px;margin-inline:auto}
+.page-content:has(.allure-report) .back-link{margin-left:max(0px,calc((100% - 1344px) / 2))}
+@media (max-width:800px){
+  .page-content:has(.allure-report){padding:28px 18px}
+}
+/* Light theme: the shared input/select rules in the base stylesheet are
+   hard-coded for the dark theme. Reset the common controls globally so the
+   report search field, "Метки", the failure reason and the analysis comment
+   are readable on a light page as well. */
+:root[data-theme="light"] .ant-input,
+:root[data-theme="light"] .ant-input-affix-wrapper,
+:root[data-theme="light"] .ant-input-number,
+:root[data-theme="light"] .ant-picker,
+:root[data-theme="light"] .ant-select-selector{background:#fff!important;border-color:#d9dce5!important;color:#20212a!important}
+:root[data-theme="light"] .ant-input::placeholder,
+:root[data-theme="light"] .ant-select-selection-placeholder{color:#9295a3!important}
+:root[data-theme="light"] .ant-picker-input>input{color:#20212a!important}
+:root[data-theme="light"] .ant-select-arrow,
+:root[data-theme="light"] .ant-select-clear{color:#737684!important}
+:root[data-theme="light"] .ant-select-focused .ant-select-selector,
+:root[data-theme="light"] .ant-input-affix-wrapper-focused,
+:root[data-theme="light"] .ant-picker-focused{border-color:#8b5cf6!important}
+

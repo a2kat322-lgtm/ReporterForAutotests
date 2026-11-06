@@ -6,7 +6,7 @@ import { createWorkspace, deleteWorkspace } from '../services/dataService'
 const { Header, Sider, Content } = Layout
 const { Text } = Typography
 
-const pageTitles = { phases: 'Тестовые фазы', runs: 'История запусков', help: 'Как подключить отчёт' }
+const pageTitles = { phases: 'Тестовые фазы', runs: 'История запусков', help: 'Как подключить отчёт', settings: 'Настройки' }
 
 export default function Shell({ children, route, navigate, colorMode, onToggleTheme, workspaces, workspaceId, onSelectWorkspace, onReloadWorkspaces }) {
   const { message, modal } = App.useApp()
@@ -108,7 +108,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
           <button className="nav-item muted" disabled aria-disabled="true" title={sidebarCollapsed ? 'Тестовые наборы — Скоро' : undefined}><CodeOutlined /> <span className="nav-label">Тестовые наборы</span> <span className="soon">Скоро</span></button>
           <button className={route.page === 'runs' || route.page === 'launch' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'runs' })} title={sidebarCollapsed ? 'История запусков' : undefined}><ClockCircleOutlined /> <span className="nav-label">История запусков</span></button>
         </nav>
-        <div className="sidebar-bottom"><button className="nav-item muted" disabled aria-disabled="true" title={sidebarCollapsed ? 'Настройки — Скоро' : undefined}><SettingOutlined /> <span className="nav-label">Настройки</span> <span className="soon">Скоро</span></button></div>
+        <div className="sidebar-bottom"><button className={route.page === 'settings' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'settings' })} title={sidebarCollapsed ? 'Настройки' : undefined}><SettingOutlined /> <span className="nav-label">Настройки</span></button></div>
         <Tooltip title={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} placement="right">
           <button className="sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'}>
             {sidebarCollapsed ? <RightOutlined /> : <LeftOutlined />}

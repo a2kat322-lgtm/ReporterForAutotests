@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Empty, Spin, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { AttachmentList, LinkList, StepNode } from '../ResultDetailsDrawer'
+import { FailureFeedbackFields } from '../RunDetails'
+import { getResultDetails } from '../../services/dataService'
+import { formatDate } from '../../utils/format'
+import { formatTestDuration, getStatusMeta, StatusBadge } from './meta'
+
+const { Text, Title } = Typography
+
+/**
+ * Details are fetched per run and cached for the lifetime of the pane: flipping
+ * between cases should not re-download the same step tree. A cancelled request
+ * never writes into the cache or state.
+ */
+function useResultDetails(resultId) {
+  const cache = useRef(new Map())
+  const [state, setState] = useState({ loading: false, error: null, details: null })
+
+  useEffect(() => {
+    if (resultId == null) {
+      setState({ loading: false, error: null, details: null })
+      return undefined
+    }
+    if (cache.current.has(resultId)) {
+      setState({ loading: false, error: null, details: cache.current.get(resultId) })
+      return undefined
+    }
+
+    let cancelled = false
+    setState({ loading: true, error: null, details: null })
+    getResultDetails(resultId)
+      .then((details) => {
+        cache.current.set(resultId, details)
+        if (!cancelled) setState({ loading: false, error: null, details })
+      })
+      .catch((error) => {
+        if (!cancelled) setState({ loading: false, error: error.message || 'Не удалось загрузить детали', details: null })
+      })
+    return () => { cancelled = true }
+  }, [resultId])
+
+  return state
+}
+
+function StatusDots({ statuses, caption }) {
+  if (!statuses.length) return null
+  return (
+    <div className="allure-history">
+      {statuses.map((status, index) => {
+        const meta = getStatusMeta(status)
+        return (
+          <Tooltip key={`${status}-${index}`} title={meta.label}>
+            <span className="allure-history-dot" style={{ background: meta.color }} />
+          </Tooltip>
+        )
+      })}
+      {caption ? <Text type="secondary" className="allure-history-caption">{caption}</Text> : null}
+    </div>
+  )
+}
+
+function Overview({ test, details, loading, error, reload }) {
+  const steps = Array.isArray(details?.steps) ? details.steps : []
+  const attachments = Array.isArray(details?.attachments) ? details.attachments : []
+  const parameters = Array.isArray(details?.parameters) ? details.parameters : []
+  const trace = details?.statusDetails?.trace
+  const isFailure = test.status === 'failed' || test.status === 'broken'
+  const tags = Array.isArray(test.tags) ? test.tags : []
+
+  return (
+    <>
+      <dl className="allure-meta">
+        <dt>Длительность</dt><dd>{formatTestDuration(test.durationMs)}</dd>
+        <dt>Набор</dt><dd>{test.suiteName || '—'}</dd>
+        <dt>Владелец</dt><dd>{test.owner || '—'}</dd>
+        <dt>Эпик</dt><dd>{test.epic || '—'}</dd>
+        <dt>Контур</dt><dd>{test.circuit || '—'}</dd>
+        <dt>Ответственность</dt><dd>{test.fullResponsibility || '—'}</dd>
+        <dt>Запуск</dt><dd>{formatDate(test.startDate, true)}</dd>
+        <dt>Теги</dt>
+        <dd>{tags.length ? tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : '—'}</dd>
+      </dl>
+
+      {isFailure && test.resultId != null ? (
+        <section className="allure-feedback">
+          <div className="allure-section-title">Обратная связь по падению</div>
+          <Text type="secondary" className="allure-feedback-hint">
+            Причина и комментарий сохраняются сразу и видны в обычной таблице отчёта.
+          </Text>
+          <FailureFeedbackFields key={test.rowKey} test={test} reload={reload} />
+        </section>
+      ) : null}
+
+      {isFailure && test.message ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Сообщение об ошибке</div>
+          <pre className="allure-pre">{test.message}</pre>
+        </section>
+      ) : null}
+
+      <section className="allure-section">
+        <div className="allure-section-title">Выполнение</div>
+        {test.resultId == null ? (
+          <Text type="secondary">Кейс ещё не запускался — шагов нет.</Text>
+        ) : loading ? (
+          <Spin size="small" />
+        ) : error ? (
+          <Alert type="error" showIcon message={error} />
+        ) : steps.length ? (
+          <ol className="step-list">
+            {steps.map((step, index) => <StepNode key={index} step={step} />)}
+          </ol>
+        ) : (
+          <Text type="secondary">
+            Шагов нет: они появляются только из импорта allure-results.
+          </Text>
+        )}
+      </section>
+
+      {parameters.length ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Параметры</div>
+          <div className="allure-parameters">
+            {parameters.map((parameter, index) => (
+              <div key={`${parameter.name}-${index}`} className="allure-parameter">
+                <span className="allure-parameter-name">{parameter.name}</span>
+                <span className="allure-parameter-value">{parameter.value}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {attachments.length ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Вложения</div>
+          <AttachmentList attachments={attachments} />
+        </section>
+      ) : null}
+
+      {trace ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Стектрейс</div>
+          <pre className="result-trace">{trace}</pre>
+        </section>
+      ) : null}
+    </>
+  )
+}
+
+function History({ test }) {
+  if (test.runCount == null) {
+    return (
+      <Alert
+        type="info"
+        showIcon
+        message="История запусков недоступна в отчёте отдельного прогона"
+        description="Откройте отчёт фазы: там строки объединены с каталогом, и для кейса видна динамика запусков."
+      />
+    )
+  }
+  if (!test.runCount) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В отчёте нет запусков этого кейса" />
+  }
+
+  // recentStatuses is newest-first; the timeline reads left to right.
+  const statuses = Array.isArray(test.recentStatuses) ? [...test.recentStatuses].reverse() : []
+
+  return (
+    <>
+      <dl className="allure-meta">
+        <dt>Запусков</dt><dd>{test.runCount}</dd>
+        <dt>Первый</dt><dd>{formatDate(test.firstStartDate, true)}</dd>
+        <dt>Последний</dt><dd>{formatDate(test.latestStartDate, true)}</dd>
+        <dt>Динамика</dt>
+        <dd><StatusDots statuses={statuses} caption={statuses.length ? 'последние запуски — справа новее' : null} /></dd>
+      </dl>
+      <div className="allure-tags-row">
+        {test.flaky ? <Tag color="gold">flaky</Tag> : null}
+        {test.staleGreen ? <Tag color="orange">stale green</Tag> : null}
+        {test.regressed ? <Tag color="red">regressed</Tag> : null}
+        {test.retryFixed ? <Tag color="green">retry fixed</Tag> : null}
+      </div>
+      <Text type="secondary" className="allure-footnote">
+        История ограничена запусками внутри окна отчёта (до пяти последних статусов).
+      </Text>
+    </>
+  )
+}
+
+function Retries({ test }) {
+  if (test.runCount == null) {
+    return (
+      <Alert
+        type="info"
+        showIcon
+        message="Повторы недоступны в отчёте отдельного прогона"
+        description="Откройте отчёт фазы, чтобы увидеть все попытки кейса в окне отчёта."
+      />
+    )
+  }
+  if (test.runCount <= 1) {
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Повторов не было" />
+  }
+
+  const statuses = Array.isArray(test.recentStatuses) ? [...test.recentStatuses].reverse() : []
+
+  return (
+    <>
+      <dl className="allure-meta">
+        <dt>Запусков</dt><dd>{test.runCount}</dd>
+        <dt>Повторов</dt><dd>{test.runCount - 1}</dd>
+      </dl>
+      <StatusDots statuses={statuses} />
+      <Text type="secondary" className="allure-footnote">
+        Полный список попыток с датами и деталями доступен в аналитике отчёта.
+      </Text>
+    </>
+  )
+}
+
+export default function TestDetailsPane({ test, reload }) {
+  const { loading, error, details } = useResultDetails(test?.resultId)
+  const links = Array.isArray(details?.links) ? details.links : []
+  const tmsLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'tms')
+
+  if (!test) return null
+
+  return (
+    <div className="allure-detail">
+      <div className="allure-detail-head">
+        <Text
+          type="secondary"
+          className="allure-detail-path"
+          ellipsis={{ tooltip: test.path }}
+          copyable={{ text: test.path, tooltips: ['Скопировать путь', 'Скопировано'] }}
+        >
+          {test.path}
+        </Text>
+        <div className="allure-detail-title-row">
+          <StatusBadge status={test.status} />
+          <Title level={3} className="allure-detail-title">{test.caseName || test.name}</Title>
+          {test.inCatalog === false ? <Tag color="orange">не зарегистрирован</Tag> : null}
+        </div>
+        {tmsLinks.length ? (
+          <div className="allure-detail-tms">
+            <span className="allure-detail-tms-label">TMS</span>
+            <LinkList links={tmsLinks} />
+          </div>
+        ) : null}
+      </div>
+
+      <Tabs
+        key={test.rowKey}
+        defaultActiveKey="overview"
+        className="allure-tabs"
+        items={[
+          { key: 'overview', label: 'Обзор', children: <Overview test={test} details={details} loading={loading} error={error} reload={reload} /> },
+          { key: 'history', label: 'История', children: <History test={test} /> },
+          { key: 'retries', label: 'Повторы', children: <Retries test={test} /> },
+        ]}
+      />
+    </div>
+  )
+}

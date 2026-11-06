@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { Card, Select, Typography } from 'antd'
 import ResultsChart from './ResultsChart'
 import { SuiteTable } from './ReportTables'
+import ExperimentalReportView from './report-experimental/ExperimentalReportView'
 import { buildReportView } from '../utils/reportView'
+import { useSettings } from '../settings/SettingsContext'
 
 const { Text } = Typography
 
@@ -22,6 +24,7 @@ const statusOptions = [
  * behaviour without duplicating the wiring.
  */
 export default function ResultsExplorer({ results, reload, onOpenDetails }) {
+  const { settings } = useSettings()
   const [statuses, setStatuses] = useState([])
   const [epics, setEpics] = useState([])
   const [owners, setOwners] = useState([])
@@ -36,6 +39,10 @@ export default function ResultsExplorer({ results, reload, onOpenDetails }) {
     .sort((a, b) => a.localeCompare(b, 'ru')).map((value) => ({ value, label: value })), [results])
   const tagOptions = useMemo(() => [...new Set(results.flatMap((row) => Array.isArray(row.tags) ? row.tags : []))]
     .sort((a, b) => a.localeCompare(b, 'ru')).map((value) => ({ value, label: value })), [results])
+
+  // The experimental layout has its own filters and details pane; the setting is
+  // read here so both the report page and the launch report get it for free.
+  if (settings.experimentalTables) return <ExperimentalReportView results={results} reload={reload} />
 
   return (
     <>

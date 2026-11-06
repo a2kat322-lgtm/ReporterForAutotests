@@ -7,11 +7,13 @@ import dayjs from 'dayjs'
 
 dayjs.locale('ru')
 import Dashboard from './pages/Dashboard'
+import { SettingsProvider } from './settings/SettingsContext'
 import './styles.css'
 
 function getRoute() {
   const { pathname } = window.location
   if (pathname === '/help' || pathname === '/help/') return { page: 'help' }
+  if (pathname === '/settings' || pathname === '/settings/') return { page: 'settings' }
   if (pathname === '/runs' || pathname === '/runs/') return { page: 'runs' }
   const launchMatch = pathname.match(/^\/runs\/([^/]+)\/?$/)
   if (launchMatch) {
@@ -31,6 +33,7 @@ function getRoute() {
 
 function getPath(route) {
   if (route.page === 'help') return '/help'
+  if (route.page === 'settings') return '/settings'
   if (route.page === 'runs') return '/runs'
   if (route.page === 'launch') return `/runs/${encodeURIComponent(route.launchId)}`
   if (route.page === 'phaseAnalytics') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}/analytics`
@@ -89,9 +92,11 @@ export default function App() {
 
   return (
     <ConfigProvider locale={ruRU} theme={themeConfig}>
-      <AntApp>
-        <Dashboard route={route} navigate={navigate} colorMode={colorMode} onToggleTheme={() => setColorMode((mode) => mode === 'dark' ? 'light' : 'dark')} workspaceId={workspaceId} onSelectWorkspace={selectWorkspace} />
-      </AntApp>
+      <SettingsProvider>
+        <AntApp>
+          <Dashboard route={route} navigate={navigate} colorMode={colorMode} onToggleTheme={() => setColorMode((mode) => mode === 'dark' ? 'light' : 'dark')} workspaceId={workspaceId} onSelectWorkspace={selectWorkspace} />
+        </AntApp>
+      </SettingsProvider>
     </ConfigProvider>
   )
 }
