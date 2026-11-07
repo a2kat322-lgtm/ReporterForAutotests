@@ -3,6 +3,7 @@ import ruRU from 'antd/locale/ru_RU'
 import dayjs from 'dayjs'
 import 'dayjs/locale/ru'
 import { ImportOutlined } from '@ant-design/icons'
+import { APP_TIME_ZONE } from '../constants'
 
 dayjs.locale('ru')
 
@@ -19,6 +20,7 @@ export default function HarvestModal({ open, form, environment, onClose, onHarve
     >
       <Paragraph type="secondary">
         Выберите диапазон дат запуска. Уникальные пути тестов, найденные в пересекающихся запусках, будут добавлены в каталог.
+        Дни считаются в часовом поясе {APP_TIME_ZONE}.
         {environment ? <> Собираются только запуски, у которых <Text code>Circuit</Text> совпадает с окружением этой фазы (<Text code>{environment}</Text>).</> : null}
       </Paragraph>
       <Form form={form} layout="vertical" onFinish={onHarvest}>

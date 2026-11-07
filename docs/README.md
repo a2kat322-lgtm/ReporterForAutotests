@@ -83,4 +83,5 @@ npm run dev         # http://localhost:5173
 - Примеры HTTP-запросов даны для `http://localhost:3001/api`.
 - Статусы тестов: `passed`, `failed`, `broken`, `skipped`; в отчётах дополнительно вычисляется
   `no_run` (тест есть в каталоге, но запусков в окне отчёта нет).
-- Даты в API — `YYYY-MM-DD`, даты-время — ISO 8601 UTC.
+- Даты в API — `YYYY-MM-DD`; календарные дни считаются в `APP_TIME_ZONE` (по умолчанию
+  `Europe/Moscow`). Даты-время — ISO 8601 UTC.

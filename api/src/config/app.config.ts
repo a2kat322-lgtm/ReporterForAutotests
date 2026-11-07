@@ -1,8 +1,12 @@
 import { registerAs } from '@nestjs/config'
 import { resolve } from 'node:path'
+import { appTimeZone } from '../common/dates/day-range'
 
 export const appConfig = registerAs('app', () => ({
   port: Number(process.env.API_PORT) || 3001,
+  // IANA zone used for date-only values (report windows, analytics, harvest).
+  // Stored runs remain absolute instants; only calendar days are interpreted.
+  timeZone: appTimeZone(),
   // Optional explicit bind address. Set API_HOST=127.0.0.1 in production so the
   // API is reachable only through the reverse proxy.
   host: process.env.API_HOST || undefined,

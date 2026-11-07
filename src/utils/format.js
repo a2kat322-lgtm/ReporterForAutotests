@@ -1,7 +1,38 @@
 import dayjs from 'dayjs'
+import timezone from 'dayjs/plugin/timezone'
+import utc from 'dayjs/plugin/utc'
+import { APP_TIME_ZONE } from '../constants'
 
+dayjs.extend(utc)
+dayjs.extend(timezone)
+
+/** Local time for absolute instants (run timestamps, `createdAt`, ...). */
 export function formatDate(value, withTime = false) {
   return value ? dayjs(value).format(withTime ? 'DD MMM YYYY, HH:mm:ss' : 'DD MMM YYYY') : '—'
+}
+
+/**
+ * Calendar dates (`Phase.startedAt`, `Report.startDate`, ...) are stored as
+ * date-only values and read as UTC midnight. Format their UTC date part instead
+ * of converting the instant, otherwise a browser west of UTC shows the day
+ * before.
+ */
+export function formatDateOnly(value) {
+  return value ? dayjs.utc(value).format('DD MMM YYYY') : '—'
+}
+
+/** `YYYY-MM-DD` of a date-only value, safe to compare lexicographically. */
+export function dateOnly(value) {
+  return value ? dayjs.utc(value).format('YYYY-MM-DD') : ''
+}
+
+/** Today's calendar date in the application time zone. */
+export function todayInZone(timeZone = APP_TIME_ZONE) {
+  try {
+    return dayjs().tz(timeZone).format('YYYY-MM-DD')
+  } catch {
+    return dayjs().format('YYYY-MM-DD')
+  }
 }
 
 export function formatDuration(milliseconds) {

@@ -113,10 +113,10 @@ pass rate и покрытие, длительности, нормализова�
 | --- | ---: | --- | --- |
 | `main.ts` | 26 | bootstrap | `bootstrap`; глобальные pipe/CORS/BigInt |
 | `app.module.ts` | 30 | корневой модуль | `AppModule` |
-| `config/app.config.ts` | 12 | env-конфиг | `appConfig` (`port`, `host`, `corsOrigin`, `enableLegacyImport`, `trustProxy`) |
+| `config/app.config.ts` | 36 | env-конфиг | `appConfig` (`port`, `host`, `corsOrigin`, `timeZone`, `enableLegacyImport`, `trustProxy`, ...) |
 | `common/database/prisma.module.ts` | 5 | глобальный Prisma-модуль | `PrismaModule` |
 | `common/database/prisma.service.ts` | 7 | lifecycle Prisma | `PrismaService` (`$connect`, `$disconnect`) |
-| `common/dates/day-range.ts` | 22 | UTC-границы дня | `parseDateOnly`, `dayStart`, `dayEnd` |
+| `common/dates/day-range.ts` | 180 | границы дня в `APP_TIME_ZONE`, разбор дат | `parseDateOnly`, `parseDateTime`, `dateInZone`, `dayStart`, `dayEnd`, `appTimeZone` |
 | `common/pipes/parse-bigint.pipe.ts` | 13 | валидация числового path-параметра | `ParseBigIntPipe` |
 
 ### Модули

@@ -1,17 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { AutomatedTest, Prisma } from '@prisma/client'
+import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
 import { CreateAutomatedTestDto } from '../dto/create-automated-test.dto'
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto'
 import { TestsRepository } from '../repository/tests.repository'
 import { ResultsRepository } from '../../results/repository/results.repository'
-
-const MS_PER_DAY = 86_400_000
-
-function parseDateOnly(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value ? date : null
-}
 
 @Injectable()
 export class TestsService {
@@ -90,11 +83,11 @@ export class TestsService {
     if (startDateValue && endDateValue) {
       const startDate = parseDateOnly(startDateValue)
       const endDate = parseDateOnly(endDateValue)
-      if (!startDate || !endDate || endDate < startDate) {
+      if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
         throw new BadRequestException('A valid date range is required; endDate cannot be before startDate')
       }
-      periodStart = startDate
-      periodEnd = new Date(endDate.valueOf() + MS_PER_DAY - 1)
+      periodStart = dayStart(startDate)
+      periodEnd = dayEnd(endDate)
     } else {
       // Preserve existing API behavior when no period is supplied.
       periodStart = new Date(0)

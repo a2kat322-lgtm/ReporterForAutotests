@@ -4,7 +4,8 @@ import { ArrowLeftOutlined, BarChartOutlined, DeleteOutlined, ExperimentOutlined
 import CreateReportModal from '../components/CreateReportModal'
 import ReportsSummaryChart from '../components/ReportsSummaryChart'
 import PageHeading from '../components/PageHeading'
-import { formatDate } from '../utils/format'
+import { APP_TIME_ZONE } from '../constants'
+import { formatDate, formatDateOnly } from '../utils/format'
 import { createReport, deleteReport } from '../services/dataService'
 
 // The catalog modal (plus its table, upload and file parser) is only reachable
@@ -60,7 +61,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
       render: (name, report) => (
         <div className="report-cell">
           <div className="report-icon"><FileTextOutlined /></div>
-          <div><Text strong>{name}</Text><Text type="secondary" className="phase-id">{formatDate(report.startDate)} — {formatDate(report.endDate)}</Text><Text type="secondary" className="phase-id">{report.id}</Text></div>
+          <div><Text strong>{name}</Text><Text type="secondary" className="phase-id">{formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)}</Text><Text type="secondary" className="phase-id">{report.id}</Text></div>
         </div>
       ),
     },
@@ -90,7 +91,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
     <>
       <div className="back-link" onClick={() => navigate({ page: 'phases' })}><ArrowLeftOutlined /> Назад к фазам</div>
       <PageHeading
-        eyebrow={`${phase.environment.toUpperCase()} · ${formatDate(phase.startedAt)} — ${formatDate(phase.endedAt)}`}
+        eyebrow={`${phase.environment.toUpperCase()} · ${formatDateOnly(phase.startedAt)} — ${formatDateOnly(phase.endedAt)} · дни в ${APP_TIME_ZONE}`}
         title={phase.name}
         description="Отчёты и автоматические запуски тестов для этой тестовой фазы."
         action={

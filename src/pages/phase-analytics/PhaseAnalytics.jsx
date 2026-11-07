@@ -1,7 +1,8 @@
 import { Button, Card, Col, Empty, Row, Space, Typography } from 'antd'
 import { ArrowLeftOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
 import MetricCard from '../../components/MetricCard'
-import { formatDate } from '../../utils/format'
+import { APP_TIME_ZONE } from '../../constants'
+import { formatDateOnly } from '../../utils/format'
 import { STATUS_COLORS } from './constants'
 import { pct } from './utils'
 import StatusDynamicsChart from './components/StatusDynamicsChart'
@@ -35,7 +36,7 @@ export default function PhaseAnalytics({ data, phase, navigate, reload }) {
           <Text className="eyebrow">АНАЛИТИКА ФАЗЫ · {phase.environment.toUpperCase()}</Text>
           <Title level={1}>{phase.name}</Title>
           <Text type="secondary">
-            {formatDate(phase.startedAt)} — {formatDate(phase.endedAt)} · {kpi.reports} отчётов · {kpi.catalog} тестов в каталоге
+            {formatDateOnly(phase.startedAt)} — {formatDateOnly(phase.endedAt)} · {kpi.reports} отчётов · {kpi.catalog} тестов в каталоге · дни в {APP_TIME_ZONE}
           </Text>
         </div>
         <Space>

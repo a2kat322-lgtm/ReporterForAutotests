@@ -68,6 +68,10 @@ erDiagram
 `20261018000000_baseline` (исторически оно появилось в
 `20261020000000_canonicalize_environment_and_paths`).
 
+`startedAt`/`endedAt` — календарные даты без часового пояса. Границы суток для отчётов,
+аналитики и Harvest вычисляются в `APP_TIME_ZONE` (IANA, по умолчанию `Europe/Moscow`);
+в БД зона не хранится, это настройка приложения.
+
 ### `Report`
 
 | Колонка | Тип | Ограничения |
@@ -255,7 +259,8 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 ## Алгоритм сопоставления отчёта и запусков
 
 Вход: `report` (с фазой), `environment = trim(report.phase.environment)`, окно
-`[dayStart(report.startDate), dayEnd(report.endDate)]`, где `dayEnd = 23:59:59.999 UTC`.
+`[dayStart(report.startDate), dayEnd(report.endDate)]`, где границы суток считаются в
+`APP_TIME_ZONE`, а `dayEnd` — последняя миллисекунда дня (`23:59:59.999`).
 
 1. Каталог: `AutomatedTest` этого workspace, у которого есть членство в `environment`.
 2. Запуски: `TestResult` этого workspace, у которых `tstzrange(startDate, endDate, '[]')`

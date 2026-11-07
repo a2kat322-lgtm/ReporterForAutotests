@@ -1,5 +1,5 @@
 import { Table, Tag, Typography } from 'antd'
-import { formatDate, formatDuration } from '../../../utils/format'
+import { formatDateOnly, formatDuration } from '../../../utils/format'
 import { STATUS_COLORS } from '../constants'
 import { pct } from '../utils'
 
@@ -15,7 +15,7 @@ const columns = [
     render: (_, row) => (
       <div className="phase-report-cell">
         <Text strong>{row.name}</Text>
-        <Text type="secondary">{formatDate(row.startDate)} — {formatDate(row.endDate)}</Text>
+        <Text type="secondary">{formatDateOnly(row.startDate)} — {formatDateOnly(row.endDate)}</Text>
       </div>
     ),
   },

@@ -68,7 +68,7 @@ api/src/
 ├── config/app.config.ts        типизированная конфигурация из env
 ├── common/
 │   ├── database/               PrismaModule (global) + PrismaService
-│   ├── dates/                  dayStart / dayEnd / parseDateOnly (UTC-дни)
+│   ├── dates/                  dayStart / dayEnd / parseDateOnly / dateInZone (дни в APP_TIME_ZONE)
 │   └── pipes/                  ParseBigIntPipe
 └── modules/
     ├── workspaces/  controller → service → repository → Prisma

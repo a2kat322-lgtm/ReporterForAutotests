@@ -6,7 +6,11 @@
 ## Общие соглашения
 
 - **Идентификаторы** в БД — `BIGINT`, в JSON — числа (`BigInt` сериализуется через `toJSON`).
-- **Даты без времени** (`Phase.startedAt/endedAt`, `Report.startDate/endDate`) — `YYYY-MM-DD`.
+- **Даты без времени** (`Phase.startedAt/endedAt`, `Report.startDate/endDate`) — в запросах
+  `YYYY-MM-DD`, в ответах Prisma отдаёт их как ISO 8601 с `00:00:00.000Z`.
+- **Часовой пояс календарных дат** — `APP_TIME_ZONE` (IANA, по умолчанию `Europe/Moscow`). Окна отчётов,
+  сводка, аналитика и harvest считают сутки в этом поясе; запуски остаются абсолютными моментами.
+  Веб-интерфейс показывает тот же пояс из `VITE_APP_TIME_ZONE` — значения должны совпадать.
 - **Даты-время** (`TestResult.startDate/endDate`, `createdAt`) — ISO 8601 с UTC.
 - **Ошибки** — формат Nest:
   ```json
@@ -196,10 +200,13 @@ curl -X POST http://localhost:3001/api/phases/1/reports \
 | Поле | Тип | Правила |
 | --- | --- | --- |
 | `name` | string | непустое; уникально в пределах фазы (БД `UNIQUE(phaseId, name)`) |
-| `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `phase.startedAt…endedAt` |
+| `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `phase.startedAt…endedAt`; сутки — в `APP_TIME_ZONE` |
 
 Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — фазы нет; конфликт имени даёт
 ошибку БД (`P2002`), которая сейчас не преобразуется в `409`.
+
+Окно отчёта — включительно: от `00:00:00.000` первого дня до `23:59:59.999` последнего дня
+**в `APP_TIME_ZONE`**. Запуск попадает в отчёт, если пересекается с этим окном.
 
 ### `GET /reports/:reportId`
 
@@ -351,8 +358,9 @@ Read-only агрегат по всей фазе: KPI, сравнение отч�
 Правила расчёта:
 
 1. Каталог — видимые тесты окружения фазы (`AutomatedTestEnvironment`), тот же, что в отчётах.
-2. Запуски — все `TestResult` workspace за период `phase.startedAt…endedAt`; для KPI и матрицы
-   учитываются только `circuit = phase.environment`. `hygiene` видит и чужие окружения.
+2. Запуски — все `TestResult` workspace за период `phase.startedAt…endedAt` (границы суток —
+   в `APP_TIME_ZONE`); для KPI и матрицы учитываются только `circuit = phase.environment`.
+   `hygiene` видит и чужие окружения.
 3. Статус отчёта — по тому же правилу, что `GET /reports/:id/results`: последний запуск, но
    `passed` побеждает. Поэтому `reports[].counts` сходится с `results-summary`.
 4. `passRate` — `passed / catalog` (накопительный, как в сводке); `effectivePassRate` —
@@ -649,7 +657,8 @@ Query: `workspaceId` (обязателен), `beforeDate` (необязател�
   текст причины падения (остаётся после очистки детализации); `details.payloadBytes` — шаги,
   вложения, параметры, ссылки и `statusDetails` (пустые JSON-массивы не считаются).
 - Блоки `older` появляются только при `beforeDate`: это срез `startDate < YYYY-MM-DDT00:00:00Z`.
-  Сама дата в срез не входит, граница — UTC-сутки, как и окна отчётов.
+  Сама дата в срез не входит. В отличие от окон отчётов (`APP_TIME_ZONE`), очистка хранилища
+  использует UTC-границу — это указано в интерфейсе.
 - `attachments` — файлы в `ATTACHMENTS_DIR` (не в БД), каталог общий для всех пространств;
   `ttlHours` и `retentionEnabled` — те же значения, что у фоновой уборки.
 - `database` — **физические** размеры: `bytes` = `pg_database_size(current_database())`,
@@ -825,8 +834,8 @@ Query: `startDate`, `endDate` (обе даты или ни одной), `environ
 curl -X POST "http://localhost:3001/api/tests/harvest?startDate=2026-10-01&endDate=2026-10-17&environment=stage&workspaceId=1"
 ```
 
-- находит уникальные `path` в запусках, пересекающихся с периодом (при наличии `environment` —
-  только с совпадающим `circuit`);
+- находит уникальные `path` в запусках, пересекающихся с периодом (границы суток — в
+  `APP_TIME_ZONE`; при наличии `environment` — только с совпадающим `circuit`);
 - создаёт отсутствующие записи каталога (`source = 'harvested'`) и назначает им окружение;
 - существующие записи не изменяет, но добавляет членство в окружении.
 

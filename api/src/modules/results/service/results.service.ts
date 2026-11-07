@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { TestStatus } from '@prisma/client'
+import { parseDateTime } from '../../../common/dates/day-range'
 import { WorkspacesService } from '../../workspaces/service/workspaces.service'
 import { ResultsRepository } from '../repository/results.repository'
 import { NormalizedRun, RunPayload } from '../dto/run-payload'
@@ -18,11 +19,10 @@ function firstString(value: unknown): string | null {
   return null
 }
 
+/** Form values may arrive as `string | string[]`; normalize before parsing. */
 function parseDate(value: unknown): Date | null {
   const raw = firstString(value)
-  if (!raw) return null
-  const date = new Date(raw)
-  return Number.isNaN(date.valueOf()) ? null : date
+  return raw ? parseDateTime(raw) : null
 }
 
 function parseTags(value: unknown): string[] {

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { Prisma, TestStatus } from '@prisma/client'
+import { dateInZone, parseDateOnly, parseDateTime } from '../../../common/dates/day-range'
 import { PrismaService } from '../../../common/database/prisma.service'
 
 export interface LegacyPhase {
@@ -66,8 +67,10 @@ export class ImportRepository {
       for (const report of body.reports) {
         const phaseId = phaseIds.get(report.phaseId)
         if (!phaseId || !report.name) throw new BadRequestException('Legacy report references an unknown phase')
-        const createdAt = report.createdAt ? new Date(report.createdAt) : new Date()
-        const startDate = new Date(Date.UTC(createdAt.getUTCFullYear(), createdAt.getUTCMonth(), createdAt.getUTCDate()))
+        const createdAt = (report.createdAt ? parseDateTime(report.createdAt) : null) ?? new Date()
+        // A legacy report is dated by the calendar day it was created on in the
+        // application time zone, not by the UTC day of the timestamp.
+        const startDate = parseDateOnly(dateInZone(createdAt))
         const endDate = startDate
         const existing = await tx.report.findFirst({ where: { phaseId, name: report.name } })
         const saved = existing ?? await tx.report.create({ data: { phaseId, name: report.name, author: report.author || 'Imported', createdAt, startDate, endDate } })
@@ -82,8 +85,8 @@ export class ImportRepository {
         // Rows without a known status (legacy `running`) or without an identity are skipped:
         // the run contract cannot represent them, and inventing a status would corrupt the data.
         if (!report || !result.automatedTestId || !status) { skippedResults += 1; continue }
-        const ranAt = result.lastRunAt ? new Date(result.lastRunAt) : report.createdAt
-        if (Number.isNaN(ranAt.valueOf())) { skippedResults += 1; continue }
+        const ranAt = result.lastRunAt ? parseDateTime(result.lastRunAt) : report.createdAt
+        if (!ranAt || Number.isNaN(ranAt.valueOf())) { skippedResults += 1; continue }
         const path = result.automatedTestId.slice(0, 300)
         const existing = await tx.testResult.findFirst({ where: { workspaceId, path, startDate: ranAt } })
         if (existing) { skippedResults += 1; continue }

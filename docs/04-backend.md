@@ -235,7 +235,7 @@ ORDER BY "startDate" DESC
 
 1. Находит/создаёт workspace `default` (legacy-данные не содержат проекта).
 2. Фазы: валидирует имя/окружение/даты, дедуплицирует по `(name, startedAt, workspaceId)`.
-3. Отчёты: дедуплицирует по `(phaseId, name)`, `startDate = endDate = дата createdAt`.
+3. Отчёты: дедуплицирует по `(phaseId, name)`, `startDate = endDate = дата createdAt` в `APP_TIME_ZONE`.
 4. Запуски: пропускает строки без `automatedTestId`, с неизвестным статусом (включая legacy
    `running`) и дубликаты `(path, startDate)`; создаёт `TestResult` с `projectName = 'default'`.
 

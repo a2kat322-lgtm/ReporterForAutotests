@@ -55,9 +55,12 @@
 
 ### Даты
 
-`new Date(value)` принимает ISO 8601, RFC 2822 и другие форматы, которые понимает JS. Рекомендуемый
-формат — `YYYY-MM-DDTHH:mm:ssZ` (UTC). Время хранится с таймзоной (`TIMESTAMPTZ`); окно отчёта
-считается по UTC-суткам.
+`startDate`/`endDate` принимают ISO 8601, RFC 2822 и другие форматы, которые понимает JS.
+Рекомендуемый формат — `YYYY-MM-DDTHH:mm:ssZ` (UTC). Если в строке **нет явного offset**,
+она трактуется как UTC: `2026-11-08T00:30:00` → `2026-11-08T00:30:00Z`, а не локальное время
+сервера. Дата без времени (`2026-11-08`) — полночь UTC. Время хранится с таймзоной
+(`TIMESTAMPTZ`); окно отчёта считается по календарным дням в `APP_TIME_ZONE` (по умолчанию
+`Europe/Moscow`).
 
 ### Workspace
 
@@ -393,7 +396,7 @@ ENABLE_LEGACY_IMPORT=true
 | --- | --- |
 | `phases[].name/environment/startedAt/endedAt` | `Phase` в workspace `default`; `environment` → нижний регистр |
 | `phases[].id` | сопоставляется с новым `Phase.id` в памяти |
-| `reports[].name/author/createdAt` | `Report`; окно отчёта = дата `createdAt` (UTC) в `startDate` и `endDate` |
+| `reports[].name/author/createdAt` | `Report`; окно отчёта = дата `createdAt` в `APP_TIME_ZONE` (в `startDate` и `endDate`) |
 | `reports[].id` | сопоставляется с новым `Report.id` |
 | `results[].automatedTestId` | `TestResult.path` (обрезается до 300) |
 | `results[].name` | `TestResult.caseName` |

@@ -1,5 +1,6 @@
 import { DatePicker, Form, Input, Modal } from 'antd'
 import ruRU from 'antd/locale/ru_RU'
+import { APP_TIME_ZONE } from '../constants'
 
 export default function CreateReportModal({ open, onCancel, onCreate }) {
   const [form] = Form.useForm()
@@ -35,7 +36,7 @@ export default function CreateReportModal({ open, onCancel, onCreate }) {
         >
           <DatePicker.RangePicker className="full-width" locale={ruRU.DatePicker} />
         </Form.Item>
-        <div className="form-hint">Автоматические запуски тестов, пересекающиеся с этим периодом, попадут в отчёт.</div>
+        <div className="form-hint">Автоматические запуски тестов, пересекающиеся с этим периодом, попадут в отчёт. Дни считаются в часовом поясе {APP_TIME_ZONE}.</div>
       </Form>
     </Modal>
   )

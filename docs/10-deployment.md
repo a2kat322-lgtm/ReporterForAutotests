@@ -60,7 +60,8 @@
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y git curl ufw ca-certificates gnupg unzip
 
-# Часовой пояс: приложение хранит время в UTC, сервер удобнее держать в UTC.
+# Часовой пояс сервера: приложение хранит моменты в UTC и считает календарные дни
+# в APP_TIME_ZONE из .env, поэтому сервер удобнее держать в UTC.
 sudo timedatectl set-timezone UTC
 
 # Swap на 2 ГБ (страховка для сборки на сервере с 1–2 ГБ RAM).
@@ -261,6 +262,7 @@ DATABASE_URL="postgresql://reporter:ПАРОЛЬ@127.0.0.1:5432/reporter?schema=
 API_PORT=3001
 API_HOST=127.0.0.1
 CORS_ORIGIN="https://reporter.example.com"
+APP_TIME_ZONE="Europe/Moscow"
 ENABLE_LEGACY_IMPORT=false
 TRUST_PROXY=true
 ATTACHMENTS_DIR=/srv/reporter/storage/attachments
@@ -272,6 +274,7 @@ ATTACHMENTS_DIR=/srv/reporter/storage/attachments
 | `API_PORT` | `3001` | порт API |
 | `API_HOST` | `127.0.0.1` | API доступен только через Nginx |
 | `CORS_ORIGIN` | `https://<домен>` | точный origin фронтенда, без слэша на конце |
+| `APP_TIME_ZONE` | `Europe/Moscow` | IANA-пояс календарных дней отчётов/аналитики/Harvest; на сервере можно оставить `TZ=UTC` |
 | `ENABLE_LEGACY_IMPORT` | `false` | legacy-импорт не нужен в проде |
 | `TRUST_PROXY` | `true` | реальный IP клиента из `X-Forwarded-For` для throttle |
 | `ATTACHMENTS_DIR` | `/srv/reporter/storage/attachments` | скриншоты и логи из `allure-results`; каталог бэкапится отдельно от БД |
@@ -350,8 +353,8 @@ cd /srv/reporter
 # API
 npm run api:build
 
-# Фронтенд: URL встраивается в бандл на этапе сборки!
-VITE_API_URL=https://reporter.example.com npm run build
+# Фронтенд: URL и часовой пояс встраиваются в бандл на этапе сборки!
+VITE_API_URL=https://reporter.example.com VITE_APP_TIME_ZONE=Europe/Moscow npm run build
 ```
 
 Особенности:
@@ -359,7 +362,9 @@ VITE_API_URL=https://reporter.example.com npm run build
 - `VITE_API_URL` должен быть **полным origin без слэша на конце** (`https://reporter.example.com`).
   Если переменную не задать, фронтенд будет обращаться к `http://localhost:3001` и сломается у
   пользователей. Пустая строка тоже не подойдёт — сработает fallback на localhost.
-- После изменения домена или `VITE_API_URL` фронтенд нужно пересобрать.
+- `VITE_APP_TIME_ZONE` должен совпадать с `APP_TIME_ZONE` API — иначе подписи «дни в …» в интерфейсе
+  разойдутся с фактическим окном отчёта. По умолчанию оба — `Europe/Moscow`.
+- После изменения домена, `VITE_API_URL` или `VITE_APP_TIME_ZONE` фронтенд нужно пересобрать.
 - Результат: `dist/` (хэшированные `assets/*`, `index.html`).
 
 Публикация статики:
@@ -387,6 +392,7 @@ Group=reporter
 WorkingDirectory=/srv/reporter/api
 EnvironmentFile=/srv/reporter/api/.env
 Environment=NODE_ENV=production
+# Сервер в UTC; календарные дни отчётов берутся из APP_TIME_ZONE в .env.
 Environment=TZ=UTC
 ExecStart=/usr/bin/node dist/main.js
 Restart=always
@@ -831,7 +837,7 @@ sudo mv /var/www/reporter.prev /var/www/reporter
 - [ ] База пустая (0 workspace), демо-данных нет; первый workspace создаётся в UI.
 - [ ] API собран (`npm run api:build`), systemd-сервис активен.
 - [ ] `curl http://127.0.0.1:3001/api/workspaces` отвечает `[]` на чистой установке.
-- [ ] Фронтенд собран с `VITE_API_URL=https://<домен>`, статика в `/var/www/reporter`.
+- [ ] Фронтенд собран с `VITE_API_URL=https://<домен>` и `VITE_APP_TIME_ZONE` (совпадает с API), статика в `/var/www/reporter`.
 - [ ] Nginx проксирует `/api/`, SPA-fallback работает, `nginx -t` успешен.
 - [ ] TLS выпущен, HTTP редиректит на HTTPS.
 - [ ] Доступ ограничен (VPN/allowlist/basic auth), 3001 и 5432 закрыты снаружи.

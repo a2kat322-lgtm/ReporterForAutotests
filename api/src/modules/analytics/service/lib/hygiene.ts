@@ -1,5 +1,6 @@
 import { Report } from '@prisma/client'
 import { RunSummaryWithMessage } from '../../../results/dto/run-summary'
+import { dateInZone } from '../../../../common/dates/day-range'
 import { PhaseHygiene } from '../../dto/analytics.types'
 import { isFailure } from './analytics.utils'
 
@@ -45,7 +46,7 @@ export function buildHygiene(
 
   const byDay = new Map<string, number>()
   for (const run of environmentRuns) {
-    const date = run.startDate.toISOString().slice(0, 10)
+    const date = dateInZone(run.startDate)
     byDay.set(date, (byDay.get(date) ?? 0) + 1)
   }
 

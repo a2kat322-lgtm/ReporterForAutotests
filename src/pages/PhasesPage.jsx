@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
-import dayjs from 'dayjs'
 import { App, Button, Card, Empty, Popconfirm, Switch, Table, Tag, Typography } from 'antd'
 import { DeleteOutlined, FolderOpenOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
 import CreatePhaseModal from '../components/CreatePhaseModal'
 import PageHeading from '../components/PageHeading'
-import { envColors } from '../constants'
-import { formatDate } from '../utils/format'
+import { APP_TIME_ZONE, envColors } from '../constants'
+import { dateOnly, formatDateOnly, todayInZone } from '../utils/format'
 import { createPhase, deletePhase } from '../services/dataService'
 
 const { Text } = Typography
@@ -21,11 +20,11 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
 
   const visiblePhases = useMemo(() => {
     if (!onlyCurrentPhases) return data.phases
-    const today = dayjs().startOf('day')
+    const today = todayInZone(APP_TIME_ZONE)
     return data.phases.filter((phase) => {
-      const startedAt = dayjs(phase.startedAt).startOf('day')
-      const endedAt = dayjs(phase.endedAt).startOf('day')
-      return !today.isBefore(startedAt) && !today.isAfter(endedAt)
+      const startedAt = dateOnly(phase.startedAt)
+      const endedAt = dateOnly(phase.endedAt)
+      return today >= startedAt && today <= endedAt
     })
   }, [data.phases, onlyCurrentPhases])
 
@@ -78,7 +77,7 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
     { title: 'ОКРУЖЕНИЕ', dataIndex: 'environment', render: (value) => <Tag color={envColors[value]}>{value}</Tag> },
     {
       title: 'ПЕРИОД ТЕСТИРОВАНИЯ',
-      render: (_, phase) => <Text>{formatDate(phase.startedAt)} <span className="period-arrow">→</span> {formatDate(phase.endedAt)}</Text>,
+      render: (_, phase) => <Text>{formatDateOnly(phase.startedAt)} <span className="period-arrow">→</span> {formatDateOnly(phase.endedAt)}</Text>,
     },
     { title: 'РЕЗУЛЬТАТЫ', render: () => <Text type="secondary">Откройте фазу для просмотра отчётов</Text> },
     {
@@ -121,7 +120,7 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
         description="Организуйте запуски тестов по релизу, окружению или любому циклу тестирования."
       />
       <div className="toolbar">
-        <Text type="secondary"><strong className="toolbar-count">{visiblePhases.length}</strong> из {data.phases.length} фаз</Text>
+        <Text type="secondary"><strong className="toolbar-count">{visiblePhases.length}</strong> из {data.phases.length} фаз · дни считаются в {APP_TIME_ZONE}</Text>
       </div>
       <Card className="table-card" styles={{ body: cardBody }}>
         <Table

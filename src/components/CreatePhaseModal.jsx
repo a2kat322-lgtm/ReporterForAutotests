@@ -1,5 +1,6 @@
 import { DatePicker, Form, Input, Modal } from 'antd'
 import ruRU from 'antd/locale/ru_RU'
+import { APP_TIME_ZONE } from '../constants'
 
 export default function CreatePhaseModal({ open, onCancel, onCreate }) {
   const [form] = Form.useForm()
@@ -39,6 +40,7 @@ export default function CreatePhaseModal({ open, onCancel, onCreate }) {
         >
           <DatePicker.RangePicker className="full-width" locale={ruRU.DatePicker} />
         </Form.Item>
+        <div className="form-hint">Дни фазы, её отчётов и аналитики считаются в часовом поясе {APP_TIME_ZONE}.</div>
       </Form>
     </Modal>
   )

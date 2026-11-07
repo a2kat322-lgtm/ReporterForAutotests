@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Button, Empty, Input, Select, Space, Typography } from 'antd'
-import { formatDate } from '../../../utils/format'
+import { formatDateOnly } from '../../../utils/format'
 import { CELL_META } from '../constants'
 
 const { Text } = Typography
@@ -88,7 +88,7 @@ export default function PhaseMatrix({ matrix }) {
               <div
                 className="phase-matrix-head"
                 key={`head-${column.reportId}`}
-                title={`${column.name} · ${formatDate(column.startDate)} — ${formatDate(column.endDate)}`}
+                title={`${column.name} · ${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}`}
               >
                 <span>{column.name}</span>
               </div>
@@ -123,7 +123,7 @@ export default function PhaseMatrix({ matrix }) {
                           <div
                             className={`phase-matrix-status ${meta.className}`}
                             key={`${row.path}-${column.reportId}`}
-                            title={`${column.name} (${formatDate(column.startDate)} — ${formatDate(column.endDate)}): ${meta.label}`}
+                            title={`${column.name} (${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}): ${meta.label}`}
                             aria-label={`${column.name}: ${meta.label}`}
                           >
                             {meta.symbol}
