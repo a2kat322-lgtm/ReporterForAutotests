@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Alert, App, Input, Modal, Select, Typography, Upload } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Alert, App, AutoComplete, Modal, Select, Typography, Upload } from 'antd'
 import { InboxOutlined } from '@ant-design/icons'
 import { importAllureResults } from '../services/dataService'
 import { runOriginOptions } from '../constants'
@@ -10,7 +10,15 @@ const { Text } = Typography
  * Uploads a ZIP of the `allure-results` directory. The archive is one CI run:
  * it brings steps, screenshots and parameters for every test it contains.
  */
-export default function AllureUploadModal({ open, workspaceId, environment, onClose, onImported }) {
+export default function AllureUploadModal({
+  open,
+  workspaceId,
+  environment,
+  environmentSuggestions,
+  origin,
+  onClose,
+  onImported,
+}) {
   const [file, setFile] = useState(null)
   const [environmentValue, setEnvironmentValue] = useState('')
   const [originValue, setOriginValue] = useState('local')
@@ -18,14 +26,21 @@ export default function AllureUploadModal({ open, workspaceId, environment, onCl
   const [error, setError] = useState(null)
   const { message } = App.useApp()
 
+  // Known environments are suggestions only: the field stays free-text so a
+  // new circuit can be typed without leaving the modal.
+  const environmentOptions = useMemo(
+    () => [...new Set((environmentSuggestions ?? []).filter(Boolean))].map((value) => ({ value })),
+    [environmentSuggestions],
+  )
+
   useEffect(() => {
     if (!open) return
     setFile(null)
     setEnvironmentValue(environment || '')
-    setOriginValue('local')
+    setOriginValue(origin || 'local')
     setBusy(false)
     setError(null)
-  }, [open, environment])
+  }, [open, environment, origin])
 
   async function submit() {
     if (!file) {
@@ -93,10 +108,12 @@ export default function AllureUploadModal({ open, workspaceId, environment, onCl
 
       <div className="allure-upload-field">
         <Text type="secondary">Окружение (circuit)</Text>
-        <Input
+        <AutoComplete
           value={environmentValue}
-          onChange={(event) => setEnvironmentValue(event.target.value)}
+          onChange={setEnvironmentValue}
+          options={environmentOptions}
           placeholder="например, dso"
+          style={{ width: '100%' }}
         />
       </div>
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Card, Empty, Input, Select, Space, Table, Tag, Tooltip, Typography } from 'antd'
-import { BarChartOutlined, ClockCircleOutlined, ReloadOutlined, RightOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons'
+import { BarChartOutlined, ClockCircleOutlined, ReloadOutlined, RightOutlined, SearchOutlined, UploadOutlined, WarningOutlined } from '@ant-design/icons'
+import AllureUploadModal from '../components/AllureUploadModal'
 import PageHeading from '../components/PageHeading'
 import { envColors, runOriginMeta, runOriginOptions } from '../constants'
 import { formatDate, formatDuration } from '../utils/format'
@@ -8,7 +9,6 @@ import { formatDate, formatDuration } from '../utils/format'
 const { Text } = Typography
 
 const cardBody = { padding: 0 }
-const emptyText = <Empty description="Пока нет загруженных архивов allure-results" />
 
 const statusOrder = ['passed', 'failed', 'broken', 'skipped']
 const statusColors = {
@@ -50,14 +50,40 @@ function launchName(launch) {
   return launch.fileName || `Прогон ${shortId(launch.id)}`
 }
 
-export default function RunsHistoryPage({ data, navigate, reload }) {
+export default function RunsHistoryPage({ data, navigate, reload, workspaceId }) {
   const [query, setQuery] = useState('')
   const [environment, setEnvironment] = useState(null)
   const [origins, setOrigins] = useState([])
+  const [uploadOpen, setUploadOpen] = useState(false)
   const launches = useMemo(() => data.launches ?? [], [data.launches])
 
-  const environmentOptions = useMemo(() => [...new Set(launches.map((launch) => launch.environment))]
-    .sort((a, b) => a.localeCompare(b, 'ru')).map((value) => ({ value, label: value })), [launches])
+  const environmentValues = useMemo(() => [...new Set(launches.map((launch) => launch.environment))]
+    .sort((a, b) => a.localeCompare(b, 'ru')), [launches])
+  const environmentOptions = useMemo(
+    () => environmentValues.map((value) => ({ value, label: value })),
+    [environmentValues],
+  )
+
+  // The import endpoint needs a workspace to attach the run to; the sidebar
+  // is where one is picked, so without it the upload action is not available.
+  const canUpload = workspaceId != null
+  const openUpload = () => { if (canUpload) setUploadOpen(true) }
+
+  const uploadButton = (
+    <Tooltip title={canUpload ? undefined : 'Сначала выберите рабочее пространство в боковой панели'}>
+      <span>
+        <Button type="primary" size="large" icon={<UploadOutlined />} disabled={!canUpload} onClick={openUpload}>
+          Загрузить allure-отчёт
+        </Button>
+      </span>
+    </Tooltip>
+  )
+
+  const emptyText = (
+    <Empty description="Пока нет загруженных архивов allure-results">
+      <Button type="primary" icon={<UploadOutlined />} disabled={!canUpload} onClick={openUpload}>Загрузить allure-отчёт</Button>
+    </Empty>
+  )
 
   const visibleLaunches = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -146,8 +172,8 @@ export default function RunsHistoryPage({ data, navigate, reload }) {
       <PageHeading
         eyebrow="ИСТОРИЯ ЗАПУСКОВ"
         title="История запусков"
-        description="Каждый загруженный архив allure-results — отдельный прогон. Откройте прогон, чтобы посмотреть результаты именно этого запуска; источник прогона (CI/CD, локальный или неизвестный) можно отфильтровать."
-        action={<Button icon={<ReloadOutlined />} onClick={reload}>Обновить</Button>}
+        description="Каждый загруженный архив allure-results — отдельный прогон. Загрузите zip-архив папки allure-results, чтобы добавить прогон, или откройте существующий, чтобы посмотреть результаты именно этого запуска; источник прогона (CI/CD, локальный или неизвестный) можно отфильтровать."
+        action={<Space>{uploadButton}<Button size="large" icon={<ReloadOutlined />} onClick={reload}>Обновить</Button></Space>}
       />
       <div className="toolbar report-toolbar">
         <Space wrap>
@@ -195,6 +221,18 @@ export default function RunsHistoryPage({ data, navigate, reload }) {
           locale={{ emptyText }}
         />
       </Card>
+
+      <AllureUploadModal
+        open={uploadOpen}
+        workspaceId={workspaceId}
+        // The archive circuit must match the phase environment; a run uploaded
+        // while the list is filtered by environment continues that filter.
+        environment={environment ?? ''}
+        environmentSuggestions={environmentValues}
+        origin={origins.length === 1 ? origins[0] : undefined}
+        onClose={() => setUploadOpen(false)}
+        onImported={reload}
+      />
     </>
   )
 }
