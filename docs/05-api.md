@@ -44,6 +44,10 @@
 | `GET` | `/launches` | история загруженных архивов (опц. `?workspaceId=`) | `200` |
 | `GET` | `/launches/:launchId` | прогон и его запуски | `200` |
 | `GET` | `/attachments/:key` | файл вложения из архива | `200` |
+| `GET` | `/storage/usage` | оценка размера запусков и детализации workspace | `200` |
+| `POST` | `/storage/purge` | очистить детализацию или запуски (всё / старше даты) | `200` |
+| `GET` | `/storage/compact` | состояние фонового `VACUUM FULL` | `200` |
+| `POST` | `/storage/compact` | запустить сжатие таблиц результатов | `202` |
 | `GET` | `/tests` | каталог тестов | `200` |
 | `POST` | `/tests` | создать/обновить тест каталога | `201` |
 | `POST` | `/tests/bulk` | пакетный upsert каталога | `200` |
@@ -93,8 +97,21 @@ curl -X POST http://localhost:3001/api/workspaces \
 
 ### `DELETE /workspaces/:workspaceId`
 
-Удаляет проект **каскадно**: фазы, отчёты, каталог, окружения и запуски этого workspace.
-Ответ: `{ "deleted": true, "id": 1 }`. `404` — если записи нет.
+Удаляет проект **каскадно**: фазы, отчёты, каталог, окружения, запуски, их детализацию
+(`TestResultDetail`) и историю загрузок (`AllureLaunch`). Приложение делает один `DELETE`, всё
+остальное удаляет PostgreSQL по `ON DELETE CASCADE`; `db:verify` проверяет эти ограничения.
+
+```json
+{ "deleted": true, "id": 1, "deletedRuns": 42, "deletedDetails": 17 }
+```
+
+`deletedRuns`/`deletedDetails` читаются непосредственно перед удалением и используются в сообщении
+интерфейса (информационные счётчики, не часть транзакции удаления). `404` — если записи нет.
+
+Файлы вложений на диске каскадом не удаляются: они общие для одинакового содержимого
+(`sha256`) и живут по TTL, поэтому после удаления пространства их уберёт обычная уборка
+(`ATTACHMENT_TTL_HOURS`). Физический размер БД после удаления не уменьшается — для возврата
+места ОС нужно сжатие (`storage:compact`, см. [10-deployment.md](10-deployment.md)).
 
 ---
 
@@ -554,6 +571,153 @@ Query `workspaceId` необязателен (без него — все workspa
 Строки — это ровно запуски архива: они не сливаются с каталогом, строк `no_run` нет, скрытые в
 каталоге тесты остаются видимыми (`inCatalog` всегда `true`, потому что импорт регистрирует пути).
 Сообщение об ошибке читается только для `failed`/`broken`. Неизвестный `launchId` → `404`.
+
+---
+
+## Storage (размер и очистка данных)
+
+Очистка необратима и не требует аутентификации — сервис рассчитан на доверенный контур.
+Эндпоинты использует карточка «Хранилище» на странице «Настройки».
+
+### `GET /storage/usage`
+
+Query: `workspaceId` (обязателен), `beforeDate` (необязателен, `YYYY-MM-DD`).
+
+```json
+{
+  "workspace": { "id": 1, "name": "default" },
+  "runs": {
+    "count": 53,
+    "bytes": 10176,
+    "oldestStart": "2026-10-13T15:00:50.000Z",
+    "newestStart": "2026-11-03T17:52:12.383Z",
+    "older": { "count": 45, "bytes": 9008 }
+  },
+  "details": {
+    "count": 23,
+    "bytes": 1088,
+    "payloadCount": 0,
+    "withSteps": 0,
+    "messageBytes": 1088,
+    "payloadBytes": 0,
+    "breakdown": {
+      "stepsBytes": 0, "attachmentsBytes": 0, "parametersBytes": 0,
+      "linksBytes": 0, "statusDetailsBytes": 0
+    },
+    "older": { "count": 21, "bytes": 956, "payloadCount": 0, "payloadBytes": 0 }
+  },
+  "attachments": {
+    "files": 0, "bytes": 0, "ttlHours": 48, "retentionEnabled": true, "shared": true
+  },
+  "database": {
+    "name": "test_insights",
+    "bytes": 10695475,
+    "runsTableBytes": 196608,
+    "detailsTableBytes": 196608,
+    "launchesTableBytes": 8192
+  },
+  "beforeDate": null,
+  "measuredAt": "2026-11-07T12:29:16.036Z"
+}
+```
+
+- `runs.bytes` — `sum(pg_column_size(TestResult))` по строкам пространства; `details.messageBytes` —
+  текст причины падения (остаётся после очистки детализации); `details.payloadBytes` — шаги,
+  вложения, параметры, ссылки и `statusDetails` (пустые JSON-массивы не считаются).
+- Блоки `older` появляются только при `beforeDate`: это срез `startDate < YYYY-MM-DDT00:00:00Z`.
+  Сама дата в срез не входит, граница — UTC-сутки, как и окна отчётов.
+- `attachments` — файлы в `ATTACHMENTS_DIR` (не в БД), каталог общий для всех пространств;
+  `ttlHours` и `retentionEnabled` — те же значения, что у фоновой уборки.
+- `database` — **физические** размеры: `bytes` = `pg_database_size(current_database())`,
+  остальные поля — `pg_total_relation_size` таблиц (heap + TOAST + индексы), тоже по всем
+  пространствам. Эти цифры не уменьшаются после `purge` — только после `VACUUM FULL`
+  (см. `storage:compact` в [10-deployment.md](10-deployment.md)).
+- Цифры `runs`/`details` — **оценка**: `pg_column_size` не учитывает страницы таблиц, индексы и
+  сжатие TOAST. `pg_total_relation_size` не привязан к workspace, поэтому точного «размера
+  workspace» в PostgreSQL нет.
+- `400` — нет `workspaceId` или дата не `YYYY-MM-DD`; `404` — неизвестный workspace.
+
+### `POST /storage/purge`
+
+```bash
+curl -X POST http://localhost:3001/api/storage/purge \
+  -H "Content-Type: application/json" \
+  -d '{"workspaceId":1,"scope":"details","beforeDate":"2025-09-01"}'
+```
+
+| Поле | Тип | Обязательно | Смысл |
+| --- | --- | --- | --- |
+| `workspaceId` | integer | да | пространство, данные которого удаляются |
+| `scope` | `details` \| `runs` | да | что удалять |
+| `beforeDate` | `YYYY-MM-DD` | нет | только запуски со `startDate` раньше 00:00 UTC этой даты; без поля — вся история |
+
+- `scope = "details"` — очищаются JSON-поля `steps`, `attachments`, `parameters`, `links` и
+  `statusDetails`; строка `TestResult` и `message` остаются, отчёты продолжают работать.
+  Обход идёт пакетами по 2 000 строк, ответ возвращается после завершения.
+- `scope = "runs"` — удаляются строки `TestResult` (детализация каскадом) и строки `AllureLaunch`,
+  у которых не осталось ни одного запуска; при `beforeDate` удаляются только прогоны,
+  у которых `startedAt` раньше этой даты. Каталог, фазы и отчёты не затрагиваются.
+- Файлы вложений на диске очистка не трогает: их удаляет TTL (`ATTACHMENT_TTL_HOURS`).
+- Освободившееся место PostgreSQL переиспользует, но файл таблицы сам не уменьшается
+  (для возврата места ОС нужен `VACUUM FULL` или `pg_repack`). Для этого есть
+  `npm run storage:compact` — см. [10-deployment.md](10-deployment.md).
+
+Успех — `200`:
+
+```json
+{
+  "scope": "details",
+  "beforeDate": "2025-09-01",
+  "clearedDetails": 1200,
+  "deletedRuns": 0,
+  "deletedLaunches": 0
+}
+```
+
+При `scope = "runs"` заполняются `deletedRuns` и `deletedLaunches`, `clearedDetails` = 0.
+Повторный вызов идемпотентен: удалять больше нечего — все счётчики 0. `400` — неверные поля,
+`404` — неизвестный workspace. Пока идёт сжатие таблиц, `purge` отвечает `409`.
+
+### `GET /storage/compact`
+
+Состояние фонового `VACUUM FULL`, который запускает карточка «Хранилище» кнопкой «Сжать» или
+переключателем «Сжать таблицы после очистки». Состояние живёт **в памяти процесса API**, а не в БД:
+
+```json
+{
+  "state": "done",
+  "startedAt": "2026-11-07T13:06:41.315Z",
+  "finishedAt": "2026-11-07T13:06:41.613Z",
+  "beforeBytes": 10688191,
+  "afterBytes": 10504191,
+  "freedBytes": 184000,
+  "error": null,
+  "tables": ["TestResultDetail", "TestResult"]
+}
+```
+
+- `state`: `idle` (ещё не запускали), `running`, `done`, `error`;
+- `beforeBytes`/`afterBytes` — `pg_database_size(current_database())` до и после;
+  `freedBytes` — разница (не меньше 0, «шум» каталога возможен);
+- `error` — сообщение последней ошибки (обрезано до 500 символов), иначе `null`;
+- перезапуск API сбрасывает состояние в `idle`; незавершённый `VACUUM FULL` PostgreSQL откатывает;
+- запрос не обращается к БД, поэтому его безопасно опрашивать каждые несколько секунд даже во
+  время блокировки таблиц; `tables` — переписываемые таблицы в порядке выполнения.
+
+### `POST /storage/compact`
+
+Запускает в фоне `VACUUM (FULL, ANALYZE) "TestResultDetail"` и `"TestResult"` — переписывает
+heap, TOAST и индексы, возвращая диску место, которое освободила очистка. Ответ — `202 Accepted`
+с состоянием `running`; прогресс — через `GET /storage/compact`.
+
+- `ACCESS EXCLUSIVE` на всё время перезаписи: запросы к этим таблицам ждут, импорты могут упасть
+  по таймауту; интерфейс и приём результатов на это время могут не отвечать;
+- нужно свободное место на диске ≈ размеру таблиц; на больших базах — минуты;
+- `409`, если сжатие уже запущено (второй запрос или `purge` во время сжатия);
+- состояние не разделяется между экземплярами API: не запускайте сжатие из второго экземпляра
+  и не совмещайте его с `npm run storage:compact:apply`; для остановленного API используйте CLI.
+- операция не меняет данные логически: отчёты и статусы остаются на месте, меняется только
+  физическая раскладка файлов.
 
 ---
 

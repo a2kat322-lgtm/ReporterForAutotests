@@ -119,6 +119,20 @@ export class AttachmentStorageService implements OnModuleInit {
   }
 
   /**
+   * Size of the managed files. Keys are shared by every workspace, so the
+   * figures describe the whole directory, not one project.
+   */
+  async usage(): Promise<{ files: number; bytes: number; ttlHours: number; retentionEnabled: boolean }> {
+    const files = await this.listStoredFiles(this.directory)
+    return {
+      files: files.length,
+      bytes: files.reduce((total, file) => total + file.size, 0),
+      ttlHours: this.ttlHours,
+      retentionEnabled: this.retentionEnabled,
+    }
+  }
+
+  /**
    * Deletes attachment files older than the retention period.
    *
    * The rule is age alone: a file is removed whether or not a run still

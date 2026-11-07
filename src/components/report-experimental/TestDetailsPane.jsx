@@ -67,6 +67,8 @@ function Overview({ test, details, loading, error, reload }) {
   const trace = details?.statusDetails?.trace
   const isFailure = test.status === 'failed' || test.status === 'broken'
   const tags = Array.isArray(test.tags) ? test.tags : []
+  const links = Array.isArray(details?.links) ? details.links : []
+  const tmsLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'tms')
 
   return (
     <>
@@ -76,10 +78,15 @@ function Overview({ test, details, loading, error, reload }) {
         <dt>Владелец</dt><dd>{test.owner || '—'}</dd>
         <dt>Эпик</dt><dd>{test.epic || '—'}</dd>
         <dt>Контур</dt><dd>{test.circuit || '—'}</dd>
-        <dt>Ответственность</dt><dd>{test.fullResponsibility || '—'}</dd>
         <dt>Запуск</dt><dd>{formatDate(test.startDate, true)}</dd>
         <dt>Теги</dt>
         <dd>{tags.length ? tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : '—'}</dd>
+        {tmsLinks.length ? (
+          <>
+            <dt>TMS</dt>
+            <dd className="allure-meta-tms"><LinkList links={tmsLinks} /></dd>
+          </>
+        ) : null}
       </dl>
 
       {isFailure && test.resultId != null ? (
@@ -222,8 +229,6 @@ function Retries({ test }) {
 
 export default function TestDetailsPane({ test, reload }) {
   const { loading, error, details } = useResultDetails(test?.resultId)
-  const links = Array.isArray(details?.links) ? details.links : []
-  const tmsLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'tms')
 
   if (!test) return null
 
@@ -243,12 +248,6 @@ export default function TestDetailsPane({ test, reload }) {
           <Title level={3} className="allure-detail-title">{test.caseName || test.name}</Title>
           {test.inCatalog === false ? <Tag color="orange">не зарегистрирован</Tag> : null}
         </div>
-        {tmsLinks.length ? (
-          <div className="allure-detail-tms">
-            <span className="allure-detail-tms-label">TMS</span>
-            <LinkList links={tmsLinks} />
-          </div>
-        ) : null}
       </div>
 
       <Tabs

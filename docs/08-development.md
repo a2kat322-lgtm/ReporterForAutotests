@@ -68,6 +68,8 @@ npm run dev         # Vite,     http://localhost:5173
 | `npm run api:build` | сборка API в `api/dist/` |
 | `npm run postman:install` | `npm --prefix postman install` — клиент Postman/Newman |
 | `npm run postman:smoke` | смоук-тест клиента на мок-API (без БД) |
+| `npm run storage:compact` | dry-run: размеры таблиц результатов и план `VACUUM FULL` |
+| `npm run storage:compact:apply` | вернуть место после очистки: `VACUUM (FULL, ANALYZE) "TestResultDetail"` и `"TestResult"` |
 | `npm run db:up` / `db:down` | PostgreSQL в Docker |
 
 ### API (`api/package.json`)
@@ -83,6 +85,9 @@ npm run dev         # Vite,     http://localhost:5173
 | `prisma:validate` | проверка схемы |
 | `prisma:migrate:dev` | создать/применить миграцию в разработке |
 | `prisma:migrate:deploy` | применить готовые миграции |
+| `db:verify` | проверки схемы, которые не выражает Prisma (GiST, CHECK, каскад) |
+| `attachments:gc` / `:dry-run` | уборка файлов вложений по TTL |
+| `storage:compact` / `:apply` | `VACUUM FULL` таблиц результатов после очистки хранилища |
 
 ## Проверки состояния
 
@@ -277,7 +282,9 @@ pwsh -File scripts/send-test-runs.ps1 -DryRun
 ```
 
 Плюс ручной сценарий: создать workspace → фазу → отчёт → отправить запуски → Harvest →
-открыть отчёт и аналитику.
+открыть отчёт и аналитику. Для «Настроек» → «Хранилище»: выбрать тестовый workspace, сверить
+размеры с `GET /storage/usage`, проверить предпросмотр «старше даты» и очистку детализации
+(статусы и причины падений должны остаться).
 
 ## Документация
 

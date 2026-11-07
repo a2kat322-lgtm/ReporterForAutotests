@@ -111,6 +111,40 @@ async function checkDatabase() {
       cascade.length ? `confdeltype=${cascade[0].confdeltype}` : 'ограничение не найдено',
     )
 
+    // Workspace deletion is one `DELETE` in the application; PostgreSQL must
+    // cascade every child table, otherwise results would outlive the project.
+    const workspaceCascades = await prisma.$queryRaw`
+      SELECT conrelid::regclass::text AS child, confdeltype
+      FROM pg_constraint
+      WHERE contype = 'f' AND confrelid = '"Workspace"'::regclass
+    `
+    const cascadedTables = new Set(
+      workspaceCascades
+        .filter((row) => row.confdeltype === 'c')
+        .map((row) => row.child.replace(/"/g, '')),
+    )
+    const workspaceChildren = ['Phase', 'AutomatedTest', 'TestResult', 'AllureLaunch']
+    const missingWorkspaceCascades = workspaceChildren.filter((table) => !cascadedTables.has(table))
+    check(
+      'каскад Workspace → фазы, каталог, запуски, история загрузок',
+      missingWorkspaceCascades.length === 0,
+      missingWorkspaceCascades.join(', ') || undefined,
+    )
+
+    const childCascades = await prisma.$queryRaw`
+      SELECT conname, confdeltype FROM pg_constraint
+      WHERE contype = 'f' AND conname IN (
+        'Report_phaseId_fkey',
+        'AutomatedTestEnvironment_automatedTestId_fkey'
+      )
+    `
+    const childCascadeByName = new Map(childCascades.map((row) => [row.conname, row.confdeltype]))
+    check(
+      'каскад Report → Phase и AutomatedTestEnvironment → AutomatedTest',
+      childCascadeByName.get('Report_phaseId_fkey') === 'c'
+        && childCascadeByName.get('AutomatedTestEnvironment_automatedTestId_fkey') === 'c',
+    )
+
     const coldColumns = await prisma.$queryRaw`
       SELECT column_name FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'TestResult'

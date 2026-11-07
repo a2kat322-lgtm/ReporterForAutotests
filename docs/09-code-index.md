@@ -1,17 +1,17 @@
 # 09. Индекс кода
 
 Навигационная карта репозитория: где что лежит, какие символы экспортирует файл и где
-обрабатывается каждый эндпоинт. Цифры актуальны на 20.10.2026 (без `node_modules`, `dist`,
+обрабатывается каждый эндпоинт. Цифры актуальны на 07.11.2026 (без `node_modules`, `dist`,
 `.dsh-code-index`).
 
 ## Сводка
 
 | Область | Файлов | Строк | Комментарий |
 | --- | ---: | ---: | --- |
-| `src/` (frontend) | 76 | ~3 740 | React-компоненты, страницы, сервис, SVG-графики, стили |
-| `api/src/` (backend) | 56 | ~2 130 | 7 модулей, 8 контроллеров, 7 сервисов, 6 репозиториев |
-| `api/prisma/` | 3 | ~240 | схема, одна baseline-миграция, lock-файл |
-| **Итого** | **135** | **~6 110** | плюс `scripts/`, конфиги и документация |
+| `src/` (frontend) | 94 | ~7 700 | React-компоненты, страницы, сервис, SVG-графики, стили |
+| `api/src/` (backend) | 76 | ~4 370 | 10 доменных модулей, 12 контроллеров, 12 сервисов, 9 репозиториев |
+| `api/prisma/` | 9 | ~470 | схема, baseline-миграция и накопительные миграции, lock-файл |
+| **Итого** | **179** | **~12 570** | плюс `scripts/`, конфиги и документация |
 
 Дополнительно: `scripts/send-test-runs.ps1` (136 строк) — демо-генератор запусков;
 `vite.config.js`, `docker-compose.yml`, `index.html`, `package.json`, `api/package.json`,
@@ -33,12 +33,13 @@
 | `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
 | `styles.css` | 209 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
-| `services/dataService.js` | 185 | HTTP-клиент | `getData`, `getPhaseAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `createWorkspace`, `deleteWorkspace`, `createPhase`, `deletePhase`, `createReport`, `deleteReport`, `updateResultFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
-| `utils/format.js` | 16 | форматирование | `formatDate`, `formatDuration` |
+| `services/dataService.js` | 208 | HTTP-клиент | `getData`, `getPhaseAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPhase`, `deletePhase`, `createReport`, `deleteReport`, `updateResultFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
+| `utils/format.js` | 36 | форматирование | `formatDate`, `formatDuration`, `formatBytes`, `formatCount` |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
 | `utils/reportView.js` | 39 | сводка результатов | `buildReportView` (фильтры, статусы, группировка по наборам) |
 | `utils/testFileParser.js` | 79 | парсер JSON-каталога | `parseTestsFile`; внутренние `cleanString`, `cleanTags`, `normalizeEntry` |
-| `pages/Dashboard.jsx` | 85 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PhaseAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics` |
+| `pages/Dashboard.jsx` | 87 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PhaseAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics`, `SettingsPage` |
+| `pages/SettingsPage.jsx` | 50 | настройки | `default SettingsPage`; тумблер «Allure style таблицы» и `StorageCard` (размеры хранилища, очистка) |
 | `pages/PhasesPage.jsx` | 139 | список фаз | `default PhasesPage` |
 | `pages/ReportsPage.jsx` | 117 | отчёты фазы | `default ReportsPage`; внутри `create`, `remove`, колонки |
 | `pages/ReportPage.jsx` | 48 | результаты отчёта | `default ReportPage`; `ResultsExplorer`, импорт архива, drawer деталей |
@@ -121,11 +122,12 @@ pass rate и покрытие, длительности, нормализова�
 
 | Модуль | Файлы | Ключевые методы |
 | --- | --- | --- |
-| `workspaces` | 5: `workspaces.module.ts`, `controller`, `service`, `repository`, `dto/create-workspace.dto.ts` | `findAll`, `findById`, `create`, `findOrCreateByName`, `canonicalName`, `delete` |
+| `workspaces` | 5: `workspaces.module.ts`, `controller`, `service`, `repository`, `dto/create-workspace.dto.ts` | `findAll`, `findById`, `create`, `findOrCreateByName`, `canonicalName`, `delete` (каскад + `deletedRuns`/`deletedDetails` из `deleteWithResultCounts`) |
 | `phases` | 5: `phases.module.ts`, `controller`, `service`, `repository`, `dto/create-phase.dto.ts` | `findAll(workspaceId)`, `findById`, `create`, `ensureExists`, `delete` |
 | `reports` | 8: `reports.module.ts`, `controller/phase-reports`, `controller/reports`, `service/reports`, `service/report-view.utils`, `repository/reports`, `dto/create-report`, `dto/update-result-feedback` | `findByPhaseId`, `findResultsByPhaseId`, `createForPhase`, `findResults`, `updateResultFeedback`, `delete`; `toRow` собирает run-агрегаты (флаки, stale green, ретраи) |
 | `results` | 5: `results.module.ts`, `controller`, `service`, `repository`, `dto/run-payload.ts`, `dto/run-summary.ts` | `normalize`, `ingestRun`; `create`, `findById`, `updateFeedback`, `findRunsCoveringWindow`, `countRunsCoveringWindow`, `findMessagesByIds`, `findFailureMessages`, `findDistinctPaths`, `findLatestRunPerPath`, `circuitFilter`; типы `RunPayload`, `NormalizedRun`, `RunSummary`, `ReportResultRow` |
 | `launches` | 5: `launches.module.ts`, `controller/launches`, `service/launches`, `repository/launches`, `dto/launch.dto.ts` | `findAll(workspaceId)`, `findOne(launchId)`; `findAll`, `findById`, `statusCounts`, `findRuns`, `recordImport`; типы `LaunchSummary`, `LaunchDetail`, `LaunchRunRow`, `LaunchImportRecord`, enum `RunOrigin` |
+| `storage` | 6: `storage.module.ts`, `controller/storage`, `service/storage`, `repository/storage`, `dto/purge-storage.dto.ts`, `dto/storage-usage.ts` | `usage(workspaceId, beforeDate)`, `purge(dto)`, `startCompaction`, `getCompactionStatus`, `runCompaction` (фон); репозиторий: `usage`, `databaseUsage`, `clearDetails`, `deleteRuns`, `compactTables`; типы `StorageUsage`, `StorageDatabaseUsage`, `StorageCompactionStatus`, `PurgeStorageResult`, `PurgeScope` |
 | `tests` | 7: `tests.module.ts`, `controller`, `service`, `repository`, `dto/create-automated-test`, `dto/bulk-automated-tests`, `dto/update-visibility` | `findForEnvironment`, `create`, `createBulk`, `updateVisibility`, `harvestFromResults`, `delete`; `harvestBatch`, `findByResultPath`, `update`, `addEnvironment` (не используется) |
 | `analytics` | 15: `analytics.module.ts`, `controller/phase-analytics`, `dto/analytics.types.ts`, `service/phase-analytics.service.ts` (оркестратор), `service/lib/*` (11 файлов) | `getPhaseAnalytics`; билдеры `buildEntries`, `fillStatus`, `buildReportRows`, `buildKpi`, `buildOwners`, `buildSuites`, `buildFailures`, `buildLifecycle`, `buildFailureAging`, `buildMatrix`, `buildHygiene`; утилиты `normalizeMessage`, `percentile`, `ratio`, `isFailure` |
 | `import` | 4: `import.module.ts`, `controller`, `service`, `repository` | `importLegacy`, `executeImport`; интерфейсы `LegacyPhase`, `LegacyReport`, `LegacyResult`, `LegacyImportPayload` |
@@ -161,6 +163,10 @@ pass rate и покрытие, длительности, нормализова�
 | `GET /launches` | `LaunchesController::findAll` | `LaunchesService.findAll` |
 | `GET /launches/:launchId` | `LaunchesController::findOne` | `LaunchesService.findOne` |
 | `GET /attachments/:key` | `AttachmentController::find` | `AttachmentStorageService.resolve` |
+| `GET /storage/usage` | `StorageController::usage` | `StorageService.usage` |
+| `POST /storage/purge` | `StorageController::purge` | `StorageService.purge` |
+| `GET /storage/compact` | `StorageController::compactionStatus` | `StorageService.getCompactionStatus` |
+| `POST /storage/compact` | `StorageController::startCompaction` | `StorageService.startCompaction` (фон → `runCompaction`) |
 | `GET /tests` | `TestsController::findAll` | `TestsService.findForEnvironment` |
 | `POST /tests` | `TestsController::create` | `TestsService.create` |
 | `POST /tests/bulk` | `TestsController::createBulk` | `TestsService.createBulk` |
@@ -190,6 +196,9 @@ AllureImportService → WorkspacesService (findById / findOrCreateByName)
                     → AllureRepository (createMany)
                     → LaunchesRepository (recordImport — строка истории прогона)
 LaunchesService   → ResultsRepository (findMessagesByIds)
+StorageService    → WorkspacesService (findById — проверка существования)
+                  → AttachmentStorageService (usage — размер каталога вложений)
+                  → StorageRepository (usage, clearDetails, deleteRuns)
 TestsService     → ResultsRepository (findDistinctPaths, findLatestRunPerPath)
 AnalyticsService → PhasesService (findById)
                  → ReportsRepository (findByPhaseId)
@@ -206,7 +215,7 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 
 | Путь | Роль |
 | --- | --- |
-| `api/prisma/schema.prisma` | модели `Workspace`, `Phase`, `Report`, `AutomatedTest`, `AutomatedTestEnvironment`, `TestResult`; enum `TestStatus` |
+| `api/prisma/schema.prisma` | модели `Workspace`, `Phase`, `Report`, `AutomatedTest`, `AutomatedTestEnvironment`, `TestResult`, `TestResultDetail`, `AllureLaunch`; enum `TestStatus`, `RunOrigin` |
 | `api/prisma/migrations/20261018000000_baseline/migration.sql` | baseline: таблицы, индексы (включая GiST), CHECK-ограничения, FK, сброс последовательности `Workspace` |
 | `api/prisma/migrations/migration_lock.toml` | провайдер `postgresql` |
 
@@ -217,6 +226,9 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 | Файл | Роль |
 | --- | --- |
 | `scripts/send-test-runs.ps1` | демо-нагрузка `POST /api/results`: позитивные и негативные кейсы, ретраи, теги, `-DryRun`, `-BaseUrl` |
+| `api/scripts/verify-db-invariants.cjs` | `db:verify`: GiST-индекс, CHECK-ограничения, каскады `TestResultDetail → TestResult`, `Workspace → Phase/AutomatedTest/TestResult/AllureLaunch`, предупреждение о недостающих вложениях |
+| `api/scripts/attachments-gc.cjs` | `attachments:gc`: уборка файлов вложений по TTL, `--dry-run`, `--ttl-hours` |
+| `api/scripts/storage-compact.cjs` | `storage:compact`: dry-run размеров и `VACUUM (FULL, ANALYZE)` таблиц `TestResultDetail`/`TestResult` для возврата диска |
 | `docker-compose.yml` | PostgreSQL 16 (`test_insights` / `test_insights_dev`), порт 5432, healthcheck |
 | `vite.config.js` | React-плагин, `dedupe: react/react-dom`, `manualChunks` (react/antd/dayjs); SVG-чарты идут в ленивые чанки страниц |
 | `index.html` | HTML-оболочка SPA |

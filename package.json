@@ -13,6 +13,8 @@
     "api:build": "npm --prefix api run build",
     "postman:install": "npm --prefix postman install",
     "postman:smoke": "npm --prefix postman run smoke",
+    "storage:compact": "npm --prefix api run storage:compact",
+    "storage:compact:apply": "npm --prefix api run storage:compact:apply",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },

@@ -10,6 +10,7 @@ import { LaunchesModule } from './modules/launches/launches.module'
 import { PhasesModule } from './modules/phases/phases.module'
 import { ReportsModule } from './modules/reports/reports.module'
 import { ResultsModule } from './modules/results/results.module'
+import { StorageModule } from './modules/storage/storage.module'
 import { TestsModule } from './modules/tests/tests.module'
 import { WorkspacesModule } from './modules/workspaces/workspaces.module'
 import { PrismaModule } from './common/database/prisma.module'
@@ -35,6 +36,7 @@ import { appConfig } from './config/app.config'
     WorkspacesModule,
     ImportModule,
     LaunchesModule,
+    StorageModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

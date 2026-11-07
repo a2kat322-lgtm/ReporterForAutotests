@@ -45,6 +45,11 @@ erDiagram
 Имя приходит из `projectName` запусков; при первом запуске нового проекта workspace создаётся
 автоматически.
 
+Удаление — один `DELETE FROM "Workspace"`; PostgreSQL каскадом убирает фазы, отчёты, каталог,
+окружения, `TestResult` (а через него `TestResultDetail`) и `AllureLaunch`. Приложение не удаляет
+детей по одному. Файлы вложений на диске каскадом не удаляются: они общие для одинакового
+содержимого (`sha256`) и живут по `ATTACHMENT_TTL_HOURS`.
+
 ### `Phase`
 
 | Колонка | Тип | Ограничения |
@@ -180,6 +185,15 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 (по умолчанию `api/storage/attachments`, каталог нужно бэкапить отдельно от БД). Байты живут по
 жёсткому TTL (`ATTACHMENT_TTL_HOURS`, 48 ч): API удаляет их по возрасту, поэтому метаданные старых
 запусков переживают свои файлы.
+
+Объём этих данных и очистку даёт модуль `storage` («Настройки» → «Хранилище»,
+`GET /storage/usage` и `POST /storage/purge`; контракт — в [05-api.md](05-api.md)). Размер —
+оценка по `pg_column_size` строк workspace (страницы и индексы не учитываются). Очистка
+`scope = "details"` зануляет `steps`/`attachments`/`parameters`/`links`/`statusDetails`, но
+сохраняет `message`; `scope = "runs"` удаляет строки `TestResult`, а `TestResultDetail` уходят
+каскадом. Файлы таблиц после очистки не уменьшаются — место возвращает только перезапись
+(`VACUUM FULL`: кнопка «Сжать» в карточке или `npm run storage:compact`;
+см. [10-deployment.md](10-deployment.md)).
 
 ### `AllureLaunch`
 

@@ -48,13 +48,13 @@ export class WorkspacesService {
 
   async delete(id: bigint) {
     try {
-      await this.workspacesRepository.delete(id)
+      const { runs, details } = await this.workspacesRepository.deleteWithResultCounts(id)
+      return { deleted: true, id, deletedRuns: runs, deletedDetails: details }
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         throw new NotFoundException('Workspace not found')
       }
       throw error
     }
-    return { deleted: true, id }
   }
 }

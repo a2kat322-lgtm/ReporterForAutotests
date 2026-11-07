@@ -64,7 +64,7 @@ export default function Dashboard({ route, navigate, colorMode, onToggleTheme, w
   if (error) {
     content = <Alert type="error" showIcon message={error} action={<Button onClick={() => { setError(null); reload() }}>Повторить</Button>} />
   } else if (data) {
-    if (page === 'settings') content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка настроек…</Text></div>}><SettingsPage /></Suspense>
+    if (page === 'settings') content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка настроек…</Text></div>}><SettingsPage workspaces={workspaces} workspaceId={workspaceId} /></Suspense>
     else if (page === 'phaseAnalytics' && phase) content = <Suspense fallback={<div className="loading-state"><ReloadOutlined spin /><Text type="secondary">Загрузка аналитики фазы…</Text></div>}><PhaseAnalytics data={data} phase={phase} navigate={navigate} reload={reload} /></Suspense>
     else if (page === 'reports' && phase) content = <ReportsPage data={data} phase={phase} navigate={navigate} reload={reload} workspaceId={workspaceId} />
     else if (page === 'report' && phase && report) content = <ReportPage data={data} phase={phase} report={report} navigate={navigate} reload={reload} />

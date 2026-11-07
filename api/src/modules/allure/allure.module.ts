@@ -12,5 +12,6 @@ import { AttachmentStorageService } from './service/attachment-storage.service'
   imports: [WorkspacesModule, TestsModule, LaunchesModule],
   controllers: [AllureController, AttachmentController],
   providers: [AllureImportService, AttachmentStorageService, AllureRepository],
+  exports: [AttachmentStorageService],
 })
 export class AllureModule {}

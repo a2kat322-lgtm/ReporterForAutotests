@@ -14,3 +14,23 @@ export function formatDuration(milliseconds) {
   }
   return `${seconds.toFixed(2)}s`
 }
+
+const BYTE_UNITS = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ']
+
+/** Human-readable byte size; `null` and non-finite values render as an em dash. */
+export function formatBytes(bytes) {
+  if (bytes == null || !Number.isFinite(bytes)) return '—'
+  if (bytes < 1024) return `${Math.round(bytes)} Б`
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${BYTE_UNITS[unit]}`
+}
+
+/** Grouped integer for counters (`12 345`). */
+export function formatCount(value) {
+  return Number(value ?? 0).toLocaleString('ru-RU')
+}

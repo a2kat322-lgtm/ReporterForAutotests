@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { App, Button, Dropdown, Input, Layout, Modal, Space, Switch, Tooltip, Typography } from 'antd'
 import { BulbOutlined, ClockCircleOutlined, CodeOutlined, DeleteOutlined, DownOutlined, FolderOpenOutlined, LeftOutlined, MoonOutlined, PlusOutlined, RightOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
 import { createWorkspace, deleteWorkspace } from '../services/dataService'
+import { formatCount } from '../utils/format'
 
 const { Header, Sider, Content } = Layout
 const { Text } = Typography
@@ -30,14 +31,19 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
   const confirmRemove = (workspace) => {
     modal.confirm({
       title: `Удалить пространство «${workspace.name}»?`,
-      content: 'Все фазы, отчёты, каталог тестов и запуски этого пространства будут удалены безвозвратно.',
+      content: 'Все фазы, отчёты, каталог тестов, история загрузок и запуски этого пространства будут удалены вместе с детальными результатами (шаги, вложения, параметры) — безвозвратно.',
       okText: 'Удалить',
       okButtonProps: { danger: true },
       cancelText: 'Отмена',
       onOk: async () => {
         try {
-          await deleteWorkspace(workspace.id)
-          message.success(`Пространство «${workspace.name}» удалено`)
+          const result = await deleteWorkspace(workspace.id)
+          const deletedRuns = Number(result?.deletedRuns ?? 0)
+          const deletedDetails = Number(result?.deletedDetails ?? 0)
+          const deletedSummary = deletedRuns || deletedDetails
+            ? ` Запусков: ${formatCount(deletedRuns)}, записей детализации: ${formatCount(deletedDetails)}.`
+            : ''
+          message.success(`Пространство «${workspace.name}» удалено.${deletedSummary}`)
           if (workspace.id === workspaceId) {
             // Switch to the first remaining workspace (or none) and reload.
             const remaining = workspaces.filter((item) => item.id !== workspace.id)

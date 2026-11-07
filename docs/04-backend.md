@@ -50,7 +50,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 - `ThrottlerModule` с двумя окнами: `short` — 10 запросов/сек, `long` — 300/мин;
 - `PrismaModule` (глобальный, экспортирует `PrismaService`);
 - `PhasesModule`, `ReportsModule`, `ResultsModule`, `TestsModule`, `WorkspacesModule`, `ImportModule`,
-  `AllureModule`, `LaunchesModule`;
+  `AllureModule`, `LaunchesModule`, `StorageModule`;
 - глобальный guard `ThrottlerGuard`.
 
 ## Модули
@@ -63,8 +63,9 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 | `results` | `ResultsController` | `ResultsService`, `ResultsRepository` | `ResultsService`, `ResultsRepository` | `WorkspacesModule` |
 | `tests` | `TestsController` | `TestsService`, `TestsRepository` | `TestsService`, `TestsRepository` | `ResultsModule` |
 | `analytics` | `PhaseAnalyticsController` | `PhaseAnalyticsService` | — | `PhasesModule`, `ReportsModule`, `ResultsModule`, `TestsModule` |
-| `allure` | `AllureController`, `AttachmentController` | `AllureImportService`, `AttachmentStorageService`, `AllureRepository` | — | `WorkspacesModule`, `TestsModule`, `LaunchesModule` |
+| `allure` | `AllureController`, `AttachmentController` | `AllureImportService`, `AttachmentStorageService`, `AllureRepository` | `AttachmentStorageService` | `WorkspacesModule`, `TestsModule`, `LaunchesModule` |
 | `launches` | `LaunchesController` | `LaunchesService`, `LaunchesRepository` | `LaunchesRepository` | `ResultsModule` |
+| `storage` | `StorageController` | `StorageService`, `StorageRepository` | — | `WorkspacesModule`, `AllureModule` |
 | `import` | `ImportController` | `ImportService`, `ImportRepository` | — | — |
 
 `PrismaModule` помечен `@Global()`, поэтому репозитории получают `PrismaService` без явного импорта.

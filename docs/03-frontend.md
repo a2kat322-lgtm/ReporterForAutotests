@@ -29,7 +29,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | `/runs` | `runs` | `RunsHistoryPage` (ленивый чанк) | `GET /launches?workspaceId=` |
 | `/runs/:launchId` | `launch` | `LaunchReportPage` (ленивый чанк) | `GET /launches/:launchId` |
 | `/runs/:launchId/analytics` | `launchAnalytics` | `LaunchAnalytics` (ленивый чанк) | `GET /launches/:launchId` (аналитика считается на клиенте) |
-| `/settings` | `settings` | `SettingsPage` (ленивый чанк) | без запросов |
+| `/settings` | `settings` | `SettingsPage` (ленивый чанк) | `GET /workspaces` (из `Dashboard`), `GET /storage/usage?workspaceId=` |
 | `/phase/:phaseId` | `reports` | `ReportsPage` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
 | `/phase/:phaseId/analytics` | `phaseAnalytics` | `PhaseAnalytics` (ленивый чанк) | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
 | `/phase/:phaseId/report/:reportId` | `report` | `ReportPage` | `GET /reports/:id`, `GET /reports/:id/results` |
@@ -159,11 +159,37 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 слева — дерево наборов с поиском, сортировкой по порядку/имени/длительности/статусу, чипами статусов
 и фильтром по меткам; справа — карточка выбранного кейса с вкладками «Обзор» (метаданные, шаги из
 `GET /results/:resultId/details`, вложения, стектрейс и форма причины падения), «История» и «Повторы».
-В шапке карточки выводятся ссылки TMS (`details.links` с `type = "tms"`): с URL — как ссылка, без URL —
-как статичный чип с идентификатором. Ширина правой панели меняется перетаскиванием разделителя
+В «Обзоре» ссылки TMS (`details.links` с `type = "tms"`) выводятся строкой метаданных после тегов:
+с URL — как ссылка, без URL — как статичный чип с идентификатором. Ширина правой панели меняется перетаскиванием разделителя
 (процент от ширины блока, хранится в `localStorage["reporter-for-autotests-report-split"]`);
 двойной клик по разделителю сбрасывает её, стрелки ←/→ двигают разделитель с клавиатуры.
 Настройка хранится в браузере и относится и к отчёту фазы, и к отчёту прогона.
+
+### `SettingsPage` — настройки и хранилище
+
+Две карточки:
+
+- **Отчёт** — тумблер `settings.experimentalTables` для Allure-style таблицы.
+- **Хранилище** (`StorageCard`) — выбор рабочего пространства (локальный для карточки и не
+  переключающий sidebar), размеры `GET /storage/usage`, форма очистки `POST /storage/purge`.
+
+Карточка показывает полосу «результаты / детализация» и строки: строки запусков и причины падений,
+детализация (шаги, вложения, параметры, стектрейсы), итог по оценке `pg_column_size`, файлы
+вложений на диске (`ATTACHMENTS_DIR`, общий каталог всех проектов) и физический размер базы
+(`pg_database_size`, все проекты; очистка его не уменьшает — для возврата места служит сжатие).
+Очистка настраивается двумя
+осями: `scope` (`details` — оставить статусы и сообщения, `runs` — удалить запуски целиком) и
+период (`всё время` или `старше даты`, граница — 00:00 UTC). Перед удалением показывается
+предпросмотр `older` из того же ответа, а в модалке нужно ввести имя пространства. После успеха
+размеры перезапрашиваются, сообщение показывает количество удалённых строк и оценку освобождённого
+объёма.
+
+Сжатие (`VACUUM FULL`) доступно двумя путями: кнопка «Сжать» в строке физического размера и
+переключатель «Сжать таблицы после очистки». `POST /storage/compact` отвечает сразу, а карточка
+опрашивает `GET /storage/compact` каждые 3 с, пока состояние `running`; по завершении размеры
+перезапрашиваются, алерт показывает «до → после» и освобождённый объём. На время job выбор
+workspace, «Обновить» и очистка отключены — таблицы заблокированы. Перезапуск API прерывает job
+и сбрасывает состояние.
 
 ### `RunsHistoryPage` — история запусков
 
@@ -246,12 +272,13 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 
 | Компонент | Назначение | Ключевые детали |
 | --- | --- | --- |
-| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление), переключатель темы, навигация «Тестовые фазы» / «История запусков» / «Настройки», заглушка «Тестовые наборы» |
+| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление с подтверждением и счётчиками удалённых запусков/детализаций), переключатель темы, навигация «Тестовые фазы» / «История запусков» / «Настройки», заглушка «Тестовые наборы» |
 | `PageHeading.jsx` | заголовок страницы | `eyebrow`, `title`, `description`, слот `action` |
 | `StatusTag.jsx` | статус теста | `passed/failed/broken/skipped/no_run` → цвет и иконка |
 | `ResultsExplorer.jsx` | результаты отчёта/прогона | общий блок: `ResultsChart`, четыре фильтра, счётчик «Показано …», `SuiteTable`; при включённой настройке — `ExperimentalReportView`; фильтры локальны для страницы |
 | `report-experimental/` | Allure-style вид отчёта | `ExperimentalReportView` (фильтры, сортировка, выбор кейса), `SuiteTree` (дерево наборов), `TestDetailsPane` (вкладки, шаги, форма падения), `meta.jsx` (статусы и длительности) |
-| `SettingsPage.jsx` | настройки | тумблер «Allure style таблицы» через `useSettings()` |
+| `SettingsPage.jsx` | настройки | тумблер «Allure style таблицы» через `useSettings()`; `StorageCard` для размеров и очистки данных |
+| `StorageCard.jsx` | управление хранилищем | `Select` workspace, `GET /storage/usage` (с `beforeDate` для предпросмотра), полоса и таблица размеров, `POST /storage/purge` с подтверждением по имени пространства; сжатие `POST /storage/compact` + опрос `GET /storage/compact` |
 | `ReportTables.jsx` | таблицы отчёта | `SuiteTable`, `CaseTable`, бейджи статусов набора, fallback `getDurationMs` |
 | `RunDetails.jsx` | детали запуска | `Descriptions`; `FailureFeedbackFields` — `Select` причин + комментарий с сохранением по `onChange`/`onBlur` |
 | `ResultsChart.jsx` | донат результатов | чистая SVG, `stroke-dasharray` на `pathLength="100"`, без библиотеки графиков |
@@ -286,6 +313,10 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `getWorkspaces()` | `GET /workspaces` |
 | `getLaunches(workspaceId)` | `GET /launches[?workspaceId=]` |
 | `getLaunch(launchId)` | `GET /launches/:launchId` |
+| `getStorageUsage(workspaceId, beforeDate)` | `GET /storage/usage?workspaceId=[&beforeDate=]` |
+| `purgeStorage({ workspaceId, scope, beforeDate })` | `POST /storage/purge` |
+| `getStorageCompaction()` | `GET /storage/compact` |
+| `startStorageCompaction()` | `POST /storage/compact` (`202`, работа в фоне) |
 | `createWorkspace(values)` | `POST /workspaces` |
 | `deleteWorkspace(id)` | `DELETE /workspaces/:id` |
 | `createPhase(values)` | `POST /phases` |

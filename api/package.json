@@ -14,7 +14,9 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "db:verify": "node scripts/verify-db-invariants.cjs",
     "attachments:gc": "node scripts/attachments-gc.cjs",
-    "attachments:gc:dry-run": "node scripts/attachments-gc.cjs --dry-run"
+    "attachments:gc:dry-run": "node scripts/attachments-gc.cjs --dry-run",
+    "storage:compact": "node scripts/storage-compact.cjs",
+    "storage:compact:apply": "node scripts/storage-compact.cjs --yes"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

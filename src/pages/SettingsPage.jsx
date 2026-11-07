@@ -1,10 +1,11 @@
 import { Alert, Card, Space, Switch, Tag, Typography } from 'antd'
 import PageHeading from '../components/PageHeading'
+import StorageCard from '../components/StorageCard'
 import { useSettings } from '../settings/SettingsContext'
 
 const { Text } = Typography
 
-export default function SettingsPage() {
+export default function SettingsPage({ workspaces = [], workspaceId }) {
   const { settings, update } = useSettings()
 
   return (
@@ -12,7 +13,7 @@ export default function SettingsPage() {
       <PageHeading
         eyebrow="ПЕРСОНАЛЬНЫЕ НАСТРОЙКИ"
         title="Настройки"
-        description="Настройки интерфейса хранятся в этом браузере и не влияют на данные отчётов."
+        description="Настройки интерфейса хранятся в этом браузере. Управление хранилищем удаляет данные выбранного пространства безвозвратно."
       />
 
       <Card
@@ -42,6 +43,8 @@ export default function SettingsPage() {
           description="Если что-то выглядит не так, выключите тумблер — обычная таблица останется без изменений."
         />
       </Card>
+
+      <StorageCard workspaces={workspaces} workspaceId={workspaceId} />
     </>
   )
 }

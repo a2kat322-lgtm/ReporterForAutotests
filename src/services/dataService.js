@@ -82,6 +82,39 @@ export function getPhaseAnalytics(phaseId) {
   return request(`/phases/${phaseId}/analytics`)
 }
 
+/**
+ * Estimated PostgreSQL usage of one workspace: runs, the Allure detail payload
+ * and the attachment files on disk. `beforeDate` adds the counters for runs
+ * older than that date, which the cleanup dialog shows before it deletes.
+ */
+export function getStorageUsage(workspaceId, beforeDate) {
+  const params = new URLSearchParams({ workspaceId })
+  if (beforeDate) params.set('beforeDate', beforeDate)
+  return request(`/storage/usage?${params.toString()}`)
+}
+
+/**
+ * Irreversible cleanup. `scope: 'details'` strips steps, attachments,
+ * parameters, links and traces but keeps runs and failure texts;
+ * `scope: 'runs'` deletes the runs themselves.
+ */
+export function purgeStorage({ workspaceId, scope, beforeDate }) {
+  return request('/storage/purge', {
+    method: 'POST',
+    body: JSON.stringify(beforeDate ? { workspaceId, scope, beforeDate } : { workspaceId, scope }),
+  })
+}
+
+/** State of the background `VACUUM FULL` (`idle` | `running` | `done` | `error`). */
+export function getStorageCompaction() {
+  return request('/storage/compact')
+}
+
+/** Starts `VACUUM FULL` on the result tables; returns `202` and the initial state. */
+export function startStorageCompaction() {
+  return request('/storage/compact', { method: 'POST' })
+}
+
 export async function createWorkspace(values) {
   return request('/workspaces', { method: 'POST', body: JSON.stringify(values) })
 }
