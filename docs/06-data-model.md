@@ -209,16 +209,17 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 | `fileName` | `VARCHAR(255)` | NULL; имя последнего загруженного ZIP |
 | `archives` | `INTEGER` | NOT NULL, default `1`; сколько архивов объединено в прогон |
 | `imported` / `enriched` / `duplicates` | `INTEGER` | NOT NULL, default `0`; итог импорта |
-| `totalResults` | `INTEGER` | NOT NULL, default `0`; результатов в архивах |
+| `totalResults` | `INTEGER` | NOT NULL, default `0`; импортированных результатов (попыток) в архивах |
 | `attachments` / `catalogCreated` | `INTEGER` | NOT NULL, default `0` |
 | `warnings` | `JSONB` | NOT NULL, default `'[]'`; не более 100 записей |
 | `startedAt` / `finishedAt` | `TIMESTAMPTZ(3)` | NULL; окно запусков из архива |
 | `createdAt` / `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL |
 
 Индекс `AllureLaunch_workspaceId_createdAt_idx` обслуживает историю рабочего пространства.
-Статусы (`passed/failed/broken/skipped`) в строке не хранятся: `GET /launches` считает их
-группировкой по `TestResult.launchId`, поэтому отчёт прогона всегда отражает фактическое состояние
-запусков. При нескольких архивах с одним `launchId` счётчики складываются, окно расширяется,
+Статусы (`passed/failed/broken/skipped`) в строке не хранятся: `GET /launches` считает их по
+`TestResult.launchId`, по одному на уникальный `path` (последняя попытка побеждает) — поэтому
+ретраи не завышают счётчики, а отчёт прогона всегда отражает фактическое состояние запусков.
+При нескольких архивах с одним `launchId` счётчики складываются, окно расширяется,
 `fileName` остаётся от последнего архива. Если архив целиком состоял из дублей, строка всё равно
 создаётся — иначе отправка исчезла бы из истории. `origin` задаётся при первом импорте; повторный
 импорт с тем же `launchId` не перезаписывает уже известный источник, но может заполнить `unknown`.

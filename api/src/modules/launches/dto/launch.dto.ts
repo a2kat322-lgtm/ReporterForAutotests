@@ -1,6 +1,9 @@
 import { RunOrigin, TestStatus } from '@prisma/client'
 
-/** Run statuses of one launch, tallied from the `TestResult` rows. */
+/**
+ * Status tallies of the tests a launch ended with. One counter per `path`: the
+ * last attempt wins, retries do not inflate the numbers.
+ */
 export interface LaunchStatusCounts {
   passed: number
   failed: number
@@ -33,14 +36,29 @@ export interface LaunchSummary {
   createdAt: Date
   updatedAt: Date
   counts: LaunchStatusCounts
-  /** Sum of `counts` — the number of runs in the launch. */
+  /** Sum of `counts` — the number of unique tests in the launch. */
   total: number
 }
 
 /**
- * One run of a launch, shaped like a report row so the report tables and
+ * One attempt of a test. Allure writes a separate `*-result.json` for every
+ * retry, so a launch usually contains several rows of the same `path`.
+ */
+export interface LaunchAttempt {
+  resultId: number
+  status: TestStatus
+  startDate: Date
+  endDate: Date
+  durationMs: number
+}
+
+/**
+ * One test of a launch, shaped like a report row so the report tables and
  * filters can render it unchanged. Unlike the report view there is no catalog
  * merge and no `no_run`: the page shows exactly what the archive contained.
+ *
+ * A retried test is one row too: the fields describe the last attempt, and
+ * `attempts` keeps the whole retry chain (oldest first) for the «Повторы» tab.
  */
 export interface LaunchRunRow {
   rowKey: number
@@ -61,6 +79,8 @@ export interface LaunchRunRow {
   durationMs: number
   tags: string[]
   inCatalog: boolean
+  /** Every attempt of this test in the launch, oldest first; the row is the last one. */
+  attempts: LaunchAttempt[]
 }
 
 export interface LaunchDetail {

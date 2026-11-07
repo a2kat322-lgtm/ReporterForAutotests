@@ -197,6 +197,48 @@ function History({ test }) {
 }
 
 function Retries({ test }) {
+  // A launch row carries the whole retry chain of its test; a report row has
+  // only aggregates across the report window.
+  if (Array.isArray(test.attempts)) {
+    const attempts = test.attempts
+    if (attempts.length <= 1) {
+      return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Повторов не было" />
+    }
+    const first = attempts[0]
+    const last = attempts[attempts.length - 1]
+    const isFailure = (status) => status === 'failed' || status === 'broken'
+    const retryFixed = isFailure(first.status) && last.status === 'passed'
+    const regressed = first.status === 'passed' && isFailure(last.status)
+
+    return (
+      <>
+        <dl className="allure-meta">
+          <dt>Запусков</dt><dd>{attempts.length}</dd>
+          <dt>Повторов</dt><dd>{attempts.length - 1}</dd>
+          <dt>Итог</dt>
+          <dd>
+            {retryFixed
+              ? <Tag color="green">исправлен повтором</Tag>
+              : regressed ? <Tag color="red">регресс</Tag> : <Text type="secondary">без изменений</Text>}
+          </dd>
+        </dl>
+        <ol className="allure-attempts">
+          {attempts.map((attempt, index) => (
+            <li key={attempt.resultId} className="allure-attempt">
+              <span className="allure-attempt-index">#{index + 1}</span>
+              <StatusBadge status={attempt.status} />
+              <span className="allure-attempt-duration">{formatTestDuration(attempt.durationMs)}</span>
+              <span className="allure-attempt-date">{formatDate(attempt.startDate, true)}</span>
+            </li>
+          ))}
+        </ol>
+        <Text type="secondary" className="allure-footnote">
+          Строка в таблице отражает последнюю попытку. Все попытки сохранены из архива allure-results.
+        </Text>
+      </>
+    )
+  }
+
   if (test.runCount == null) {
     return (
       <Alert

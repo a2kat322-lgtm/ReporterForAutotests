@@ -93,9 +93,10 @@ main.jsx → App.jsx → Dashboard.jsx
 pass rate и покрытие, длительности, нормализованные подписи ошибок, владельцев, stale green,
 флаки/ретраи и долг анализа. Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`,
 `recentStatuses`, …) приходят в строке `GET /reports/:id/results`. `LaunchAnalytics` работает по
-тому же принципу на `GET /launches/:launchId`: `buildLaunchMetrics` переиспользует
-`buildReportMetrics` и добавляет wall-clock, параллелизм, уникальные тесты и повторы одного
-`path`; `no_run`, флаки и stale green к одному архиву не применяются. `PhaseAnalytics` получает
+тому же принципу на `GET /launches/:launchId`, где строка — уникальный тест с `attempts`:
+`buildLaunchMetrics` переиспользует `buildReportMetrics` и добавляет wall-clock, параллелизм,
+уникальные тесты и повторы по цепочке `attempts`; `no_run`, флаки и stale green к одному архиву не
+применяются. `PhaseAnalytics` получает
 готовый серверный агрегат `GET /phases/:id/analytics`: KPI, тренд, сравнение отчётов, матрицу,
 ошибки, владельцев, наборы, гигиену; клиент только фильтрует и сортирует. Подробный каталог
 метрик — в [11-analytics.md](11-analytics.md).
@@ -126,7 +127,7 @@ pass rate и покрытие, длительности, нормализова�
 | `phases` | 5: `phases.module.ts`, `controller`, `service`, `repository`, `dto/create-phase.dto.ts` | `findAll(workspaceId)`, `findById`, `create`, `ensureExists`, `delete` |
 | `reports` | 8: `reports.module.ts`, `controller/phase-reports`, `controller/reports`, `service/reports`, `service/report-view.utils`, `repository/reports`, `dto/create-report`, `dto/update-result-feedback` | `findByPhaseId`, `findResultsByPhaseId`, `createForPhase`, `findResults`, `updateResultFeedback`, `delete`; `toRow` собирает run-агрегаты (флаки, stale green, ретраи) |
 | `results` | 5: `results.module.ts`, `controller`, `service`, `repository`, `dto/run-payload.ts`, `dto/run-summary.ts` | `normalize`, `ingestRun`; `create`, `findById`, `updateFeedback`, `findRunsCoveringWindow`, `countRunsCoveringWindow`, `findMessagesByIds`, `findFailureMessages`, `findDistinctPaths`, `findLatestRunPerPath`, `circuitFilter`; типы `RunPayload`, `NormalizedRun`, `RunSummary`, `ReportResultRow` |
-| `launches` | 5: `launches.module.ts`, `controller/launches`, `service/launches`, `repository/launches`, `dto/launch.dto.ts` | `findAll(workspaceId)`, `findOne(launchId)`; `findAll`, `findById`, `statusCounts`, `findRuns`, `recordImport`; типы `LaunchSummary`, `LaunchDetail`, `LaunchRunRow`, `LaunchImportRecord`, enum `RunOrigin` |
+| `launches` | 5: `launches.module.ts`, `controller/launches`, `service/launches`, `repository/launches`, `dto/launch.dto.ts` | `findAll(workspaceId)`, `findOne(launchId)`; `findAll`, `findById`, `statusCounts` (один счётчик на `path`, последняя попытка), `findRuns`, `recordImport`; `findOne` сворачивает ретраи в одну строку с `attempts`; типы `LaunchSummary`, `LaunchDetail`, `LaunchRunRow`, `LaunchAttempt`, `LaunchImportRecord`, enum `RunOrigin` |
 | `storage` | 6: `storage.module.ts`, `controller/storage`, `service/storage`, `repository/storage`, `dto/purge-storage.dto.ts`, `dto/storage-usage.ts` | `usage(workspaceId, beforeDate)`, `purge(dto)`, `startCompaction`, `getCompactionStatus`, `runCompaction` (фон); репозиторий: `usage`, `databaseUsage`, `clearDetails`, `deleteRuns`, `compactTables`; типы `StorageUsage`, `StorageDatabaseUsage`, `StorageCompactionStatus`, `PurgeStorageResult`, `PurgeScope` |
 | `tests` | 7: `tests.module.ts`, `controller`, `service`, `repository`, `dto/create-automated-test`, `dto/bulk-automated-tests`, `dto/update-visibility` | `findForEnvironment`, `create`, `createBulk`, `updateVisibility`, `harvestFromResults`, `delete`; `harvestBatch`, `findByResultPath`, `update`, `addEnvironment` (не используется) |
 | `analytics` | 15: `analytics.module.ts`, `controller/phase-analytics`, `dto/analytics.types.ts`, `service/phase-analytics.service.ts` (оркестратор), `service/lib/*` (11 файлов) | `getPhaseAnalytics`; билдеры `buildEntries`, `fillStatus`, `buildReportRows`, `buildKpi`, `buildOwners`, `buildSuites`, `buildFailures`, `buildLifecycle`, `buildFailureAging`, `buildMatrix`, `buildHygiene`; утилиты `normalizeMessage`, `percentile`, `ratio`, `isFailure` |

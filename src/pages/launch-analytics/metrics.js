@@ -8,6 +8,15 @@ function toTime(value) {
 }
 
 /**
+ * Attempts of one launch row. The launch endpoint folds retries into a single
+ * row per test (the chronologically last attempt) and keeps the chain in
+ * `attempts`; a payload without it (older API) still counts as one attempt.
+ */
+function attemptsOf(run) {
+  return Array.isArray(run.attempts) && run.attempts.length ? run.attempts : [run]
+}
+
+/**
  * Metrics of one uploaded archive. The shared report metrics are reused for
  * statuses, durations, suites, owners and failures; on top of them this adds
  * what only makes sense inside a single launch: its wall-clock, parallelism,
@@ -16,33 +25,32 @@ function toTime(value) {
 export function buildLaunchMetrics(results, launch) {
   const base = buildReportMetrics(results)
 
-  // Rows of one launch may repeat a path when the archive contains retries.
-  const attemptsByPath = new Map()
-  for (const run of results) {
-    const key = run.path || `#${run.resultId ?? run.rowKey}`
-    const attempts = attemptsByPath.get(key) || []
-    attempts.push(run)
-    attemptsByPath.set(key, attempts)
-  }
+  // Retries are separate results in the archive, but they are attempts of one
+  // test, so the launch metrics count tests and attempts separately.
+  const attemptLists = results.map(attemptsOf)
+  const attemptsTotal = attemptLists.reduce((sum, attempts) => sum + attempts.length, 0)
+  const allAttempts = attemptLists.flat()
 
-  const starts = results.map((run) => toTime(run.startDate)).filter((time) => time != null)
-  const ends = results.map((run) => toTime(run.endDate)).filter((time) => time != null)
+  const starts = allAttempts.map((run) => toTime(run.startDate)).filter((time) => time != null)
+  const ends = allAttempts.map((run) => toTime(run.endDate)).filter((time) => time != null)
   const span = starts.length && ends.length ? Math.max(...ends) - Math.min(...starts) : 0
   const declared = Number.isFinite(launch?.durationMs) ? launch.durationMs : null
   const wallClock = declared && declared > 0 ? declared : span
   const parallelism = wallClock > 0 ? base.duration / wallClock : null
 
-  const retryRows = [...attemptsByPath.values()]
-    .filter((attempts) => attempts.length > 1)
-    .map((attempts) => {
+  const retryRows = results
+    .map((row, index) => ({ row, attempts: attemptLists[index] }))
+    .filter(({ attempts }) => attempts.length > 1)
+    .map(({ row, attempts }) => {
       const ordered = [...attempts].sort((left, right) => (toTime(left.startDate) ?? 0) - (toTime(right.startDate) ?? 0))
-      const firstStatus = ordered[0].status
-      const lastStatus = ordered[ordered.length - 1].status
+      const statuses = ordered.map((run) => run.status)
+      const firstStatus = statuses[0]
+      const lastStatus = statuses[statuses.length - 1]
       return {
-        path: ordered[ordered.length - 1].path,
-        name: ordered[ordered.length - 1].name || ordered[ordered.length - 1].caseName || ordered[ordered.length - 1].path,
+        path: row.path,
+        name: row.caseName || row.name || row.path,
         attempts: ordered.length,
-        statuses: ordered.map((run) => run.status),
+        statuses,
         firstStatus,
         lastStatus,
         retryFixed: FAILURE_STATUSES.has(firstStatus) && lastStatus === 'passed',
@@ -54,8 +62,9 @@ export function buildLaunchMetrics(results, launch) {
 
   return {
     ...base,
-    uniqueTests: attemptsByPath.size,
-    retries: results.length - attemptsByPath.size,
+    attemptTotal: attemptsTotal,
+    uniqueTests: results.length,
+    retries: attemptsTotal - results.length,
     retryRows,
     retryFixed: retryRows.filter((row) => row.retryFixed).length,
     regressed: retryRows.filter((row) => row.regressed).length,

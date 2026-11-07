@@ -406,6 +406,7 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .allure-test-order-number{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .allure-test-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 .allure-test-duration{flex:none;width:90px;text-align:right;color:var(--text-muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.allure-test-retries{flex:none;padding:0 5px;border-radius:4px;background:var(--table-head);color:var(--text-dim);font-size:10px;font-weight:700;line-height:16px}
 .allure-test-status-cell{flex:none;width:56px}
 .allure-detail{display:flex;flex-direction:column;height:100%;min-height:0}
 .allure-detail-head{flex:none;padding:12px 18px 0;border-bottom:1px solid var(--border)}
@@ -438,6 +439,11 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .allure-history{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .allure-history-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
 .allure-history-caption{margin-left:6px;font-size:11px}
+.allure-attempts{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.allure-attempt{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px}
+.allure-attempt-index{flex:none;width:24px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.allure-attempt-duration{flex:none;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.allure-attempt-date{margin-left:auto;color:var(--text-dim);font-size:11.5px;text-align:right}
 .allure-tags-row{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 10px}
 .allure-footnote{display:block;margin-top:12px;font-size:11.5px;line-height:1.5}
 .allure-filter-popover{display:flex;flex-direction:column;gap:8px;width:280px}

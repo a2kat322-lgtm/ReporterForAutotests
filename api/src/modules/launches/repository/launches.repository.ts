@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { AllureLaunch, Prisma } from '@prisma/client'
+import { AllureLaunch, Prisma, TestStatus } from '@prisma/client'
 import { PrismaService } from '../../../common/database/prisma.service'
 import { runSummarySelect } from '../../results/dto/run-summary'
 import { LaunchImportRecord } from '../dto/launch.dto'
@@ -38,14 +38,24 @@ export class LaunchesRepository {
     return this.prisma.allureLaunch.findUnique({ where: { id } })
   }
 
-  /** Status tallies of several launches in one query (history table). */
+  /**
+   * Tests a launch ended with, one counter per `path`: a retried test is a
+   * single test, so the last attempt decides its status — the same rule the
+   * launch report uses for its rows. Without this, an archive with retries
+   * would report every attempt as a separate result.
+   */
   statusCounts(launchIds: string[]) {
     if (!launchIds.length) return Promise.resolve([])
-    return this.prisma.testResult.groupBy({
-      by: ['launchId', 'status'],
-      where: { launchId: { in: launchIds } },
-      _count: { _all: true },
-    })
+    return this.prisma.$queryRaw<Array<{ launchId: string; status: TestStatus; count: bigint }>>`
+      SELECT "launchId", "status", count(*)::bigint AS "count"
+      FROM (
+        SELECT DISTINCT ON ("launchId", "path") "launchId", "path", "status"
+        FROM "TestResult"
+        WHERE "launchId" IN (${Prisma.join(launchIds)})
+        ORDER BY "launchId", "path", "startDate" DESC, "id" DESC
+      ) AS one_per_test
+      GROUP BY "launchId", "status"
+    `
   }
 
   findRuns(launchId: string) {

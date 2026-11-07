@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { AllureLaunch, Prisma, TestStatus } from '@prisma/client'
 import { ResultsRepository } from '../../results/repository/results.repository'
+import { RunSummary } from '../../results/dto/run-summary'
 import { LaunchDetail, LaunchRunRow, LaunchStatusCounts, LaunchSummary } from '../dto/launch.dto'
 import { LaunchesRepository } from '../repository/launches.repository'
 
@@ -32,17 +33,22 @@ export class LaunchesService {
     for (const row of grouped) {
       if (!row.launchId) continue
       const counts = byLaunch.get(row.launchId) ?? emptyCounts()
-      counts[row.status] = row._count._all
+      counts[row.status] = Number(row.count)
       byLaunch.set(row.launchId, counts)
     }
     return launches.map((launch) => this.toSummary(launch, byLaunch.get(launch.id) ?? emptyCounts()))
   }
 
   /**
-   * One launch with its runs. This is the page a history row opens: the runs
+   * One launch with its tests. This is the page a history row opens: the rows
    * are not merged with the catalog and hidden catalog tests stay visible,
    * because the page answers "what did this archive report", not "what is the
    * current state of the test catalog".
+   *
+   * Allure writes one result file per retry, so the archive of a single launch
+   * may hold several runs of the same `path`. Like the Allure report, the page
+   * shows one row per test: the row describes the chronologically last attempt,
+   * and earlier attempts travel with it in `attempts`.
    */
   async findOne(launchId: string): Promise<LaunchDetail> {
     const id = launchId.trim()
@@ -54,37 +60,60 @@ export class LaunchesService {
     if (!launch) throw new NotFoundException('Launch not found')
 
     const runs = await this.launchesRepository.findRuns(id)
-    const failureIds = runs
+    const attemptsByPath = new Map<string, RunSummary[]>()
+    for (const run of runs) {
+      const attempts = attemptsByPath.get(run.path)
+      if (attempts) attempts.push(run)
+      else attemptsByPath.set(run.path, [run])
+    }
+
+    // One row per test, its attempts oldest first. The map keeps the order the
+    // repository returned (suite, case, start date), so the list stays stable.
+    const chains = [...attemptsByPath.values()].map((attempts) => [...attempts].sort((left, right) => (
+      left.startDate.valueOf() - right.startDate.valueOf()
+      || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    )))
+    const lastAttempts = chains.map((attempts) => attempts[attempts.length - 1])
+    const failureIds = lastAttempts
       .filter((run) => FAILURE_STATUSES.includes(run.status))
       .map((run) => run.id)
     const messages = await this.resultsRepository.findMessagesByIds(failureIds)
 
     const counts = emptyCounts()
-    for (const run of runs) counts[run.status] += 1
-
-    const results: LaunchRunRow[] = runs.map((run) => ({
-      rowKey: Number(run.id),
-      resultId: Number(run.id),
-      path: run.path,
-      name: run.caseName || run.path,
-      suiteName: run.suiteName,
-      caseName: run.caseName,
-      epic: run.epic,
-      owner: run.owner,
-      circuit: run.circuit,
-      message: messages.get(run.id.toString()) ?? null,
-      failureReason: run.failureReason,
-      failureComment: run.failureComment,
-      status: run.status,
-      startDate: run.startDate,
-      endDate: run.endDate,
-      durationMs: Math.max(0, run.endDate.getTime() - run.startDate.getTime()),
-      tags: Array.isArray(run.tags) ? run.tags.map((tag) => String(tag)) : [],
-      // The archive registers every path it contains in the catalog, so a row
-      // of a launch is normally catalogued; the flag only hides the "not
-      // registered" hint in the case table.
-      inCatalog: true,
-    }))
+    const results: LaunchRunRow[] = chains.map((attempts) => {
+      const last = attempts[attempts.length - 1]
+      counts[last.status] += 1
+      return {
+        rowKey: Number(last.id),
+        resultId: Number(last.id),
+        path: last.path,
+        name: last.caseName || last.path,
+        suiteName: last.suiteName,
+        caseName: last.caseName,
+        epic: last.epic,
+        owner: last.owner,
+        circuit: last.circuit,
+        message: messages.get(last.id.toString()) ?? null,
+        failureReason: last.failureReason,
+        failureComment: last.failureComment,
+        status: last.status,
+        startDate: last.startDate,
+        endDate: last.endDate,
+        durationMs: Math.max(0, last.endDate.getTime() - last.startDate.getTime()),
+        tags: Array.isArray(last.tags) ? last.tags.map((tag) => String(tag)) : [],
+        // The archive registers every path it contains in the catalog, so a row
+        // of a launch is normally catalogued; the flag only hides the "not
+        // registered" hint in the case table.
+        inCatalog: true,
+        attempts: attempts.map((run) => ({
+          resultId: Number(run.id),
+          status: run.status,
+          startDate: run.startDate,
+          endDate: run.endDate,
+          durationMs: Math.max(0, run.endDate.getTime() - run.startDate.getTime()),
+        })),
+      }
+    })
 
     return { launch: this.toSummary(launch, counts), results }
   }

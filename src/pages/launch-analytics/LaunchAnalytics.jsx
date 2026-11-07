@@ -43,7 +43,7 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
             <span className="dot-separator">·</span>
             <Text type="secondary">{formatDate(launch.startedAt || launch.createdAt, true)}</Text>
             <span className="dot-separator">·</span>
-            <Text type="secondary">{metrics.total} запусков · {metrics.suites.length} наборов</Text>
+            <Text type="secondary">{metrics.attemptTotal} запусков · {metrics.suites.length} наборов</Text>
           </Space>
           <div className="launch-import-summary">
             <Text type="secondary">Сводка по результатам этого архива: история других прогонов не учитывается.</Text>
@@ -76,7 +76,7 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
       {header}
 
       <Row gutter={[12, 12]} className="analytics-metrics">
-        <Col xs={24} sm={12} xl={6}><MetricCard label="Запусков" value={metrics.total} note={`${metrics.uniqueTests} уникальных тестов · ${metrics.suites.length} наборов`} /></Col>
+        <Col xs={24} sm={12} xl={6}><MetricCard label="Запусков" value={metrics.attemptTotal} note={`${metrics.uniqueTests} уникальных тестов · ${metrics.suites.length} наборов`} /></Col>
         <Col xs={24} sm={12} xl={6}><MetricCard label="Процент прохождения" value={showRate(metrics.passRate)} note={`${metrics.passed} из ${metrics.total}`} color="#4ade80" /></Col>
         <Col xs={24} sm={12} xl={6}><MetricCard label="Эффективный pass rate" value={showRate(metrics.effectivePassRate)} note={`${metrics.passed} из ${metrics.executed} прогнанных`} color="#4ade80" /></Col>
         <Col xs={24} sm={12} xl={6}><MetricCard label="Упавшие / сломанные" value={metrics.counts.failed + metrics.counts.broken} note={`${metrics.counts.failed} упало · ${metrics.counts.broken} сломано`} color="#fb7185" /></Col>

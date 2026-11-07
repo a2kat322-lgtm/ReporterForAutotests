@@ -85,6 +85,9 @@ const getCaseColumns = (reload, onOpenDetails) => [
         <div>
           <Text strong>{caseName || test.name}</Text>
           {!test.inCatalog ? <Tag color="orange" style={{ marginLeft: 8 }}>не зарегистрирован</Tag> : null}
+          {Array.isArray(test.attempts) && test.attempts.length > 1
+            ? <Tag color="gold" style={{ marginLeft: 8 }}>повторов: {test.attempts.length - 1}</Tag>
+            : null}
           <div><Text type="secondary" className="phase-id">{test.path}</Text></div>
           {test.message ? (
             <Popover

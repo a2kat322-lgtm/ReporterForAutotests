@@ -178,6 +178,9 @@ export default function SuiteTree({
               {open ? suite.tests.map((test) => {
                 const title = test.caseName || test.name || 'Unknown test'
                 const selected = test.rowKey === selectedKey
+                // A launch row keeps every attempt of its test; the row itself
+                // describes the last one, so `length - 1` is the retry count.
+                const retries = Array.isArray(test.attempts) ? test.attempts.length - 1 : 0
                 return (
                   <button
                     key={test.rowKey}
@@ -192,6 +195,11 @@ export default function SuiteTree({
                       <span className="allure-test-order-number">#{test.order}</span>
                     </span>
                     <span className="allure-test-name">{title}</span>
+                    {retries > 0 ? (
+                      <Tooltip title={`Повторов: ${retries}`}>
+                        <span className="allure-test-retries">×{retries}</span>
+                      </Tooltip>
+                    ) : null}
                     <span className="allure-test-duration">{formatTestDuration(test.durationMs)}</span>
                     <span className="allure-test-status-cell" aria-hidden="true" />
                   </button>
