@@ -451,7 +451,13 @@ export default function StorageCard({ workspaces = [], workspaceId: currentWorks
           value={selectedId ?? undefined}
           onChange={setSelectedId}
           placeholder="Выберите пространство"
-          options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
+          options={workspaces.map((workspace) => ({
+            value: workspace.id,
+            label: workspace.name,
+            // rc-select copies the label into a native `title`, so hovering the
+            // field or an option pops up the name that is already visible.
+            title: '',
+          }))}
           aria-label="Рабочее пространство для управления хранилищем"
           disabled={!workspaces.length || compactionRunning}
         />

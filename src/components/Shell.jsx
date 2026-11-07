@@ -61,6 +61,10 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
   const items = [
     ...workspaces.map((workspace) => ({
       key: `workspace-${workspace.id}`,
+      // antd wraps every dropdown item in a tooltip with the item label when the
+      // sidebar is collapsed; the row already shows the name, so the tooltip is
+      // just a duplicate on hover.
+      title: false,
       label: (
         <div className="workspace-menu-item">
           <span className="workspace-menu-name" onClick={() => onSelectWorkspace(workspace.id)}>{workspace.name}</span>
@@ -76,7 +80,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
       ),
     })),
     { type: 'divider' },
-    { key: 'create', label: <span><PlusOutlined /> Новое пространство</span>, onClick: () => setCreating(true) },
+    { key: 'create', title: false, label: <span><PlusOutlined /> Новое пространство</span>, onClick: () => setCreating(true) },
   ]
 
   const submitCreate = async () => {
