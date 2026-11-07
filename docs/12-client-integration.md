@@ -13,7 +13,7 @@
 | Канал | Эндпоинт | Когда вызывается | Что даёт |
 | --- | --- | --- | --- |
 | **Форма** | `POST /api/results` | после каждого теста | строка запуска в отчёте в тот же момент: путь, статус, владелец, время, теги, сообщение |
-| **Архив** | `POST /api/allure/import` | один раз в конце прогона (план / класс / suite) | шаги, вложения (скриншоты), параметры, ссылки, `statusDetails` (стектрейс) |
+| **Архив** | `POST /api/allure/import` | один раз за JVM — на выходе, после плана / класса / suite и ретраев | шаги, вложения (скриншоты), параметры, ссылки, `statusDetails` (стектрейс) |
 
 Каналы независимы:
 
@@ -81,7 +81,9 @@ Java-пакеты в примерах: только один общий (`com.ex
 
 Один класс на все фреймворки: форма на тест, zip и импорт на прогон, повторная отправка уже
 ушедших файлов отсекается (`UPLOADED`), отправка сериализована (`LOCK`) — безопасно при параллельных
-тестах и нескольких suite в одном JVM.
+тестах и нескольких suite в одном JVM. Архив планируется один раз за JVM
+(`scheduleAllureArchive`) и уходит в shutdown hook — после ретраев Surefire и записи всех
+файлов Allure, поэтому один прогон даёт один `POST /api/allure/import`.
 
 ```java
 package com.example.reporting;
@@ -110,6 +112,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -136,6 +139,7 @@ public final class ReporterClient {
     private static final OkHttpClient CLIENT = new OkHttpClient();
 
     private static final Set<String> UPLOADED = ConcurrentHashMap.newKeySet();
+    private static final AtomicBoolean UPLOAD_SCHEDULED = new AtomicBoolean();
     private static final Object LOCK = new Object();
 
     private ReporterClient() {
@@ -173,6 +177,19 @@ public final class ReporterClient {
         } catch (IOException e) {
             System.err.println("[reporter] POST /api/results failed: " + e);
             return false;
+        }
+    }
+
+    /**
+     * Один ZIP за JVM → POST /api/allure/import, в shutdown hook.
+     * Surefire с rerunFailingTestsCount завершает план несколько раз, а @AfterClass
+     * срабатывает в каждом классе: без флага архив ушёл бы повторно.
+     * Пока JVM жива, Allure дописывает файлы — они тоже попадут в этот архив.
+     */
+    public static void scheduleAllureArchive(long sinceMillis) {
+        if (UPLOAD_SCHEDULED.compareAndSet(false, true)) {
+            Runtime.getRuntime().addShutdownHook(
+                    new Thread(() -> uploadAllureArchive(sinceMillis), "allure-results-upload"));
         }
     }
 
@@ -476,6 +493,12 @@ import com.example.reporting.ReporterClient;
 import org.junit.platform.launcher.TestExecutionListener;
 import org.junit.platform.launcher.TestPlan;
 
+/**
+ * Один ZIP папки allure-results → POST /api/allure/import.
+ * Отправляется один раз за JVM — после всех ретраев Surefire, чтобы не грузить
+ * на сервер одни и те же результаты повторно. Дополняет запуски, которые
+ * ResultWriter уже отправил формой.
+ */
 public class AllureResultsUploader implements TestExecutionListener {
 
     /** Класс загружается до запуска тестов: всё свежее — файлы текущего прогона. */
@@ -483,10 +506,15 @@ public class AllureResultsUploader implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
-        ReporterClient.uploadAllureArchive(RUN_STARTED_AT);
+        ReporterClient.scheduleAllureArchive(RUN_STARTED_AT);
     }
 }
 ```
+
+`testPlanExecutionFinished` не отправляет архив сам, а только планирует отправку: Surefire с
+`rerunFailingTestsCount` завершает план несколько раз, и прямой вызов дал бы несколько импортов
+одного прогона. `scheduleAllureArchive` ставит один shutdown hook на JVM — он и делает единственный
+`POST` после последнего плана и последнего ретрая.
 
 Регистрация — только ServiceLoader (аннотации для `TestExecutionListener` нет):
 
@@ -498,14 +526,17 @@ com.example.reporting.junit5.AllureResultsUploader
 
 ### 4.4. Когда срабатывает при «зелёной стрелке»
 
-- один метод — архив уходит сразу после него;
+- один метод — JVM завершается сразу после теста, и архив уходит в этот момент;
 - класс — одна отправка после последнего метода класса;
-- пакет/конфигурация — одна отправка в конце прогона (после всех тестов).
+- пакет/конфигурация — одна отправка при завершении JVM: после всех тестов и всех ретраев
+  Surefire, а не после первого плана;
+- если JVM убили (`SIGKILL`), хук не отработает — статусы к этому моменту уже отправлены формой,
+  потеряется только детализация архива.
 
 ## 5. JUnit 4
 
 JUnit 4 не даёт хука «конец прогона»: подключаем `RunListener` через собственный runner, а архив
-отправляем в его `testRunFinished`.
+планируем в его `testRunFinished` — сам ZIP уходит на выходе JVM, один раз за прогон.
 
 ### 5.1. Зависимости
 
@@ -612,8 +643,8 @@ public class ResultWriter extends RunListener {
 
     @Override
     public void testRunFinished(Result result) {
-        // Все *-result.json уже на диске: Allure пишет их в testFinished каждого теста.
-        ReporterClient.uploadAllureArchive(startedAt);
+        // Все *-result.json уже на диске: архив уйдёт на выходе JVM, один раз за прогон.
+        ReporterClient.scheduleAllureArchive(startedAt);
     }
 
     private State state(Description description) {
@@ -700,7 +731,7 @@ import org.junit.runners.model.InitializationError;
 
 /**
  * Обычный BlockJUnit4ClassRunner + два RunListener:
- * Allure (пишет allure-results) и ResultWriter (форма + отправка архива в testRunFinished).
+ * Allure (пишет allure-results) и ResultWriter (форма + планирование архива в testRunFinished).
  */
 public class ReportingRunner extends BlockJUnit4ClassRunner {
 
@@ -740,7 +771,7 @@ public abstract class BaseTest {
 
 Параметризованные тесты, `Suite`, `MockitoJUnitRunner` и т. п. конфликтуют с `@RunWith(ReportingRunner.class)`.
 Тогда используйте `TestRule` в базовом классе — правило оборачивает каждый тест и работает с любым
-runner-ом, а архив отправляется из `@AfterClass`:
+runner-ом, а отправку архива планируем из `@AfterClass` (ZIP уходит на выходе JVM):
 
 ```java
 package com.example.reporting.junit4;
@@ -843,7 +874,7 @@ public abstract class BaseTest {
 
     @AfterClass
     public static void reporterClassFinished() {
-        ReporterClient.uploadAllureArchive(classStartedAt);
+        ReporterClient.scheduleAllureArchive(classStartedAt);
     }
 
     @Rule
@@ -852,9 +883,10 @@ public abstract class BaseTest {
 ```
 
 `@Ignore`-тесты в форме не появятся (правило для них не выполняется) — это нормально: в отчёте они
-будут `no_run`, а импорт архива для них результата и не создаёт. Параллельные классы JUnit 4 при
-такой схеме требуют аккуратности: `classStartedAt` общий на JVM — используйте вариант с
-`ReportingRunner`.
+будут `no_run`, а импорт архива для них результата и не создаёт. `@AfterClass` срабатывает в каждом
+классе, но `scheduleAllureArchive` пропускает все вызовы после первого: архив всё равно один, зато
+в него попадут файлы всех классов JVM. Параллельные классы JUnit 4 при такой схеме требуют
+аккуратности: `classStartedAt` общий на JVM — используйте вариант с `ReportingRunner`.
 
 ## 6. TestNG
 
@@ -993,18 +1025,23 @@ import org.testng.ITestContext;
 
 import java.util.Date;
 
+/**
+ * Один ZIP папки allure-results → POST /api/allure/import.
+ * Отправляется один раз за JVM — после всех suite и ретраев, чтобы не грузить
+ * на сервер одни и те же результаты повторно.
+ */
 public class AllureResultsUploader implements ISuiteListener {
 
     private static final long CLASS_LOADED_AT = System.currentTimeMillis();
 
     @Override
     public void onStart(ISuite suite) {
-        // архив отправляется только в onFinish
+        // архив планируется только в onFinish
     }
 
     @Override
     public void onFinish(ISuite suite) {
-        ReporterClient.uploadAllureArchive(suiteStartedAt(suite));
+        ReporterClient.scheduleAllureArchive(suiteStartedAt(suite));
     }
 
     /** Самая ранняя дата старта среди <test> этого suite (слушатель может быть создан позже). */
@@ -1021,6 +1058,9 @@ public class AllureResultsUploader implements ISuiteListener {
     }
 }
 ```
+
+`onFinish` только планирует отправку: при нескольких `<suite>` в XML хук всё равно один, и на сервер
+уходит один архив со всеми свежими файлами.
 
 ### 6.4. Регистрация
 
@@ -1063,18 +1103,19 @@ public abstract class BaseTest {
 
 ### 6.5. Когда срабатывает при «зелёной стрелке»
 
-IDE создаёт один синтетический suite: `onFinish(ISuite)` — одна отправка архива в конце прогона
-(класса, метода или выбранного набора). Если у вас несколько `<suite>` в XML — отправка на каждый,
-каждый архив содержит только свои новые файлы, `launchId` общий (из `reporter.launch`).
+IDE создаёт один синтетический suite: `onFinish(ISuite)` планирует отправку, а сам архив уходит на
+выходе JVM — после прогона (класса, метода или выбранного набора). Если у вас несколько `<suite>`
+в XML, хук всё равно один: на сервер уйдёт один архив со всеми свежими файлами, `launchId` общий
+(из `reporter.launch`).
 
 ## 7. Сводная таблица
 
 | Фреймворк | Форма (на тест) | Архив (на прогон) | Регистрация |
 | --- | --- | --- | --- |
-| JUnit 5 | `ResultWriter` (extension) | `AllureResultsUploader` (`TestExecutionListener`) | `@ExtendWith` / autodetection + `META-INF/services` |
-| JUnit 4 | `ResultWriter` (`RunListener`) | там же: `testRunFinished` → upload | `@RunWith(ReportingRunner.class)` |
-| JUnit 4 (если `@RunWith` занят) | `ReporterRule` (`TestRule`) | `@AfterClass` в базовом классе | `@Rule` + `@AfterClass` |
-| TestNG | `ResultWriter` (`ITestListener`) | `AllureResultsUploader` (`ISuiteListener`) | `testng.xml` / `@Listeners` / ServiceLoader |
+| JUnit 5 | `ResultWriter` (extension) | `AllureResultsUploader` (`TestExecutionListener`) → `scheduleAllureArchive` | `@ExtendWith` / autodetection + `META-INF/services` |
+| JUnit 4 | `ResultWriter` (`RunListener`) | там же: `testRunFinished` → `scheduleAllureArchive` | `@RunWith(ReportingRunner.class)` |
+| JUnit 4 (если `@RunWith` занят) | `ReporterRule` (`TestRule`) | `@AfterClass` в базовом классе → `scheduleAllureArchive` | `@Rule` + `@AfterClass` |
+| TestNG | `ResultWriter` (`ITestListener`) | `AllureResultsUploader` (`ISuiteListener`) → `scheduleAllureArchive` | `testng.xml` / `@Listeners` / ServiceLoader |
 
 ## 8. Настройка CI
 
@@ -1172,10 +1213,10 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 - [ ] добавлены зависимости: адаптер Allure своего фреймворка, OkHttp, `junit-platform-launcher` (JUnit 5);
 - [ ] скопирован `ReporterClient` (пакет `com.example.reporting`);
 - [ ] канал «форма»: слушатель/расширение зарегистрировано (`@ExtendWith`, `@RunWith`, `@Listeners`, `testng.xml` или `META-INF/services`);
-- [ ] канал «архив»: uploader зарегистрирован (JUnit 5 — `META-INF/services`; JUnit 4 — в раннере/`@AfterClass`; TestNG — вместе с формой);
+- [ ] канал «архив»: uploader зарегистрирован (JUnit 5 — `META-INF/services`; JUnit 4 — в раннере/`@AfterClass`; TestNG — вместе с формой) и вызывает `scheduleAllureArchive`, а не `uploadAllureArchive`;
 - [ ] `reporter.project` / `reporter.environment` совпадают с проектом и окружением фазы;
 - [ ] каталог `allure-results` тот же, что у Allure (`-Dallure.results.directory`, если нестандартный);
-- [ ] прогон: в консоли есть ответы формы на каждый тест и строка `POST /api/allure/import`;
+- [ ] прогон: в консоли есть ответы формы на каждый тест и одна строка `POST /api/allure/import` на JVM (в том числе после ретраев Surefire);
 - [ ] ручная проверка `curl` из п. 9.1 проходит;
 - [ ] для проекта только с формой — путь добавлен в каталог (Harvest или `POST /api/tests`);
 - [ ] в CI задан `reporter.launch` (номер сборки), чтобы прогон группировался в один `launchId`.

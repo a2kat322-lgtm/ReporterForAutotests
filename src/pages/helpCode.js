@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -53,6 +54,7 @@ public final class ReporterClient {
     private static final OkHttpClient CLIENT = new OkHttpClient();
 
     private static final Set<String> UPLOADED = ConcurrentHashMap.newKeySet();
+    private static final AtomicBoolean UPLOAD_SCHEDULED = new AtomicBoolean();
     private static final Object LOCK = new Object();
 
     private ReporterClient() {
@@ -90,6 +92,19 @@ public final class ReporterClient {
         } catch (IOException e) {
             System.err.println("[reporter] POST /api/results failed: " + e);
             return false;
+        }
+    }
+
+    /**
+     * Один ZIP за JVM → POST /api/allure/import, в shutdown hook.
+     * Surefire с rerunFailingTestsCount завершает план несколько раз, а @AfterClass
+     * срабатывает в каждом классе: без флага архив ушёл бы повторно.
+     * Пока JVM жива, Allure дописывает файлы — они тоже попадут в этот архив.
+     */
+    public static void scheduleAllureArchive(long sinceMillis) {
+        if (UPLOAD_SCHEDULED.compareAndSet(false, true)) {
+            Runtime.getRuntime().addShutdownHook(
+                    new Thread(() -> uploadAllureArchive(sinceMillis), "allure-results-upload"));
         }
     }
 
@@ -337,6 +352,12 @@ import com.example.reporting.ReporterClient;
 import org.junit.platform.launcher.TestExecutionListener;
 import org.junit.platform.launcher.TestPlan;
 
+/**
+ * Один ZIP папки allure-results → POST /api/allure/import.
+ * Отправляется один раз за JVM — после всех ретраев Surefire, чтобы не грузить
+ * на сервер одни и те же результаты повторно. Дополняет запуски, которые
+ * ResultWriter уже отправил формой.
+ */
 public class AllureResultsUploader implements TestExecutionListener {
 
     /** Класс загружается до запуска тестов: всё свежее — файлы текущего прогона. */
@@ -344,7 +365,7 @@ public class AllureResultsUploader implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
-        ReporterClient.uploadAllureArchive(RUN_STARTED_AT);
+        ReporterClient.scheduleAllureArchive(RUN_STARTED_AT);
     }
 }`
 
@@ -427,8 +448,8 @@ public class ResultWriter extends RunListener {
 
     @Override
     public void testRunFinished(Result result) {
-        // Все *-result.json уже на диске: Allure пишет их в testFinished каждого теста.
-        ReporterClient.uploadAllureArchive(startedAt);
+        // Все *-result.json уже на диске: архив уйдёт на выходе JVM, один раз за прогон.
+        ReporterClient.scheduleAllureArchive(startedAt);
     }
 
     private State state(Description description) {
@@ -511,7 +532,7 @@ import org.junit.runners.model.InitializationError;
 
 /**
  * Обычный BlockJUnit4ClassRunner + два RunListener:
- * Allure (пишет allure-results) и ResultWriter (форма + отправка архива в testRunFinished).
+ * Allure (пишет allure-results) и ResultWriter (форма + планирование архива в testRunFinished).
  */
 public class ReportingRunner extends BlockJUnit4ClassRunner {
 
@@ -714,18 +735,23 @@ import org.testng.ITestContext;
 
 import java.util.Date;
 
+/**
+ * Один ZIP папки allure-results → POST /api/allure/import.
+ * Отправляется один раз за JVM — после всех suite и ретраев, чтобы не грузить
+ * на сервер одни и те же результаты повторно.
+ */
 public class AllureResultsUploader implements ISuiteListener {
 
     private static final long CLASS_LOADED_AT = System.currentTimeMillis();
 
     @Override
     public void onStart(ISuite suite) {
-        // архив отправляется только в onFinish
+        // архив планируется только в onFinish
     }
 
     @Override
     public void onFinish(ISuite suite) {
-        ReporterClient.uploadAllureArchive(suiteStartedAt(suite));
+        ReporterClient.scheduleAllureArchive(suiteStartedAt(suite));
     }
 
     /** Самая ранняя дата старта среди <test> этого suite (слушатель может быть создан позже). */

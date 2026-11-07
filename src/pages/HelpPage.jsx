@@ -131,7 +131,7 @@ public abstract class BaseTest {
 
     @AfterClass
     public static void reporterClassFinished() {
-        ReporterClient.uploadAllureArchive(classStartedAt);
+        ReporterClient.scheduleAllureArchive(classStartedAt);
     }
 
     @Rule
@@ -393,7 +393,8 @@ function JUnit4Extra() {
       <summary>Если у классов уже есть свой @RunWith (Parameterized, Suite, Mockito)</summary>
       <Paragraph type="secondary">
         Раннер занят другим фреймворком — используйте <Text code>TestRule</Text>: правило оборачивает
-        каждый тест, а архив отправляется из <Text code>@AfterClass</Text>.
+        каждый тест, а отправка архива планируется из <Text code>@AfterClass</Text> и выполняется
+        на выходе JVM.
       </Paragraph>
       <CodeBlock title="src/test/java/com/example/reporting/junit4/ReporterRule.java" code={JUNIT4_RULE} />
       <CodeBlock title="BaseTest.java — регистрация через @Rule и @AfterClass" code={JUNIT4_RULE_BASE} />
@@ -516,11 +517,16 @@ export default function HelpPage({ navigate }) {
           <div className="help-channel">
             <h4>Детализация: <code>POST /api/allure/import</code></h4>
             <p>
-              ZIP папки allure-results в конце прогона: шаги, скриншоты, параметры и стектрейс.
+              Один ZIP папки allure-results на JVM, в конце прогона: шаги, скриншоты, параметры и стектрейс.
               Сервер склеивает архив с уже отправленной строкой по пути, окружению и времени старта ±10 с.
             </p>
           </div>
         </div>
+        <Paragraph type="secondary" className="help-note">
+          Отправку архива планирует <Text code>ReporterClient.scheduleAllureArchive</Text> — один
+          shutdown hook на JVM. Поэтому один прогон даёт один <Text code>POST /api/allure/import</Text>,
+          даже если Surefire перезапускал упавшие тесты или в XML несколько suite.
+        </Paragraph>
         <Paragraph type="secondary" className="help-note">
           Импорт архива сам регистрирует тест в каталоге. Если проект отправляет только статусы,
           путь нужно добавить в каталог кнопкой «Собрать из запусков» на странице фазы — иначе
@@ -543,7 +549,7 @@ export default function HelpPage({ navigate }) {
               children: (
                 <IntegrationTab
                   title="JUnit 5"
-                  description="ResultWriter отправляет статус на каждый тест; AllureResultsUploader — архив после последнего теста плана."
+                  description="ResultWriter отправляет статус на каждый тест; AllureResultsUploader — один архив при завершении JVM, после всех ретраев Surefire."
                   entries={JUNIT5_BUNDLE}
                   extra={<JUnit5Extra />}
                 />
@@ -555,7 +561,7 @@ export default function HelpPage({ navigate }) {
               children: (
                 <IntegrationTab
                   title="JUnit 4"
-                  description="ReportingRunner регистрирует RunListener и отправляет архив в testRunFinished. Один класс-раннер — и оба канала работают."
+                  description="ReportingRunner регистрирует RunListener и планирует архив в testRunFinished, а ZIP уходит на выходе JVM. Один класс-раннер — и оба канала работают."
                   entries={JUNIT4_BUNDLE}
                   extra={<JUnit4Extra />}
                 />
@@ -567,7 +573,7 @@ export default function HelpPage({ navigate }) {
               children: (
                 <IntegrationTab
                   title="TestNG"
-                  description="ResultWriter (ITestListener) отправляет статусы, AllureResultsUploader (ISuiteListener) — архив в конце suite. Слушатели подхватываются автоматически."
+                  description="ResultWriter (ITestListener) отправляет статусы, AllureResultsUploader (ISuiteListener) планирует архив в конце suite; ZIP уходит один раз на JVM. Слушатели подхватываются автоматически."
                   entries={TESTNG_BUNDLE}
                   extra={<TestNgExtra />}
                 />
