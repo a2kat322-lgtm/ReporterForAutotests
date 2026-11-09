@@ -20,6 +20,16 @@ export class PhasesRepository {
     })
   }
 
+  update(id: bigint, data: { name: string; environment: string; startedAt: Date; endedAt: Date }) {
+    return this.prisma.phase.update({ where: { id }, data })
+  }
+
+  countReportsOutsideRange(phaseId: bigint, startedAt: Date, endedAt: Date) {
+    return this.prisma.report.count({
+      where: { phaseId, OR: [{ startDate: { lt: startedAt } }, { endDate: { gt: endedAt } }] },
+    })
+  }
+
   delete(id: bigint) {
     return this.prisma.phase.delete({ where: { id } })
   }

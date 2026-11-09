@@ -33,12 +33,14 @@
 | `GET` | `/phases` | фазы (опц. `?workspaceId=`) | `200` |
 | `POST` | `/phases` | создать фазу | `201` |
 | `GET` | `/phases/:phaseId` | фаза по ID | `200` |
+| `PATCH` | `/phases/:phaseId` | изменить настройки фазы | `200` |
 | `DELETE` | `/phases/:phaseId` | удалить фазу и её отчёты | `200` |
 | `GET` | `/phases/:phaseId/reports` | отчёты фазы | `200` |
 | `GET` | `/phases/:phaseId/reports/results-summary` | сводка статусов по отчётам | `200` |
 | `GET` | `/phases/:phaseId/analytics` | аналитика фазы: KPI, сравнение, матрица, гигиена | `200` |
 | `POST` | `/phases/:phaseId/reports` | создать отчёт | `201` |
 | `GET` | `/reports/:reportId` | отчёт с фазой | `200` |
+| `PATCH` | `/reports/:reportId` | изменить настройки отчёта | `200` |
 | `GET` | `/reports/:reportId/results` | результаты отчёта | `200` |
 | `PATCH` | `/reports/results/:resultId/feedback` | обратная связь по падению | `200` |
 | `DELETE` | `/reports/:reportId` | удалить отчёт | `200` |
@@ -163,6 +165,28 @@ curl -X POST http://localhost:3001/api/phases \
 `GET` → фаза или `404`. `DELETE` → `{ "deleted": true, "id": 1 }`; каскадно удаляются отчёты,
 **но не запуски** (они не привязаны к фазе).
 
+### `PATCH /phases/:phaseId`
+
+Частичное обновление настроек фазы: любое подмножество полей `name`, `environment`, `startedAt`,
+`endedAt`; `workspaceId` не меняется. Ответ `200` — обновлённая фаза.
+
+```bash
+curl -X PATCH http://localhost:3001/api/phases/1 \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Release 2.5.1","endedAt":"2026-10-12"}'
+```
+
+| Поле | Тип | Правила |
+| --- | --- | --- |
+| `name` | string | 1–200 |
+| `environment` | string | 1–100, приводится к нижнему регистру |
+| `startedAt`, `endedAt` | string | строго `YYYY-MM-DD`; итоговый период с учётом сохранённых значений: `endedAt >= startedAt` |
+
+Ошибки: `400` — валидация или конец раньше начала; `400` — новый период не включает окно
+существующих отчётов фазы (`Phase dates must include the date range of all its reports`) — сначала
+поправьте отчёты; `404` — фазы нет. Изменение `environment` сразу меняет окружение, по которому
+отчёты фазы выбирают каталог и запуски.
+
 ---
 
 ## Reports
@@ -202,8 +226,8 @@ curl -X POST http://localhost:3001/api/phases/1/reports \
 | `name` | string | непустое; уникально в пределах фазы (БД `UNIQUE(phaseId, name)`) |
 | `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `phase.startedAt…endedAt`; сутки — в `APP_TIME_ZONE` |
 
-Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — фазы нет; конфликт имени даёт
-ошибку БД (`P2002`), которая сейчас не преобразуется в `409`.
+Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — фазы нет; `409` — имя уже занято
+в этой фазе (нарушение `UNIQUE(phaseId, name)`).
 
 Окно отчёта — включительно: от `00:00:00.000` первого дня до `23:59:59.999` последнего дня
 **в `APP_TIME_ZONE`**. Запуск попадает в отчёт, если пересекается с этим окном.
@@ -225,6 +249,25 @@ curl -X POST http://localhost:3001/api/phases/1/reports \
   "phase": { "id": 1, "name": "Release 2.4.0", "environment": "stage", "...": "..." }
 }
 ```
+
+### `PATCH /reports/:reportId`
+
+Частичное обновление настроек отчёта: любое подмножество `name`, `startDate`, `endDate`. Ответ
+`200` — обновлённый отчёт.
+
+```bash
+curl -X PATCH http://localhost:3001/api/reports/2 \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Smoke tests 21.04","startDate":"2025-04-20"}'
+```
+
+| Поле | Тип | Правила |
+| --- | --- | --- |
+| `name` | string | непустое; уникально в пределах фазы (БД `UNIQUE(phaseId, name)`) |
+| `startDate`, `endDate` | string | `YYYY-MM-DD`; итоговое окно: `endDate >= startDate` и внутри `phase.startedAt…endedAt` |
+
+Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — отчёта нет; `409` — имя уже занято
+в этой фазе. Запуски не меняются: новый период просто меняет выборку, которую показывает отчёт.
 
 ### `GET /reports/:reportId/results`
 

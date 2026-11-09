@@ -1,12 +1,12 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { App, Button, Card, Empty, Popconfirm, Space, Table, Typography } from 'antd'
-import { ArrowLeftOutlined, BarChartOutlined, DeleteOutlined, ExperimentOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
-import CreateReportModal from '../components/CreateReportModal'
+import { ArrowLeftOutlined, BarChartOutlined, DeleteOutlined, EditOutlined, ExperimentOutlined, FileTextOutlined, PlusOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
+import ReportModal from '../components/ReportModal'
 import ReportsSummaryChart from '../components/ReportsSummaryChart'
 import PageHeading from '../components/PageHeading'
 import { APP_TIME_ZONE } from '../constants'
 import { formatDate, formatDateOnly } from '../utils/format'
-import { createReport, deleteReport } from '../services/dataService'
+import { createReport, deleteReport, updateReport } from '../services/dataService'
 
 // The catalog modal (plus its table, upload and file parser) is only reachable
 // from the "Каталог тестов" button, so it must not sit in the entry chunk.
@@ -19,6 +19,7 @@ const emptyText = <Empty description="Пока нет отчётов" />
 
 export default function ReportsPage({ data, phase, navigate, reload }) {
   const [modalOpen, setModalOpen] = useState(false)
+  const [editingReport, setEditingReport] = useState(null)
   // Mount the lazy catalog chunk on first open, then keep it mounted: the close
   // animation still runs, and reopening does not re-download the module.
   const [catalogOpen, setCatalogOpen] = useState(false)
@@ -27,15 +28,29 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
   const { message } = App.useApp()
   const reports = useMemo(() => data.reports.filter((item) => item.phaseId === phase.id), [data.reports, phase.id])
 
-  const create = async (values) => {
+  // `editingReport` is kept until the next open, so the modal title does not flip
+  // during the closing animation.
+  const openCreate = useCallback(() => {
+    setEditingReport(null)
+    setModalOpen(true)
+  }, [])
+
+  const openEdit = useCallback((report) => {
+    setEditingReport(report)
+    setModalOpen(true)
+  }, [])
+
+  const save = async (values) => {
+    const editing = editingReport != null
     try {
-      await createReport({ ...values, phaseId: phase.id })
+      if (editing) await updateReport(editingReport.id, values)
+      else await createReport({ ...values, phaseId: phase.id })
       setModalOpen(false)
-      message.success('Отчёт создан')
+      message.success(editing ? `Отчёт «${values.name}» обновлён` : 'Отчёт создан')
       reload()
       return true
     } catch (error) {
-      message.error(error.message || 'Не удалось создать отчёт')
+      message.error(error.message || (editing ? 'Не удалось обновить отчёт' : 'Не удалось создать отчёт'))
       return false
     }
   }
@@ -68,9 +83,10 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
     { title: 'СОЗДАН', dataIndex: 'createdAt', render: (value) => formatDate(value, true) },
     {
       title: '',
-      width: 96,
+      width: 128,
       render: (_, report) => (
         <span onClick={(event) => event.stopPropagation()}>
+          <Button type="text" icon={<EditOutlined />} onClick={() => openEdit(report)} aria-label={`Изменить отчёт ${report.name}`} />
           <Popconfirm
             title="Удалить этот отчёт?"
             description="Сохранённые запуски автоматизации остаются; удаляется только сам отчёт."
@@ -85,7 +101,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
         </span>
       ),
     },
-  ], [deletingId, remove])
+  ], [deletingId, openEdit, remove])
 
   return (
     <>
@@ -98,7 +114,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
           <Space>
             <Button size="large" icon={<BarChartOutlined />} onClick={() => navigate({ page: 'phaseAnalytics', phaseId: phase.id, phase })}>Аналитика фазы</Button>
             <Button size="large" icon={<ExperimentOutlined />} onClick={() => { setCatalogMounted(true); setCatalogOpen(true) }}>Каталог тестов</Button>
-            <Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>Новый отчёт</Button>
+            <Button type="primary" size="large" icon={<PlusOutlined />} onClick={openCreate}>Новый отчёт</Button>
           </Space>
         }
       />
@@ -117,7 +133,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
           locale={{ emptyText }}
         />
       </Card>
-      <CreateReportModal open={modalOpen} onCancel={() => setModalOpen(false)} onCreate={create} />
+      <ReportModal open={modalOpen} onCancel={() => setModalOpen(false)} onSubmit={save} report={editingReport} />
       {catalogMounted && (
         <Suspense fallback={null}>
           <TestCatalogModal open={catalogOpen} onClose={() => setCatalogOpen(false)} environment={phase.environment} workspaceId={phase.workspaceId} />

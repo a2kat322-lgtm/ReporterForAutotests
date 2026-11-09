@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PhasesService } from '../../phases/service/phases.service'
 import { ResultsRepository } from '../../results/repository/results.repository'
@@ -6,6 +6,7 @@ import { ReportResultRow } from '../../results/dto/run-payload'
 import { RunSummary } from '../../results/dto/run-summary'
 import { TestsRepository } from '../../tests/repository/tests.repository'
 import { CreateReportDto } from '../dto/create-report.dto'
+import { UpdateReportDto } from '../dto/update-report.dto'
 import { UpdateResultFeedbackDto } from '../dto/update-result-feedback.dto'
 import { ReportsRepository } from '../repository/reports.repository'
 import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
@@ -82,7 +83,38 @@ export class ReportsService {
     if (startDate < phase.startedAt || endDate > phase.endedAt) {
       throw new BadRequestException('Report dates must be within the phase date range')
     }
-    return this.reportsRepository.createForPhase(phaseId, dto, startDate, endDate)
+    try {
+      return await this.reportsRepository.createForPhase(phaseId, dto, startDate, endDate)
+    } catch (error) {
+      throw this.toHttpError(error)
+    }
+  }
+
+  /** Partial update: omitted fields keep their stored values. */
+  async update(id: bigint, dto: UpdateReportDto) {
+    const report = await this.findById(id)
+    const startDate = dto.startDate ? parseDateOnly(dto.startDate) : report.startDate
+    const endDate = dto.endDate ? parseDateOnly(dto.endDate) : report.endDate
+    if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
+      throw new BadRequestException('End date cannot be before start date')
+    }
+    if (startDate < report.phase.startedAt || endDate > report.phase.endedAt) {
+      throw new BadRequestException('Report dates must be within the phase date range')
+    }
+    try {
+      return await this.reportsRepository.update(id, { name: dto.name ?? report.name, startDate, endDate })
+    } catch (error) {
+      throw this.toHttpError(error)
+    }
+  }
+
+  /** Maps the Prisma errors callers can trigger to HTTP ones, so no DB text leaks. */
+  private toHttpError(error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') return new ConflictException('Report with this name already exists in the phase')
+      if (error.code === 'P2025') return new NotFoundException('Report not found')
+    }
+    return error
   }
 
   async delete(id: bigint) {

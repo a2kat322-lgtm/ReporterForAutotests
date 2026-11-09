@@ -92,7 +92,11 @@ Query-параметры `workspaceId` парсятся вручную чере�
 вычисления отчёта. Примеры:
 
 - `PhasesService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
+- `PhasesService.update` — частичное обновление: берёт сохранённые значения для пропущенных полей,
+  проверяет итоговый период и запрещает сокращать его за пределы окон существующих отчётов.
 - `ReportsService.createForPhase` проверяет, что окно отчёта лежит внутри периода фазы.
+- `ReportsService.update` повторяет те же проверки для нового окна отчёта; `P2002` по
+  `UNIQUE(phaseId, name)` транслируется в `409`, `P2025` — в `404`.
 - `TestsService.create` делает upsert по `(workspaceId, resultPath)`.
 - `ResultsService.normalize` вручную валидирует внешний контракт.
 
@@ -110,7 +114,9 @@ DTO — классы `class-validator`; глобальный pipe включён
 | --- | --- | --- |
 | `CreateWorkspaceDto` | workspaces | `name`: 1–200, regex `^[a-z0-9][a-z0-9 ._\-]*$` |
 | `CreatePhaseDto` | phases | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` |
+| `UpdatePhaseDto` | phases | те же поля, кроме `workspaceId`, все опциональные (частичное обновление) |
 | `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` |
+| `UpdateReportDto` | reports | `name?`, `startDate?/endDate?` — любое подмножество DTO создания |
 | `UpdateResultFeedbackDto` | reports | `failureReason?: ≤120`, `failureComment?: ≤5000` |
 | `CreateAutomatedTestDto` | tests | `workspaceId: int`, `resultPath ≤300`, `fullResponsibility ≤200`, `defaultSuiteName ≤200`, `defaultCaseName ≤300`, `defaultOwner ≤120`, `tags ≤100`, `visible?: boolean` |
 | `BulkAutomatedTestsDto` | tests | `tests: CreateAutomatedTestDto[]`, макс. 2000 |
@@ -141,6 +147,7 @@ DTO — классы `class-validator`; глобальный pipe включён
 | Сущность не найдена | `404` (`NotFoundException`) |
 | Prisma `P2025` (удаление несуществующей записи) | `404` |
 | Prisma `P2002` при создании workspace | повторный поиск по имени, затем успешный ответ |
+| Prisma `P2002` при создании/обновлении отчёта (имя занято в фазе) | `409` |
 | Неверные бизнес-правила (даты, статус, обратная связь) | `400` |
 | Превышен rate limit | `429` |
 | Невалидный `workspaceId` в query | `500` — `BigInt('abc')` бросает исключение (см. нюансы) |

@@ -127,6 +127,10 @@ export async function createPhase(values) {
   return request('/phases', { method: 'POST', body: JSON.stringify(values) })
 }
 
+export async function updatePhase(phaseId, values) {
+  return request(`/phases/${phaseId}`, { method: 'PATCH', body: JSON.stringify(values) })
+}
+
 export async function deletePhase(phaseId) {
   return request(`/phases/${phaseId}`, { method: 'DELETE' })
 }
@@ -134,6 +138,10 @@ export async function deletePhase(phaseId) {
 export async function createReport(values) {
   const { phaseId, ...payload } = values
   return request(`/phases/${phaseId}/reports`, { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export async function updateReport(reportId, values) {
+  return request(`/reports/${reportId}`, { method: 'PATCH', body: JSON.stringify(values) })
 }
 
 export async function deleteReport(reportId) {

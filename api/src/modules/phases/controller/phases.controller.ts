@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common'
 import { ParseBigIntPipe } from '../../../common/pipes/parse-bigint.pipe'
 import { CreatePhaseDto } from '../dto/create-phase.dto'
+import { UpdatePhaseDto } from '../dto/update-phase.dto'
 import { PhasesService } from '../service/phases.service'
 
 @Controller('phases')
@@ -17,6 +18,11 @@ export class PhasesController {
 
   @Get(':phaseId')
   findById(@Param('phaseId', ParseBigIntPipe) phaseId: bigint) { return this.phasesService.findById(phaseId) }
+
+  @Patch(':phaseId')
+  update(@Param('phaseId', ParseBigIntPipe) phaseId: bigint, @Body() dto: UpdatePhaseDto) {
+    return this.phasesService.update(phaseId, dto)
+  }
 
   @Delete(':phaseId')
   @HttpCode(200)

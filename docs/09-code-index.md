@@ -33,15 +33,15 @@
 | `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
 | `styles.css` | 209 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
-| `services/dataService.js` | 208 | HTTP-клиент | `getData`, `getPhaseAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPhase`, `deletePhase`, `createReport`, `deleteReport`, `updateResultFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
+| `services/dataService.js` | 226 | HTTP-клиент | `getData`, `getPhaseAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPhase`, `updatePhase`, `deletePhase`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
 | `utils/format.js` | 36 | форматирование | `formatDate`, `formatDuration`, `formatBytes`, `formatCount` |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
 | `utils/reportView.js` | 39 | сводка результатов | `buildReportView` (фильтры, статусы, группировка по наборам) |
 | `utils/testFileParser.js` | 79 | парсер JSON-каталога | `parseTestsFile`; внутренние `cleanString`, `cleanTags`, `normalizeEntry` |
 | `pages/Dashboard.jsx` | 87 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PhaseAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics`, `SettingsPage` |
 | `pages/SettingsPage.jsx` | 50 | настройки | `default SettingsPage`; тумблер «Allure style таблицы» и `StorageCard` (размеры хранилища, очистка) |
-| `pages/PhasesPage.jsx` | 139 | список фаз | `default PhasesPage` |
-| `pages/ReportsPage.jsx` | 117 | отчёты фазы | `default ReportsPage`; внутри `create`, `remove`, колонки |
+| `pages/PhasesPage.jsx` | 160 | список фаз | `default PhasesPage`; создание/редактирование через `PhaseModal`, `openCreate`/`openEdit` |
+| `pages/ReportsPage.jsx` | 144 | отчёты фазы | `default ReportsPage`; внутри `save`, `remove`, колонки; `ReportModal` в режимах создания/редактирования |
 | `pages/ReportPage.jsx` | 48 | результаты отчёта | `default ReportPage`; `ResultsExplorer`, импорт архива, drawer деталей |
 | `pages/RunsHistoryPage.jsx` | 186 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
 | `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer`, кнопка «Открыть аналитику» |
@@ -65,16 +65,16 @@
 | `components/catalog/` | 2 файла, ~64 | таблица каталога | `CatalogTable.jsx` (раскрывающиеся наборы), `catalogUtils.js` (`groupCatalog`, `compareCatalogNames`) |
 | `components/TestCatalogModal.jsx` | 212 | модальное окно каталога | `default TestCatalogModal`; состояние, импорт, Harvest, видимость |
 | `components/HarvestModal.jsx` | 44 | окно Harvest | `default HarvestModal` |
-| `components/CreatePhaseModal.jsx` | 45 | создание фазы | `default CreatePhaseModal` |
-| `components/CreateReportModal.jsx` | 42 | создание отчёта | `default CreateReportModal` |
+| `components/PhaseModal.jsx` | 75 | создание и редактирование фазы | `default PhaseModal`; `phase` включает режим редактирования |
+| `components/ReportModal.jsx` | 70 | создание и редактирование отчёта | `default ReportModal`; `report` включает режим редактирования |
 
 ### UI-поток
 
 ```text
 main.jsx → App.jsx → Dashboard.jsx
                          ├─ Shell.jsx (sidebar/header/theme)
-                         ├─ PhasesPage → CreatePhaseModal
-                         ├─ ReportsPage → CreateReportModal, TestCatalogModal
+                         ├─ PhasesPage → PhaseModal
+                         ├─ ReportsPage → ReportModal, TestCatalogModal
                          │                   ├─ HarvestModal
                          │                   └─ CatalogTableParts + catalog/CatalogTable
                          │                   └─ ReportsSummaryChart
@@ -124,8 +124,8 @@ pass rate и покрытие, длительности, нормализова�
 | Модуль | Файлы | Ключевые методы |
 | --- | --- | --- |
 | `workspaces` | 5: `workspaces.module.ts`, `controller`, `service`, `repository`, `dto/create-workspace.dto.ts` | `findAll`, `findById`, `create`, `findOrCreateByName`, `canonicalName`, `delete` (каскад + `deletedRuns`/`deletedDetails` из `deleteWithResultCounts`) |
-| `phases` | 5: `phases.module.ts`, `controller`, `service`, `repository`, `dto/create-phase.dto.ts` | `findAll(workspaceId)`, `findById`, `create`, `ensureExists`, `delete` |
-| `reports` | 8: `reports.module.ts`, `controller/phase-reports`, `controller/reports`, `service/reports`, `service/report-view.utils`, `repository/reports`, `dto/create-report`, `dto/update-result-feedback` | `findByPhaseId`, `findResultsByPhaseId`, `createForPhase`, `findResults`, `updateResultFeedback`, `delete`; `toRow` собирает run-агрегаты (флаки, stale green, ретраи) |
+| `phases` | 6: `phases.module.ts`, `controller`, `service`, `repository`, `dto/create-phase.dto.ts`, `dto/update-phase.dto.ts` | `findAll(workspaceId)`, `findById`, `create`, `update` (частичное, проверяет окна отчётов), `ensureExists`, `delete` |
+| `reports` | 9: `reports.module.ts`, `controller/phase-reports`, `controller/reports`, `service/reports`, `service/report-view.utils`, `repository/reports`, `dto/create-report`, `dto/update-report`, `dto/update-result-feedback` | `findByPhaseId`, `findResultsByPhaseId`, `createForPhase`, `update`, `findResults`, `updateResultFeedback`, `delete`; `toRow` собирает run-агрегаты (флаки, stale green, ретраи) |
 | `results` | 5: `results.module.ts`, `controller`, `service`, `repository`, `dto/run-payload.ts`, `dto/run-summary.ts` | `normalize`, `ingestRun`; `create`, `findById`, `updateFeedback`, `findRunsCoveringWindow`, `countRunsCoveringWindow`, `findMessagesByIds`, `findFailureMessages`, `findDistinctPaths`, `findLatestRunPerPath`, `circuitFilter`; типы `RunPayload`, `NormalizedRun`, `RunSummary`, `ReportResultRow` |
 | `launches` | 5: `launches.module.ts`, `controller/launches`, `service/launches`, `repository/launches`, `dto/launch.dto.ts` | `findAll(workspaceId)`, `findOne(launchId)`; `findAll`, `findById`, `statusCounts` (один счётчик на `path`, последняя попытка), `findRuns`, `recordImport`; `findOne` сворачивает ретраи в одну строку с `attempts`; типы `LaunchSummary`, `LaunchDetail`, `LaunchRunRow`, `LaunchAttempt`, `LaunchImportRecord`, enum `RunOrigin` |
 | `storage` | 6: `storage.module.ts`, `controller/storage`, `service/storage`, `repository/storage`, `dto/purge-storage.dto.ts`, `dto/storage-usage.ts` | `usage(workspaceId, beforeDate)`, `purge(dto)`, `startCompaction`, `getCompactionStatus`, `runCompaction` (фон); репозиторий: `usage`, `databaseUsage`, `clearDetails`, `deleteRuns`, `compactTables`; типы `StorageUsage`, `StorageDatabaseUsage`, `StorageCompactionStatus`, `PurgeStorageResult`, `PurgeScope` |
@@ -149,12 +149,14 @@ pass rate и покрытие, длительности, нормализова�
 | `GET /phases` | `PhasesController::findAll` | `PhasesService.findAll` |
 | `POST /phases` | `PhasesController::create` | `PhasesService.create` |
 | `GET /phases/:phaseId` | `PhasesController::findById` | `PhasesService.findById` |
+| `PATCH /phases/:phaseId` | `PhasesController::update` | `PhasesService.update` |
 | `DELETE /phases/:phaseId` | `PhasesController::delete` | `PhasesService.delete` |
 | `GET /phases/:phaseId/reports` | `PhaseReportsController::findByPhase` | `ReportsService.findByPhaseId` |
 | `GET /phases/:phaseId/reports/results-summary` | `PhaseReportsController::findResultsSummary` | `ReportsService.findResultsByPhaseId` |
 | `GET /phases/:phaseId/analytics` | `PhaseAnalyticsController::findForPhase` | `PhaseAnalyticsService.getPhaseAnalytics` |
 | `POST /phases/:phaseId/reports` | `PhaseReportsController::create` | `ReportsService.createForPhase` |
 | `GET /reports/:reportId` | `ReportsController::findById` | `ReportsService.findById` |
+| `PATCH /reports/:reportId` | `ReportsController::update` | `ReportsService.update` |
 | `GET /reports/:reportId/results` | `ReportsController::findResults` | `ReportsService.findResults` |
 | `PATCH /reports/results/:resultId/feedback` | `ReportsController::updateResultFeedback` | `ReportsService.updateResultFeedback` |
 | `DELETE /reports/:reportId` | `ReportsController::delete` | `ReportsService.delete` |
@@ -249,7 +251,7 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 | `react`, `react-dom` | всё приложение |
 | `antd` | UI-компоненты (`Layout`, `Table`, `Modal`, `Form`, `Select`, `Progress`, …) |
 | `@ant-design/icons` | иконки в компонентах |
-| `dayjs` | `utils/format.js`, `App.jsx`, `PhasesPage`, `CreatePhaseModal`, `CreateReportModal` |
+| `dayjs` | `utils/format.js`, `App.jsx`, `PhasesPage`, `PhaseModal`, `ReportModal` |
 | `@ant-design/charts` | **удалён** из `package.json`: чарты реализованы собственными SVG-компонентами в `src/components/charts/` |
 | `@nestjs/common`, `core`, `platform-express` | каркас API |
 | `@nestjs/config` | `appConfig`, `ConfigModule` |

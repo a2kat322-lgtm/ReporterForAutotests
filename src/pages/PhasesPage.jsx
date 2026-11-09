@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { App, Button, Card, Empty, Popconfirm, Switch, Table, Tag, Typography } from 'antd'
-import { DeleteOutlined, FolderOpenOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
-import CreatePhaseModal from '../components/CreatePhaseModal'
+import { DeleteOutlined, EditOutlined, FolderOpenOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
+import PhaseModal from '../components/PhaseModal'
 import PageHeading from '../components/PageHeading'
 import { APP_TIME_ZONE, envColors } from '../constants'
 import { dateOnly, formatDateOnly, todayInZone } from '../utils/format'
-import { createPhase, deletePhase } from '../services/dataService'
+import { createPhase, deletePhase, updatePhase } from '../services/dataService'
 
 const { Text } = Typography
 
@@ -14,6 +14,7 @@ const emptyText = <Empty description="Пока нет тестовых фаз" /
 
 export default function PhasesPage({ data, navigate, reload, workspaceId }) {
   const [modalOpen, setModalOpen] = useState(false)
+  const [editingPhase, setEditingPhase] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [onlyCurrentPhases, setOnlyCurrentPhases] = useState(true)
   const { message } = App.useApp()
@@ -28,11 +29,31 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
     })
   }, [data.phases, onlyCurrentPhases])
 
-  const create = async (values) => {
-    await createPhase({ ...values, workspaceId })
-    setModalOpen(false)
-    message.success('Фаза создана')
-    reload()
+  // `editingPhase` is kept until the next open, so the modal title does not flip
+  // during the closing animation.
+  const openCreate = useCallback(() => {
+    setEditingPhase(null)
+    setModalOpen(true)
+  }, [])
+
+  const openEdit = useCallback((phase) => {
+    setEditingPhase(phase)
+    setModalOpen(true)
+  }, [])
+
+  const save = async (values) => {
+    const editing = editingPhase != null
+    try {
+      if (editing) await updatePhase(editingPhase.id, values)
+      else await createPhase({ ...values, workspaceId })
+      setModalOpen(false)
+      message.success(editing ? `Фаза «${values.name}» обновлена` : 'Фаза создана')
+      reload()
+      return true
+    } catch (error) {
+      message.error(error.message || (editing ? 'Не удалось обновить фазу' : 'Не удалось создать фазу'))
+      return false
+    }
   }
 
   const remove = useCallback(async (phase) => {
@@ -87,15 +108,16 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
             type="primary"
             size="small"
             icon={<PlusOutlined />}
-            onClick={(event) => { event.stopPropagation(); setModalOpen(true) }}
+            onClick={(event) => { event.stopPropagation(); openCreate() }}
           >
             Добавить фазу
           </Button>
         </div>
       ),
-      width: 132,
+      width: 164,
       render: (_, phase) => (
         <span onClick={(event) => event.stopPropagation()}>
+          <Button type="text" icon={<EditOutlined />} onClick={() => openEdit(phase)} aria-label={`Изменить фазу ${phase.name}`} />
           <Popconfirm
             title="Удалить эту фазу?"
             description="Все отчёты в этой фазе также будут удалены. Сохранённые запуски автоматизации останутся."
@@ -110,7 +132,7 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
         </span>
       ),
     },
-  ], [deletingId, onlyCurrentPhases, remove])
+  ], [deletingId, onlyCurrentPhases, openCreate, openEdit, remove])
 
   return (
     <>
@@ -132,7 +154,7 @@ export default function PhasesPage({ data, navigate, reload, workspaceId }) {
           locale={{ emptyText }}
         />
       </Card>
-      <CreatePhaseModal open={modalOpen} onCancel={() => setModalOpen(false)} onCreate={create} />
+      <PhaseModal open={modalOpen} onCancel={() => setModalOpen(false)} onSubmit={save} phase={editingPhase} />
     </>
   )
 }

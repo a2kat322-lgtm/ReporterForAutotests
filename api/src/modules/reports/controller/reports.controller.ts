@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch } from '@nestjs/common'
 import { ParseBigIntPipe } from '../../../common/pipes/parse-bigint.pipe'
+import { UpdateReportDto } from '../dto/update-report.dto'
 import { UpdateResultFeedbackDto } from '../dto/update-result-feedback.dto'
 import { ReportsService } from '../service/reports.service'
 
@@ -9,6 +10,11 @@ export class ReportsController {
 
   @Get(':reportId')
   findById(@Param('reportId', ParseBigIntPipe) reportId: bigint) { return this.reportsService.findById(reportId) }
+
+  @Patch(':reportId')
+  update(@Param('reportId', ParseBigIntPipe) reportId: bigint, @Body() dto: UpdateReportDto) {
+    return this.reportsService.update(reportId, dto)
+  }
 
   /** Merged view: catalog tests + runs covering the report date; `no_run` for unrun tests. */
   @Get(':reportId/results')

@@ -97,18 +97,20 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - Календарные даты (`Phase.startedAt`, `Report.startDate`) форматируются `formatDateOnly` без
   пересчёта в локальную зону; моменты запусков — `formatDate` (локальное время браузера).
 - `VITE_APP_TIME_ZONE` в подписях должен совпадать с `APP_TIME_ZONE` API.
-- Клик по строке → `reports`; кнопки: удалить (Popconfirm) и открыть.
-- Создание через `CreatePhaseModal`; `workspaceId` подставляется из пропсов.
-- После создания/удаления вызывается `reload()` (перезагрузка данных маршрута).
+- Клик по строке → `reports`; кнопки: изменить (карандаш), удалить (Popconfirm) и открыть.
+- Создание и редактирование через `PhaseModal`: пустой `phase` — режим создания, заполненный — режим
+  редактирования (`PATCH /phases/:id`); `workspaceId` подставляется из пропсов только при создании.
+- После создания/изменения/удаления вызывается `reload()` (перезагрузка данных маршрута).
 
 ### `ReportsPage` — отчёты фазы
 
 - Заголовок фазы с окружением и периодом, кнопки «Каталог тестов» и «Новый отчёт».
 - `ReportsSummaryChart` — сводка по отчётам (стековые полосы по статусам).
-- Таблица отчётов: имя, окно, дата создания, автор, действия.
+- Таблица отчётов: имя, окно, дата создания, автор, действия (изменить/удалить/открыть).
 - `TestCatalogModal` получает `environment` и `workspaceId` фазы — каталог и Harvest ограничены
   окружением фазы.
-- Создание через `CreateReportModal`; даты проверяются на «конец не раньше начала» на клиенте.
+- Создание и редактирование через `ReportModal`: пустой `report` — режим создания, заполненный —
+  режим редактирования (`PATCH /reports/:id`); даты проверяются на «конец не раньше начала» на клиенте.
 - Кнопка «Аналитика фазы» → `phaseAnalytics`.
 
 ### `PhaseAnalytics` — аналитика фазы
@@ -298,8 +300,8 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `CatalogTableParts.jsx` | колонки каталога | `toDtoPayload()` — только DTO-поля; `getCaseColumns`, `getSuiteColumns` |
 | `TestCatalogModal.jsx` | каталог тестов фазы | импорт JSON, Harvest, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
 | `HarvestModal.jsx` | сбор из запусков | `RangePicker`, пояснение про окружение, форма в родителе |
-| `CreatePhaseModal.jsx` | создание фазы | имя, окружение, период; валидация «конец ≥ начало» |
-| `CreateReportModal.jsx` | создание отчёта | имя, окно; подсказка о пересечении запусков |
+| `PhaseModal.jsx` | создание и редактирование фазы | имя, окружение, период; валидация «конец ≥ начало» |
+| `ReportModal.jsx` | создание и редактирование отчёта | имя, окно; подсказка о пересечении запусков |
 
 ## Работа с API (`src/services/dataService.js`)
 
@@ -328,8 +330,10 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `createWorkspace(values)` | `POST /workspaces` |
 | `deleteWorkspace(id)` | `DELETE /workspaces/:id` |
 | `createPhase(values)` | `POST /phases` |
+| `updatePhase(id, values)` | `PATCH /phases/:id` |
 | `deletePhase(id)` | `DELETE /phases/:id` |
 | `createReport(values)` | `POST /phases/:phaseId/reports` |
+| `updateReport(id, values)` | `PATCH /reports/:id` |
 | `deleteReport(id)` | `DELETE /reports/:id` |
 | `getPhaseAnalytics(phaseId)` | `GET /phases/:phaseId/analytics` |
 | `updateResultFeedback(resultId, values)` | `PATCH /reports/results/:resultId/feedback` |

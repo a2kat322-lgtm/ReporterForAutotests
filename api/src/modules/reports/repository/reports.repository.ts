@@ -24,6 +24,10 @@ export class ReportsRepository {
     })
   }
 
+  update(id: bigint, data: { name: string; startDate: Date; endDate: Date }) {
+    return this.prisma.report.update({ where: { id }, data })
+  }
+
   delete(id: bigint) {
     return this.prisma.report.delete({ where: { id } })
   }
