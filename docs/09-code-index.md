@@ -10,7 +10,7 @@
 | --- | ---: | ---: | --- |
 | `src/` (frontend) | 94 | ~7 700 | React-компоненты, страницы, сервис, SVG-графики, стили |
 | `api/src/` (backend) | 76 | ~4 370 | 10 доменных модулей, 12 контроллеров, 12 сервисов, 9 репозиториев |
-| `api/prisma/` | 9 | ~470 | схема, baseline-миграция и накопительные миграции, lock-файл |
+| `api/db/` | 7 | ~170 | SQL-миграции `migrations/*.sql` (baseline и накопительные) |
 | **Итого** | **179** | **~12 570** | плюс `scripts/`, конфиги и документация |
 
 Дополнительно: `scripts/send-test-runs.ps1` (136 строк) — демо-генератор запусков;
@@ -114,8 +114,12 @@ pass rate и покрытие, длительности, нормализова�
 | `main.ts` | 26 | bootstrap | `bootstrap`; глобальные pipe/CORS/BigInt |
 | `app.module.ts` | 30 | корневой модуль | `AppModule` |
 | `config/app.config.ts` | 36 | env-конфиг | `appConfig` (`port`, `host`, `corsOrigin`, `timeZone`, `enableLegacyImport`, `trustProxy`, ...) |
-| `common/database/prisma.module.ts` | 5 | глобальный Prisma-модуль | `PrismaModule` |
-| `common/database/prisma.service.ts` | 7 | lifecycle Prisma | `PrismaService` (`$connect`, `$disconnect`) |
+| `common/database/database.module.ts` | 9 | глобальный Database-модуль | `DatabaseModule` |
+| `common/database/database.service.ts` | 43 | `pg.Pool` + Drizzle, сырой SQL | `DatabaseService` (`db`, `pool`, `rows`, `run`, `onModuleDestroy`) |
+| `common/database/schema.ts` | 240 | схема Drizzle: таблицы, enum, типы | `workspaces`, `phases`, `reports`, `automatedTests`, `testResults`, `testResultDetails`, `allureLaunches`, `TestResult`, `NewTestResult` |
+| `common/database/enums.ts` | 21 | enum-значения и типы | `TestStatus`, `RunOrigin`, `TEST_STATUSES`, `RUN_ORIGINS` |
+| `common/database/errors.ts` | 30 | ошибки БД → HTTP-сигналы | `RecordNotFoundError`, `isUniqueViolation`, `isForeignKeyViolation` |
+| `common/database/utils.ts` | 4 | хелперы | `withoutUndefined` |
 | `common/dates/day-range.ts` | 180 | границы дня в `APP_TIME_ZONE`, разбор дат | `parseDateOnly`, `parseDateTime`, `dateInZone`, `dayStart`, `dayEnd`, `appTimeZone` |
 | `common/pipes/parse-bigint.pipe.ts` | 13 | валидация числового path-параметра | `ParseBigIntPipe` |
 
@@ -210,17 +214,18 @@ AnalyticsService → PhasesService (findById)
 ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз в час; и при старте)
 ```
 
-Все репозитории используют глобальный `PrismaService`.
+Все репозитории используют глобальный `DatabaseService` (`db` — клиент Drizzle).
 
 ---
 
-## Prisma
+## База данных (Drizzle)
 
 | Путь | Роль |
 | --- | --- |
-| `api/prisma/schema.prisma` | модели `Workspace`, `Phase`, `Report`, `AutomatedTest`, `AutomatedTestEnvironment`, `TestResult`, `TestResultDetail`, `AllureLaunch`; enum `TestStatus`, `RunOrigin` |
-| `api/prisma/migrations/20261018000000_baseline/migration.sql` | baseline: таблицы, индексы (включая GiST), CHECK-ограничения, FK, сброс последовательности `Workspace` |
-| `api/prisma/migrations/migration_lock.toml` | провайдер `postgresql` |
+| `api/src/common/database/schema.ts` | таблицы `Workspace`, `Phase`, `Report`, `AutomatedTest`, `AutomatedTestEnvironment`, `TestResult`, `TestResultDetail`, `AllureLaunch`; enum `TestStatus`, `RunOrigin`; выведенные типы строк |
+| `api/src/common/database/database.service.ts` | `pg.Pool` и `NodePgDatabase`: Drizzle-запросы и сырой SQL (`rows`, `run`) |
+| `api/db/migrations/20261018000000_baseline.sql` | baseline: таблицы, индексы (включая GiST), CHECK-ограничения, FK, сброс последовательности `Workspace` |
+| `api/db/migrations/*.sql` | накопительные миграции; применяются `db:migrate`, учёт — `_migrations` |
 
 ---
 
@@ -229,6 +234,7 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 | Файл | Роль |
 | --- | --- |
 | `scripts/send-test-runs.ps1` | демо-нагрузка `POST /api/results`: позитивные и негативные кейсы, ретраи, теги, `-DryRun`, `-BaseUrl` |
+| `api/scripts/migrate.cjs` | `db:migrate`: применяет `api/db/migrations/*.sql`, ведёт `_migrations`, baseline из `_prisma_migrations` |
 | `api/scripts/verify-db-invariants.cjs` | `db:verify`: GiST-индекс, CHECK-ограничения, каскады `TestResultDetail → TestResult`, `Workspace → Phase/AutomatedTest/TestResult/AllureLaunch`, предупреждение о недостающих вложениях |
 | `api/scripts/attachments-gc.cjs` | `attachments:gc`: уборка файлов вложений по TTL, `--dry-run`, `--ttl-hours` |
 | `api/scripts/storage-compact.cjs` | `storage:compact`: dry-run размеров и `VACUUM (FULL, ANALYZE)` таблиц `TestResultDetail`/`TestResult` для возврата диска |
@@ -236,7 +242,7 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 | `vite.config.js` | React-плагин, `dedupe: react/react-dom`, `manualChunks` (react/antd/dayjs); SVG-чарты идут в ленивые чанки страниц |
 | `index.html` | HTML-оболочка SPA |
 | `package.json` | скрипты фронтенда/API, зависимости |
-| `api/package.json` | скрипты Nest/Prisma/Jest, зависимости API |
+| `api/package.json` | скрипты Nest/Drizzle/Jest, зависимости API |
 | `api/tsconfig.json` | CommonJS, ES2021, `strictNullChecks`, `noImplicitAny: false` |
 | `api/.env.example` | шаблон окружения |
 | `eslint.config.js` | flat-конфиг ESLint 9: `recommended`, `react`, `react-hooks`, `react-refresh`; скрипт `npm run lint` |
@@ -257,41 +263,23 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 | `@nestjs/config` | `appConfig`, `ConfigModule` |
 | `@nestjs/throttler` | глобальный guard и `@Throttle` |
 | `@nestjs/schedule` | ежечасная уборка вложений (`@Cron` в `AttachmentStorageService`) |
-| `@prisma/client`, `prisma` | доступ к БД и миграции |
+| `drizzle-orm`, `pg` | доступ к БД и сырой SQL; миграции — `api/scripts/migrate.cjs` |
 | `class-validator`, `class-transformer` | DTO и трансформация query/body |
 | `reflect-metadata`, `rxjs` | обязательные зависимости Nest |
 | `jest`, `ts-jest`, `@nestjs/testing` | заявлены в `api/package.json`, тестов и конфигов нет |
 
 ---
 
-## Postman-клиент
-
-Каталог `postman/` появился после снятия снимка выше и в сводку не входит: это отдельный
-Node.js-клиент, а не часть React/NestJS-приложения.
-
-| Файл | Роль | Экспорты / ключевые сущности |
-| --- | --- | --- |
-| `postman/newman-reporter-report/index.js` | Newman-репортер: форма + архив | `module.exports = Reporter`; `locationOf`, `statusOf`, `buildAllureResult`, `post`, `uploadArchive` |
-| `postman/newman-reporter-report/package.json` | локальный npm-пакет `newman-reporter-report` | подключается в `newman -r report` |
-| `postman/run.js` | запуск коллекции без публикации пакета | `main`, `parseArgs`; ждёт `report-done` |
-| `postman/instrument.js` | автоинструментирование существующей коллекции | `instrumentScript`, `convertTests`, `instrumentRequest`; маркеры `reporter:*` |
-| `postman/collection-runner/` | готовая коллекция для импорта в Postman UI | `Reporter-for-autotests.postman_collection.json`, `build.js`, `README.md` |
-| `postman/postman-ui-snippet.js` | сниппет для Collection Runner | `check()` + `pm.sendRequest` (только форма) |
-| `postman/smoke.js` | смоук-тест клиента | мок-API, 3 запроса, проверка формы и архива |
-| `postman/package.json` | зависимости клиента | `newman`, `adm-zip`, `newman-reporter-report` (file:) |
-
-Подробности — [13-postman-integration.md](13-postman-integration.md).
-
 ## Состояние репозитория
 
 - Ветка `master`; актуальный список коммитов — `git log --oneline`.
 - Workspace, документация и deployment-настройки закоммичены; аналитика фазы добавлена в рабочее
   дерево и на момент обновления индекса не закоммичена (`git status`).
-- `api/prisma/seed.ts` удалён: установка пустая, демо-данных нет. Workspace создаётся в UI или
+- Seed-скрипта нет: установка пустая, демо-данных нет. Workspace создаётся в UI или
   автоматически при приёме запуска с `projectName`.
 - `.dsh-code-index/19326952e60a.json` — **устаревший служебный снимок**: в поле `root` указан
   `C:\Users\PC\Documents\zxzx`, снимок сделан 16.10.2026 и содержит 65 файлов, включая удалённый
-  `api/prisma/seed.ts`. Как источник истины его использовать нельзя; актуальная карта — этот
+  удалённый seed-скрипт. Как источник истины его использовать нельзя; актуальная карта — этот
   документ. В git каталог не входит.
 - `dist/` и `api/dist/` — результаты сборки, в git не входят.
 
@@ -302,7 +290,7 @@ Node.js-клиент, а не часть React/NestJS-приложения.
 - Ищете SQL/выборку — `api/src/modules/<feature>/repository/*.repository.ts`.
 - Ищете метрику аналитики — `api/src/modules/analytics/service/lib/*` (билдеры)
   и `src/pages/report-dashboard/metrics.js` / `src/pages/phase-analytics/PhaseAnalytics.jsx`.
-- Ищете ограничение БД — `api/prisma/migrations/`.
+- Ищете ограничение БД — `api/db/migrations/`.
 - Ищете контракт запуска — `api/src/modules/results/service/results.service.ts` и
   [07-ingestion-and-import.md](07-ingestion-and-import.md).
 - Ищете идеи по метрикам — [11-analytics.md](11-analytics.md).
@@ -316,4 +304,3 @@ Node.js-клиент, а не часть React/NestJS-приложения.
 - [10-deployment.md](10-deployment.md) — развёртывание на сервере
 - [11-analytics.md](11-analytics.md) — аналитика: текущее состояние и каталог метрик
 - [12-client-integration.md](12-client-integration.md) — JUnit 4/5 и TestNG
-- [13-postman-integration.md](13-postman-integration.md) — Postman и Newman

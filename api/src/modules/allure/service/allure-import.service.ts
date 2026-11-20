@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { Prisma, RunOrigin } from '@prisma/client'
+import { RunOrigin } from '../../../common/database/enums'
+import { NewTestResult, TestResultUpdate } from '../../../common/database/schema'
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import { LaunchesRepository } from '../../launches/repository/launches.repository'
@@ -237,7 +238,7 @@ export class AllureImportService {
     steps: StoredStep[],
     attachments: StoredAttachment[],
   ): ImportedRun {
-    const row: Prisma.TestResultCreateManyInput = {
+    const row: Omit<NewTestResult, 'updatedAt'> = {
       workspaceId,
       projectName,
       path: result.path,
@@ -249,7 +250,7 @@ export class AllureImportService {
       circuit: environment,
       startDate: result.startDate,
       endDate: result.endDate,
-      tags: result.tags as Prisma.InputJsonValue,
+      tags: result.tags as unknown,
       externalId: result.externalId,
       launchId,
     }
@@ -277,12 +278,12 @@ export class AllureImportService {
     return {
       // Fill only what the form contract does not provide.
       message: candidate?.message ?? result.message,
-      steps: steps as unknown as Prisma.InputJsonValue,
-      attachments: attachments as unknown as Prisma.InputJsonValue,
-      parameters: result.parameters as unknown as Prisma.InputJsonValue,
-      links: result.links as unknown as Prisma.InputJsonValue,
+      steps: steps as unknown as unknown,
+      attachments: attachments as unknown as unknown,
+      parameters: result.parameters as unknown as unknown,
+      links: result.links as unknown as unknown,
       statusDetails: result.statusDetails
-        ? (result.statusDetails as unknown as Prisma.InputJsonValue)
+        ? (result.statusDetails as unknown as unknown)
         : undefined,
     }
   }
@@ -317,7 +318,7 @@ export class AllureImportService {
     result: ParsedResult,
     launchId: string,
     candidate: MergeCandidate,
-  ): Prisma.TestResultUpdateInput {
+  ): TestResultUpdate {
     const postedTags = Array.isArray(candidate.tags) ? candidate.tags : []
     return {
       externalId: result.externalId,
@@ -326,7 +327,7 @@ export class AllureImportService {
       caseName: candidate.caseName ?? result.caseName,
       epic: candidate.epic ?? result.epic,
       owner: candidate.owner ?? result.owner,
-      tags: postedTags.length ? undefined : (result.tags as unknown as Prisma.InputJsonValue),
+      tags: postedTags.length ? undefined : (result.tags as unknown as unknown),
     }
   }
 
@@ -337,12 +338,12 @@ export class AllureImportService {
     candidate: MergeCandidate,
   ): DetailData {
     return {
-      steps: steps as unknown as Prisma.InputJsonValue,
-      attachments: attachments as unknown as Prisma.InputJsonValue,
-      parameters: result.parameters as unknown as Prisma.InputJsonValue,
-      links: result.links as unknown as Prisma.InputJsonValue,
+      steps: steps as unknown as unknown,
+      attachments: attachments as unknown as unknown,
+      parameters: result.parameters as unknown as unknown,
+      links: result.links as unknown as unknown,
       statusDetails: result.statusDetails
-        ? (result.statusDetails as unknown as Prisma.InputJsonValue)
+        ? (result.statusDetails as unknown as unknown)
         : undefined,
       // Fill only what the form contract does not provide.
       message: candidate.message ?? result.message,

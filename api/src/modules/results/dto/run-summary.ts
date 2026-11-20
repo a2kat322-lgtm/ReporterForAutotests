@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client'
+import { testResults, TestResult } from '../../../common/database/schema'
 
 /**
  * Columns needed to build report rows and analytics.
@@ -13,28 +13,28 @@ import { Prisma } from '@prisma/client'
  * Keep this selection in sync with the raw SQL in `ResultsRepository`.
  */
 export const runSummarySelect = {
-  id: true,
-  workspaceId: true,
-  projectName: true,
-  path: true,
-  suiteName: true,
-  caseName: true,
-  status: true,
-  epic: true,
-  owner: true,
-  circuit: true,
-  failureReason: true,
-  failureComment: true,
-  startDate: true,
-  endDate: true,
-  tags: true,
-  externalId: true,
-  launchId: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.TestResultSelect
+  id: testResults.id,
+  workspaceId: testResults.workspaceId,
+  projectName: testResults.projectName,
+  path: testResults.path,
+  suiteName: testResults.suiteName,
+  caseName: testResults.caseName,
+  status: testResults.status,
+  epic: testResults.epic,
+  owner: testResults.owner,
+  circuit: testResults.circuit,
+  failureReason: testResults.failureReason,
+  failureComment: testResults.failureComment,
+  startDate: testResults.startDate,
+  endDate: testResults.endDate,
+  tags: testResults.tags,
+  externalId: testResults.externalId,
+  launchId: testResults.launchId,
+  createdAt: testResults.createdAt,
+  updatedAt: testResults.updatedAt,
+}
 
-export type RunSummary = Prisma.TestResultGetPayload<{ select: typeof runSummarySelect }>
+export type RunSummary = Pick<TestResult, keyof typeof runSummarySelect>
 
 /**
  * A run summary whose failure text was loaded separately from `TestResultDetail`

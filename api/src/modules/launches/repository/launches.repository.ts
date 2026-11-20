@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common'
-import { AllureLaunch, Prisma, TestStatus } from '@prisma/client'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { asc, desc, eq, sql } from 'drizzle-orm'
+import { DatabaseService } from '../../../common/database/database.service'
+import { TestStatus } from '../../../common/database/enums'
+import { AllureLaunch, allureLaunches, testResults } from '../../../common/database/schema'
 import { runSummarySelect } from '../../results/dto/run-summary'
 import { LaunchImportRecord } from '../dto/launch.dto'
 
 const MAX_WARNINGS = 100
 
-function warningList(value: Prisma.JsonValue): string[] {
+function warningList(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : []
 }
 
@@ -24,18 +26,20 @@ function latest(left: Date | null, right: Date | null): Date | null {
 
 @Injectable()
 export class LaunchesRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   /** Newest uploads first, optionally scoped to one workspace. */
   findAll(workspaceId?: bigint): Promise<AllureLaunch[]> {
-    return this.prisma.allureLaunch.findMany({
-      where: workspaceId == null ? {} : { workspaceId },
-      orderBy: { createdAt: 'desc' },
-    })
+    return this.database.db
+      .select()
+      .from(allureLaunches)
+      .where(workspaceId == null ? undefined : eq(allureLaunches.workspaceId, workspaceId))
+      .orderBy(desc(allureLaunches.createdAt))
   }
 
-  findById(id: string): Promise<AllureLaunch | null> {
-    return this.prisma.allureLaunch.findUnique({ where: { id } })
+  async findById(id: string): Promise<AllureLaunch | null> {
+    const rows = await this.database.db.select().from(allureLaunches).where(eq(allureLaunches.id, id)).limit(1)
+    return rows[0] ?? null
   }
 
   /**
@@ -46,24 +50,25 @@ export class LaunchesRepository {
    */
   statusCounts(launchIds: string[]) {
     if (!launchIds.length) return Promise.resolve([])
-    return this.prisma.$queryRaw<Array<{ launchId: string; status: TestStatus; count: bigint }>>`
+    const ids = sql.join(launchIds.map((id) => sql`${id}`), sql`, `)
+    return this.database.rows<{ launchId: string; status: TestStatus; count: bigint }>(sql`
       SELECT "launchId", "status", count(*)::bigint AS "count"
       FROM (
         SELECT DISTINCT ON ("launchId", "path") "launchId", "path", "status"
         FROM "TestResult"
-        WHERE "launchId" IN (${Prisma.join(launchIds)})
+        WHERE "launchId" IN (${ids})
         ORDER BY "launchId", "path", "startDate" DESC, "id" DESC
       ) AS one_per_test
       GROUP BY "launchId", "status"
-    `
+    `)
   }
 
   findRuns(launchId: string) {
-    return this.prisma.testResult.findMany({
-      where: { launchId },
-      select: runSummarySelect,
-      orderBy: [{ suiteName: 'asc' }, { caseName: 'asc' }, { startDate: 'asc' }],
-    })
+    return this.database.db
+      .select(runSummarySelect)
+      .from(testResults)
+      .where(eq(testResults.launchId, launchId))
+      .orderBy(asc(testResults.suiteName), asc(testResults.caseName), asc(testResults.startDate))
   }
 
   /**
@@ -75,14 +80,23 @@ export class LaunchesRepository {
    * be the reason a successful import reports a failure.
    */
   async recordImport(record: LaunchImportRecord): Promise<AllureLaunch> {
-    const existing = await this.prisma.allureLaunch.findUnique({
-      where: { id: record.id },
-      select: { fileName: true, warnings: true, startedAt: true, finishedAt: true, origin: true },
-    })
+    const existingRows = await this.database.db
+      .select({
+        fileName: allureLaunches.fileName,
+        warnings: allureLaunches.warnings,
+        startedAt: allureLaunches.startedAt,
+        finishedAt: allureLaunches.finishedAt,
+        origin: allureLaunches.origin,
+      })
+      .from(allureLaunches)
+      .where(eq(allureLaunches.id, record.id))
+      .limit(1)
+    const existing = existingRows[0]
 
     if (!existing) {
-      return this.prisma.allureLaunch.create({
-        data: {
+      const rows = await this.database.db
+        .insert(allureLaunches)
+        .values({
           id: record.id,
           workspaceId: record.workspaceId,
           environment: record.environment,
@@ -96,34 +110,39 @@ export class LaunchesRepository {
           totalResults: record.totalResults,
           attachments: record.attachments,
           catalogCreated: record.catalogCreated,
-          warnings: record.warnings as unknown as Prisma.InputJsonValue,
+          warnings: record.warnings,
           startedAt: record.startedAt,
           finishedAt: record.finishedAt,
-        },
-      })
+          updatedAt: new Date(),
+        })
+        .returning()
+      return rows[0]
     }
 
     const warnings = [...warningList(existing.warnings), ...record.warnings].slice(0, MAX_WARNINGS)
-    return this.prisma.allureLaunch.update({
-      where: { id: record.id },
-      data: {
+    const rows = await this.database.db
+      .update(allureLaunches)
+      .set({
         environment: record.environment,
         // A launch keeps the origin it was first recorded with. `unknown` is
         // the exception: a re-import may fill it with a known origin.
         origin: existing.origin === 'unknown' ? record.origin : existing.origin,
         projectName: record.projectName,
         fileName: record.fileName ?? existing.fileName,
-        archives: { increment: 1 },
-        imported: { increment: record.imported },
-        enriched: { increment: record.enriched },
-        duplicates: { increment: record.duplicates },
-        totalResults: { increment: record.totalResults },
-        attachments: { increment: record.attachments },
-        catalogCreated: { increment: record.catalogCreated },
-        warnings: warnings as unknown as Prisma.InputJsonValue,
+        archives: sql`${allureLaunches.archives} + 1`,
+        imported: sql`${allureLaunches.imported} + ${record.imported}`,
+        enriched: sql`${allureLaunches.enriched} + ${record.enriched}`,
+        duplicates: sql`${allureLaunches.duplicates} + ${record.duplicates}`,
+        totalResults: sql`${allureLaunches.totalResults} + ${record.totalResults}`,
+        attachments: sql`${allureLaunches.attachments} + ${record.attachments}`,
+        catalogCreated: sql`${allureLaunches.catalogCreated} + ${record.catalogCreated}`,
+        warnings,
         startedAt: earliest(existing.startedAt, record.startedAt),
         finishedAt: latest(existing.finishedAt, record.finishedAt),
-      },
-    })
+        updatedAt: new Date(),
+      })
+      .where(eq(allureLaunches.id, record.id))
+      .returning()
+    return rows[0]
   }
 }

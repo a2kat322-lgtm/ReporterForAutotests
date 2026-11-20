@@ -1,38 +1,54 @@
 import { Injectable } from '@nestjs/common'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { asc, count, eq } from 'drizzle-orm'
+import { DatabaseService } from '../../../common/database/database.service'
+import { RecordNotFoundError } from '../../../common/database/errors'
+import { testResultDetails, testResults, workspaces } from '../../../common/database/schema'
 
 @Injectable()
 export class WorkspacesRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   findAll() {
-    return this.prisma.workspace.findMany({ orderBy: { createdAt: 'asc' } })
+    return this.database.db.select().from(workspaces).orderBy(asc(workspaces.createdAt))
   }
 
-  findById(id: bigint) {
-    return this.prisma.workspace.findUnique({ where: { id } })
+  async findById(id: bigint) {
+    const rows = await this.database.db.select().from(workspaces).where(eq(workspaces.id, id)).limit(1)
+    return rows[0] ?? null
   }
 
   /** Canonical name lookup (lowercase + trimmed). */
-  findByName(name: string) {
-    return this.prisma.workspace.findUnique({ where: { name } })
+  async findByName(name: string) {
+    const rows = await this.database.db.select().from(workspaces).where(eq(workspaces.name, name)).limit(1)
+    return rows[0] ?? null
   }
 
-  create(name: string) {
-    return this.prisma.workspace.create({ data: { name } })
+  async create(name: string) {
+    const rows = await this.database.db
+      .insert(workspaces)
+      .values({ name, updatedAt: new Date() })
+      .returning()
+    return rows[0]
   }
 
   /**
    * Deletes the workspace; PostgreSQL cascades phases, reports, catalog,
    * environments, launches, runs and their details. The counts are read just
    * before the delete and are informational (the UI shows them in the success
-   * message). They stay outside a transaction on purpose: a large cascade may
-   * exceed Prisma's interactive-transaction timeout.
+   * message).
    */
   async deleteWithResultCounts(id: bigint) {
-    const runs = await this.prisma.testResult.count({ where: { workspaceId: id } })
-    const details = await this.prisma.testResultDetail.count({ where: { result: { workspaceId: id } } })
-    await this.prisma.workspace.delete({ where: { id } })
-    return { runs, details }
+    const runRows = await this.database.db
+      .select({ count: count() })
+      .from(testResults)
+      .where(eq(testResults.workspaceId, id))
+    const detailRows = await this.database.db
+      .select({ count: count() })
+      .from(testResultDetails)
+      .innerJoin(testResults, eq(testResultDetails.resultId, testResults.id))
+      .where(eq(testResults.workspaceId, id))
+    const deleted = await this.database.db.delete(workspaces).where(eq(workspaces.id, id)).returning({ id: workspaces.id })
+    if (!deleted[0]) throw new RecordNotFoundError('Workspace not found')
+    return { runs: Number(runRows[0]?.count ?? 0), details: Number(detailRows[0]?.count ?? 0) }
   }
 }

@@ -1,6 +1,6 @@
 # 04. Backend (NestJS API)
 
-API — приложение NestJS 10 на TypeScript, работающее с PostgreSQL через Prisma 6. Все маршруты
+API — приложение NestJS 10 на TypeScript, работающее с PostgreSQL через Drizzle ORM 0.45 и `pg`. Все маршруты
 доступны под префиксом `/api`.
 
 ## Запуск и bootstrap
@@ -19,7 +19,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
    `127.0.0.1` за reverse proxy).
 
 Скрипты (`api/package.json`): `start:dev` (nest watch), `build` (nest build), `start` (node dist/main.js),
-`test` (jest, тестов сейчас нет), `prisma:*`.
+`test` (jest, тестов сейчас нет), `db:migrate`, `db:verify`.
 
 ## Конфигурация
 
@@ -27,7 +27,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 
 | Переменная | По умолчанию | Назначение |
 | --- | --- | --- |
-| `DATABASE_URL` | — (обязательна) | строка подключения Prisma, читается самой Prisma |
+| `DATABASE_URL` | — (обязательна) | строка подключения PostgreSQL, читается `DatabaseService` |
 | `API_PORT` | `3001` | порт HTTP-сервера |
 | `API_HOST` | не задан (все интерфейсы) | адрес привязки; в продакшене рекомендуется `127.0.0.1` |
 | `CORS_ORIGIN` | `http://localhost:5173` | единственный разрешённый origin |
@@ -48,7 +48,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 
 - `ConfigModule` (глобальный);
 - `ThrottlerModule` с двумя окнами: `short` — 10 запросов/сек, `long` — 300/мин;
-- `PrismaModule` (глобальный, экспортирует `PrismaService`);
+- `DatabaseModule` (глобальный, экспортирует `DatabaseService` и схему Drizzle);
 - `PhasesModule`, `ReportsModule`, `ResultsModule`, `TestsModule`, `WorkspacesModule`, `ImportModule`,
   `AllureModule`, `LaunchesModule`, `StorageModule`;
 - глобальный guard `ThrottlerGuard`.
@@ -68,7 +68,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 | `storage` | `StorageController` | `StorageService`, `StorageRepository` | — | `WorkspacesModule`, `AllureModule` |
 | `import` | `ImportController` | `ImportService`, `ImportRepository` | — | — |
 
-`PrismaModule` помечен `@Global()`, поэтому репозитории получают `PrismaService` без явного импорта.
+`DatabaseModule` помечен `@Global()`, поэтому репозитории получают `DatabaseService` без явного импорта.
 
 ## Слои и типовые паттерны
 
@@ -88,7 +88,7 @@ Query-параметры `workspaceId` парсятся вручную чере�
 
 ### Service
 
-Бизнес-правила и оркестрация: проверка дат, канонизация строк, преобразование Prisma-ошибок в HTTP,
+Бизнес-правила и оркестрация: проверка дат, канонизация строк, преобразование ошибок БД в HTTP,
 вычисления отчёта. Примеры:
 
 - `PhasesService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
@@ -102,7 +102,7 @@ Query-параметры `workspaceId` парсятся вручную чере�
 
 ### Repository
 
-Все обращения к Prisma. Здесь же — `$transaction` и `$queryRaw` (выборка запусков по пересечению
+Все обращения к БД через Drizzle (`DatabaseService.db`). Здесь же — `db.transaction` и сырой SQL (выборка запусков по пересечению
 интервалов). HTTP-исключения не бросаются, кроме доменных проверок внутри импорта.
 
 ### DTO и валидация
@@ -145,9 +145,9 @@ DTO — классы `class-validator`; глобальный pipe включён
 | Невалидное тело DTO / лишнее поле | `400` (Nest `BadRequestException`, массив сообщений) |
 | Невалидный `:id` в пути | `400` («Validation failed (numeric string is expected)») |
 | Сущность не найдена | `404` (`NotFoundException`) |
-| Prisma `P2025` (удаление несуществующей записи) | `404` |
-| Prisma `P2002` при создании workspace | повторный поиск по имени, затем успешный ответ |
-| Prisma `P2002` при создании/обновлении отчёта (имя занято в фазе) | `409` |
+| `RecordNotFoundError` (update/delete не нашли строку) | `404` |
+| SQLSTATE `23505` при создании workspace | повторный поиск по имени, затем успешный ответ |
+| SQLSTATE `23505` при создании/обновлении отчёта (имя занято в фазе) | `409` |
 | Неверные бизнес-правила (даты, статус, обратная связь) | `400` |
 | Превышен rate limit | `429` |
 | Невалидный `workspaceId` в query | `500` — `BigInt('abc')` бросает исключение (см. нюансы) |
@@ -187,7 +187,7 @@ WHERE "workspaceId" = $1
 ORDER BY "startDate" DESC
 ```
 
-`Prisma.sql`/`Prisma.empty` собирают условие безопасно (параметризация сохраняется).
+Фрагменты `sql` собирают условие безопасно: значения передаются параметрами.
 
 Кто догружает «холодные» данные и когда:
 
@@ -252,7 +252,7 @@ ORDER BY "startDate" DESC
 
 - В репозитории нет `*.spec.ts`/`*.e2e-spec.ts`; `api/package.json` содержит `test` и `test:e2e`,
   но каталог `api/test/` и конфиг `jest-e2e.json` отсутствуют.
-- `prisma validate` проходит (проверено).
+- `npm --prefix api run db:verify` проходит (проверено).
 - `npm run api:build` проходит без ошибок (проверено).
 
 ## Нюансы и известные проблемы
@@ -273,7 +273,7 @@ ORDER BY "startDate" DESC
   удаление.
 - **`ImportService` использует `ConfigType`** и `appConfig.KEY` — при добавлении новых настроек
   нужно обновлять `app.config.ts`.
-- **Нет глобального фильтра исключений**: Prisma-ошибки, не являющиеся `P2025`, отдаются как `500`.
+- **Нет глобального фильтра исключений**: необработанные ошибки БД отдаются как `500`.
 
 ## Связанные документы
 

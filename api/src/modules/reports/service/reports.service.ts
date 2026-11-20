@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
 import { PhasesService } from '../../phases/service/phases.service'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { ReportResultRow } from '../../results/dto/run-payload'
@@ -108,12 +108,10 @@ export class ReportsService {
     }
   }
 
-  /** Maps the Prisma errors callers can trigger to HTTP ones, so no DB text leaks. */
+  /** Maps database errors callers can trigger to HTTP ones, so no DB text leaks. */
   private toHttpError(error: unknown) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2002') return new ConflictException('Report with this name already exists in the phase')
-      if (error.code === 'P2025') return new NotFoundException('Report not found')
-    }
+    if (isUniqueViolation(error)) return new ConflictException('Report with this name already exists in the phase')
+    if (error instanceof RecordNotFoundError) return new NotFoundException('Report not found')
     return error
   }
 
@@ -122,7 +120,7 @@ export class ReportsService {
       await this.reportsRepository.delete(id)
     } catch (error) {
       // P2025: record to delete does not exist (e.g. deleted concurrently)
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (error instanceof RecordNotFoundError) {
         throw new NotFoundException('Report not found')
       }
       throw error

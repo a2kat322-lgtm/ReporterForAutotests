@@ -25,7 +25,7 @@
  *   npm --prefix api run storage:compact:apply    # execute VACUUM FULL
  *   node api/scripts/storage-compact.cjs --yes
  */
-const { createPrismaClient, formatBytes } = require('./lib/attachments.cjs')
+const { createPool, formatBytes } = require('./lib/attachments.cjs')
 
 const TABLES = [
   { name: 'TestResultDetail', label: 'детализация запусков' },
@@ -56,20 +56,20 @@ the space freed by a storage purge to the operating system. Takes ACCESS
 EXCLUSIVE locks and needs free disk space roughly equal to the table sizes.`)
 }
 
-async function databaseSize(prisma) {
-  const rows = await prisma.$queryRawUnsafe(`
+async function databaseSize(pool) {
+  const { rows } = await pool.query(`
     SELECT current_database() AS name,
            pg_database_size(current_database())::bigint AS bytes
   `)
   return { name: rows[0]?.name ?? '', bytes: Number(rows[0]?.bytes ?? 0) }
 }
 
-async function relationSizes(prisma, table) {
-  const rows = await prisma.$queryRawUnsafe(
+async function relationSizes(pool, table) {
+  const { rows } = await pool.query(
     `SELECT pg_total_relation_size($1::regclass)::bigint AS total,
             pg_table_size($1::regclass)::bigint AS heap,
             pg_indexes_size($1::regclass)::bigint AS indexes`,
-    `"${table}"`,
+    [`"${table}"`],
   )
   const row = rows[0] ?? {}
   return {
@@ -79,9 +79,9 @@ async function relationSizes(prisma, table) {
   }
 }
 
-async function deadTuples(prisma) {
+async function deadTuples(pool) {
   const names = TABLES.map((table) => `'${table.name}'`).join(', ')
-  const rows = await prisma.$queryRawUnsafe(`
+  const { rows } = await pool.query(`
     SELECT relname, n_live_tup::bigint AS live, n_dead_tup::bigint AS dead,
            last_vacuum, last_autovacuum
     FROM pg_stat_user_tables
@@ -133,12 +133,12 @@ async function main() {
   const options = parseArgs(process.argv.slice(2))
   if (options.help) return printHelp()
 
-  const prisma = createPrismaClient()
+  const pool = createPool()
   try {
     const [database, sizes, stats] = await Promise.all([
-      databaseSize(prisma),
-      Promise.all(TABLES.map(async (table) => [table.name, await relationSizes(prisma, table.name)])),
-      deadTuples(prisma),
+      databaseSize(pool),
+      Promise.all(TABLES.map(async (table) => [table.name, await relationSizes(pool, table.name)])),
+      deadTuples(pool),
     ])
     const sizeMap = new Map(sizes)
     await printReport(database, sizeMap, stats)
@@ -165,13 +165,13 @@ async function main() {
     for (const table of TABLES) {
       const started = Date.now()
       process.stdout.write(`VACUUM (FULL, ANALYZE) "${table.name}" ... `)
-      await prisma.$executeRawUnsafe(`VACUUM (FULL, ANALYZE) "${table.name}"`)
+      await pool.query(`VACUUM (FULL, ANALYZE) "${table.name}"`)
       console.log(`готово за ${((Date.now() - started) / 1000).toFixed(1)} с`)
     }
 
-    const afterDb = await databaseSize(prisma)
+    const afterDb = await databaseSize(pool)
     const afterSizes = new Map(await Promise.all(
-      TABLES.map(async (table) => [table.name, await relationSizes(prisma, table.name)]),
+      TABLES.map(async (table) => [table.name, await relationSizes(pool, table.name)]),
     ))
     console.log('')
     console.log(`База: ${formatBytes(database.bytes)} → ${formatBytes(afterDb.bytes)} (освобождено ${formatBytes(Math.max(0, database.bytes - afterDb.bytes))})`)
@@ -183,7 +183,7 @@ async function main() {
     console.log('')
     console.log('Готово. Свободное место возвращено операционной системе; API продолжает работать.')
   } finally {
-    await prisma.$disconnect()
+    await pool.end()
   }
 }
 

@@ -1,4 +1,4 @@
-import { Report } from '@prisma/client'
+import { Report } from '../../../../common/database/schema'
 import { RunSummaryWithMessage } from '../../../results/dto/run-summary'
 import { dateInZone } from '../../../../common/dates/day-range'
 import { PhaseHygiene } from '../../dto/analytics.types'

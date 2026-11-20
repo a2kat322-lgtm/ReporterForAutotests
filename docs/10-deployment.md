@@ -44,7 +44,7 @@
 3. Склонировать репозиторий в `/srv/reporter` от пользователя `reporter`.
 4. Поднять PostgreSQL, создать БД и пароль.
 5. Заполнить `/srv/reporter/api/.env`.
-6. Выполнить `prisma generate` и `prisma migrate deploy` (база останется пустой).
+6. Выполнить `npm --prefix api run db:migrate` (база останется пустой).
 7. Собрать API и фронтенд (`VITE_API_URL=https://<домен>`).
 8. Запустить API через systemd, раздать статику через Nginx, выпустить TLS.
 9. Проверить API, UI и приём запусков.
@@ -162,12 +162,14 @@ SQL
 ```bash
 sudo -iu reporter
 cd /srv/reporter
+npm --prefix api run db:migrate
 git clone <URL_РЕПОЗИТОРИЯ> .
 # или, если каталог не пустой:
 # git clone <URL_РЕПОЗИТОРИЯ> app && mv app/* app/.[!.]* . && rmdir app
 
 npm ci
 npm --prefix api ci
+npm --prefix api run db:migrate
 ```
 
 Оба `package-lock.json` (корневой и `api/package-lock.json`) есть в репозитории, поэтому `npm ci`
@@ -270,7 +272,7 @@ ATTACHMENTS_DIR=/srv/reporter/storage/attachments
 
 | Переменная | Значение в продакшене | Зачем |
 | --- | --- | --- |
-| `DATABASE_URL` | строка подключения | Prisma; при локальной БД — `127.0.0.1`, не `localhost` |
+| `DATABASE_URL` | строка подключения | PostgreSQL (Drizzle/`pg`); при локальной БД — `127.0.0.1`, не `localhost` |
 | `API_PORT` | `3001` | порт API |
 | `API_HOST` | `127.0.0.1` | API доступен только через Nginx |
 | `CORS_ORIGIN` | `https://<домен>` | точный origin фронтенда, без слэша на конце |
@@ -302,11 +304,9 @@ mkdir -p /srv/reporter/storage/attachments
 ```bash
 sudo -iu reporter
 cd /srv/reporter
-npm --prefix api run prisma:generate
-npm --prefix api run prisma:migrate:deploy
 ```
 
-Ожидаемый результат: `All migrations have been successfully applied.` На чистой БД применяется
+Ожидаемый результат: `Применено миграций: N` (на уже развёрнутой БД — `Новых миграций нет`). На чистой БД применяется
 одна baseline-миграция `20261018000000_baseline`, создающая финальную схему (таблицы, индексы,
 CHECK-ограничения, GiST).
 
@@ -327,22 +327,13 @@ sudo docker exec -it reporter-postgres psql -U reporter -d reporter -c 'SELECT c
 
 ### Если миграции уже применялись старой версией
 
-Baseline рассчитан на **чистую** БД. На существующей БД, где применялась прежняя цепочка,
-`migrate deploy` попытается создать уже существующие таблицы и завершится ошибкой. Такую БД
-нужно один раз перевести на baseline:
+Ничего делать не нужно: `scripts/migrate.cjs` при первом запуске переносит применённые имена из
+`_prisma_migrations` в `_migrations` (baseline), поэтому уже существующие таблицы повторно не
+создаются. Старые записи в `_migrations` не мешают.
 
-1. Сделайте бэкап (`pg_dump`).
-2. Сверьте фактическую схему с baseline (таблицы, индексы, CHECK-ограничения; при необходимости
-   `npx prisma migrate diff`).
-3. Отметьте baseline применённым **без выполнения SQL**:
-   `cd /srv/reporter/api && npx prisma migrate resolve --applied 20261018000000_baseline`.
-4. Повторите `npm --prefix api run prisma:migrate:deploy`.
-
-`resolve --applied` не создаёт схему — он только фиксирует факт применения. На БД, где нужных
-таблиц/индексов нет, это приведёт к рассинхрону. Записи старых миграций в `_prisma_migrations`
-мешать не будут. При ошибке `P3009` (неудачная миграция) найдите её в `_prisma_migrations`,
-устраните причину и выполните `npx prisma migrate resolve --rolled-back <migration_name>`,
-затем повторите deploy.
+Baseline-файл рассчитан на **чистую** БД. Если схема существующей БД расходится с `schema.ts`
+(например, таблицы меняли вручную), сверьтесь с миграциями и при необходимости восстановите БД из
+бэкапа — автоматического сравнения схем здесь нет.
 
 ## 7. Сборка
 
@@ -588,8 +579,6 @@ git pull --ff-only
 npm ci
 npm --prefix api ci
 
-npm --prefix api run prisma:generate
-npm --prefix api run prisma:migrate:deploy
 
 npm run api:build
 VITE_API_URL=https://reporter.example.com npm run build
@@ -809,15 +798,15 @@ sudo mv /var/www/reporter.prev /var/www/reporter
 | Симптом | Причина и решение |
 | --- | --- |
 | `502 Bad Gateway` | API не слушает `127.0.0.1:3001`. Проверьте `systemctl status reporter-api`, `ss -ltnp \| grep 3001`, `API_HOST`, `API_PORT`. |
-| API не стартует: `P1001` / `Can't reach database server` | Неверный `DATABASE_URL`, БД не запущена, порт закрыт. Проверьте `docker compose ps`, `pg_isready`, используйте `127.0.0.1` вместо `localhost`. |
-| `P1000` authentication failed | Неверный пароль или спецсимволы не URL-encoded в `DATABASE_URL`. |
+| API не стартует: `ECONNREFUSED …:5432` | Неверный `DATABASE_URL`, БД не запущена, порт закрыт. Проверьте `docker compose ps`, `pg_isready`, используйте `127.0.0.1` вместо `localhost`. |
+| `password authentication failed` | Неверный пароль или спецсимволы не URL-encoded в `DATABASE_URL`. |
 | `404` при обновлении страницы `/phase/1` | Нет SPA-fallback: `try_files $uri $uri/ /index.html;` в `location /`. |
 | Пустая страница / запросы на `localhost:3001` | Фронтенд собран без `VITE_API_URL`. Пересоберите: `VITE_API_URL=https://<домен> npm run build`. |
 | CORS-ошибка в консоли | `CORS_ORIGIN` не совпадает с origin (схема, домен, порт). Для same-origin через Nginx CORS не нужен, но значение должно быть корректным. |
 | `429 Too Many Requests` у всех пользователей | Включён ли `TRUST_PROXY=true`? Проверьте заголовок `X-Forwarded-For` в Nginx. |
-| `P3009` failed migration | В `_prisma_migrations` есть незавершённая миграция. Устраните причину и выполните `cd /srv/reporter/api && npx prisma migrate resolve --rolled-back <name>`, затем `prisma migrate deploy`. |
-| `P3018` migration failed | Смотрите SQL и лог; исправьте данные/миграцию, затем resolve. |
-| `Prisma Client ... engine` / OpenSSL | Установите `openssl`/`libssl3`, проверьте поддерживаемую версию Node. |
+| Миграция упала | `db:migrate` откатывает файл транзакцией и печатает `Migration <name> failed`. Исправьте SQL/данные и повторите `npm --prefix api run db:migrate`. |
+| `_migrations` содержит лишние имена | На БД прежнего инструмента перенесены записи `_prisma_migrations`; удалите неактуальные строки, если они мешают. |
+| `pg` падает на подключении | Проверьте `DATABASE_URL`, доступность 5432 и версию PostgreSQL; бинарных движков у Drizzle нет. |
 | `EADDRINUSE` | Порт 3001 занят: `ss -ltnp \| grep 3001`, остановите старый процесс или измените `API_PORT`. |
 | Nginx `403 Forbidden` | Права на `/var/www/reporter` (владелец `www-data`, каталоги 755) или SELinux/AppArmor. |
 | Сборка падает по памяти | Добавьте swap, соберите фронтенд локально и загрузите `dist/`, либо увеличьте RAM. |
@@ -832,7 +821,7 @@ sudo mv /var/www/reporter.prev /var/www/reporter
 - [ ] Node.js 20+ установлен системно, `node -v` работает.
 - [ ] PostgreSQL 16 запущен, БД и пользователь созданы, порт доступен только локально.
 - [ ] `api/.env` заполнен, права `600`, `TRUST_PROXY=true`, `API_HOST=127.0.0.1`.
-- [ ] `prisma generate` и `prisma migrate deploy` прошли, таблицы созданы.
+- [ ] `npm --prefix api run db:migrate` прошёл, таблицы созданы.
 - [ ] `npm --prefix api run db:verify` подтвердил инварианты схемы (GiST-индекс, уникальность `(workspaceId, externalId)`, составной индекс `(workspaceId, circuit, startDate)`, перенос холодных колонок в `TestResultDetail`).
 - [ ] База пустая (0 workspace), демо-данных нет; первый workspace создаётся в UI.
 - [ ] API собран (`npm run api:build`), systemd-сервис активен.

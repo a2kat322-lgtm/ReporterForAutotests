@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { TestStatus } from '@prisma/client'
+import { TestStatus } from '../../../common/database/enums'
 import { parseDateTime } from '../../../common/dates/day-range'
 import { WorkspacesService } from '../../workspaces/service/workspaces.service'
 import { ResultsRepository } from '../repository/results.repository'

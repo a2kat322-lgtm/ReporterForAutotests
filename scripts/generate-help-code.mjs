@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
-// Postman sources in postman/ are imported by HelpPage with Vite's `?raw`
-// (single source of truth), so this generator only handles the Java client.
+// HelpPage imports the Java client code from ./helpCode; this generator keeps
+// src/pages/helpCode.js in sync with docs/12-client-integration.md.
 const md = readFileSync('docs/12-client-integration.md', 'utf8')
 
 const blocks = []

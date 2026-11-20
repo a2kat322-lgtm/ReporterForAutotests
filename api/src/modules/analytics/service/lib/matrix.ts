@@ -1,4 +1,4 @@
-import { AutomatedTest } from '@prisma/client'
+import { AutomatedTest } from '../../../../common/database/schema'
 import { MatrixRow, PhaseMatrix } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { statusCode } from './analytics.utils'

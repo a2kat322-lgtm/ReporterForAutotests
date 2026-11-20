@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { Prisma, TestStatus } from '@prisma/client'
+import { and, eq } from 'drizzle-orm'
 import { dateInZone, parseDateOnly, parseDateTime } from '../../../common/dates/day-range'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { DatabaseService } from '../../../common/database/database.service'
+import { TestStatus } from '../../../common/database/enums'
+import { phases, reports, testResultDetails, testResults, workspaces } from '../../../common/database/schema'
 
 export interface LegacyPhase {
   id: unknown
@@ -44,22 +46,48 @@ const LEGACY_STATUS_MAP: Record<string, TestStatus> = {
 
 @Injectable()
 export class ImportRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   executeImport(body: LegacyImportPayload) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.database.db.transaction(async (tx) => {
       // Legacy imports have no project identity: they land in the default workspace.
-      const defaultWorkspace = await tx.workspace.findUnique({ where: { name: 'default' } })
-      const workspaceId = defaultWorkspace?.id ?? (await tx.workspace.create({ data: { name: 'default' } })).id
+      const existingWorkspace = await tx.select().from(workspaces).where(eq(workspaces.name, 'default')).limit(1)
+      const defaultWorkspace = existingWorkspace[0]
+        ?? (await tx.insert(workspaces).values({ name: 'default', updatedAt: new Date() }).returning())[0]
+      const workspaceId = defaultWorkspace.id
 
       const phaseIds = new Map<unknown, bigint>()
       for (const phase of body.phases) {
         const environment = phase?.environment
         const startedAt = new Date(`${phase?.startedAt}T00:00:00.000Z`)
         const endedAt = new Date(`${phase?.endedAt}T00:00:00.000Z`)
-        if (!phase?.name || typeof environment !== 'string' || !environment.trim() || Number.isNaN(startedAt.valueOf()) || Number.isNaN(endedAt.valueOf()) || endedAt < startedAt) throw new BadRequestException('Invalid legacy phase')
-        const existing = await tx.phase.findFirst({ where: { name: phase.name, startedAt, workspaceId } })
-        const saved = existing ?? await tx.phase.create({ data: { workspaceId, name: phase.name, environment: environment.trim().toLowerCase(), startedAt, endedAt } })
+        if (
+          !phase?.name
+          || typeof environment !== 'string'
+          || !environment.trim()
+          || Number.isNaN(startedAt.valueOf())
+          || Number.isNaN(endedAt.valueOf())
+          || endedAt < startedAt
+        ) {
+          throw new BadRequestException('Invalid legacy phase')
+        }
+        const existing = await tx
+          .select({ id: phases.id })
+          .from(phases)
+          .where(and(eq(phases.name, phase.name), eq(phases.startedAt, startedAt), eq(phases.workspaceId, workspaceId)))
+          .limit(1)
+        const saved = existing[0]
+          ?? (await tx
+            .insert(phases)
+            .values({
+              workspaceId,
+              name: phase.name,
+              environment: environment.trim().toLowerCase(),
+              startedAt,
+              endedAt,
+              updatedAt: new Date(),
+            })
+            .returning())[0]
         phaseIds.set(phase.id, saved.id)
       }
 
@@ -72,8 +100,24 @@ export class ImportRepository {
         // application time zone, not by the UTC day of the timestamp.
         const startDate = parseDateOnly(dateInZone(createdAt))
         const endDate = startDate
-        const existing = await tx.report.findFirst({ where: { phaseId, name: report.name } })
-        const saved = existing ?? await tx.report.create({ data: { phaseId, name: report.name, author: report.author || 'Imported', createdAt, startDate, endDate } })
+        const existing = await tx
+          .select({ id: reports.id, createdAt: reports.createdAt })
+          .from(reports)
+          .where(and(eq(reports.phaseId, phaseId), eq(reports.name, report.name)))
+          .limit(1)
+        const saved = existing[0]
+          ?? (await tx
+            .insert(reports)
+            .values({
+              phaseId,
+              name: report.name,
+              author: report.author || 'Imported',
+              createdAt,
+              startDate,
+              endDate,
+              updatedAt: new Date(),
+            })
+            .returning({ id: reports.id, createdAt: reports.createdAt }))[0]
         reportIds.set(report.id, { id: saved.id, createdAt: saved.createdAt })
       }
 
@@ -84,14 +128,28 @@ export class ImportRepository {
         const status = result.status ? LEGACY_STATUS_MAP[result.status] : undefined
         // Rows without a known status (legacy `running`) or without an identity are skipped:
         // the run contract cannot represent them, and inventing a status would corrupt the data.
-        if (!report || !result.automatedTestId || !status) { skippedResults += 1; continue }
+        if (!report || !result.automatedTestId || !status) {
+          skippedResults += 1
+          continue
+        }
         const ranAt = result.lastRunAt ? parseDateTime(result.lastRunAt) : report.createdAt
-        if (!ranAt || Number.isNaN(ranAt.valueOf())) { skippedResults += 1; continue }
+        if (!ranAt || Number.isNaN(ranAt.valueOf())) {
+          skippedResults += 1
+          continue
+        }
         const path = result.automatedTestId.slice(0, 300)
-        const existing = await tx.testResult.findFirst({ where: { workspaceId, path, startDate: ranAt } })
-        if (existing) { skippedResults += 1; continue }
-        const created = await tx.testResult.create({
-          data: {
+        const existing = await tx
+          .select({ id: testResults.id })
+          .from(testResults)
+          .where(and(eq(testResults.workspaceId, workspaceId), eq(testResults.path, path), eq(testResults.startDate, ranAt)))
+          .limit(1)
+        if (existing[0]) {
+          skippedResults += 1
+          continue
+        }
+        const created = await tx
+          .insert(testResults)
+          .values({
             workspaceId,
             projectName: 'default',
             path,
@@ -99,12 +157,13 @@ export class ImportRepository {
             status,
             startDate: ranAt,
             endDate: ranAt,
-            tags: [] as unknown as Prisma.InputJsonValue,
-          },
-        })
+            tags: [],
+            updatedAt: new Date(),
+          })
+          .returning({ id: testResults.id })
         const message = result.errorMessage ?? null
         if (message) {
-          await tx.testResultDetail.create({ data: { resultId: created.id, message } })
+          await tx.insert(testResultDetails).values({ resultId: created[0].id, message })
         }
         importedResults += 1
       }

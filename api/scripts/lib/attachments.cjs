@@ -8,6 +8,7 @@
  */
 const fs = require('node:fs')
 const path = require('node:path')
+const { Pool } = require('pg')
 
 const API_DIR = path.join(__dirname, '..', '..')
 const ENV_PATH = path.join(API_DIR, '.env')
@@ -51,21 +52,13 @@ function resolveRetentionHours() {
   return Number.isFinite(configured) && configured > 0 ? configured : 48
 }
 
-function createPrismaClient() {
-  const candidates = [
-    path.join(API_DIR, 'node_modules', '@prisma/client'),
-    '@prisma/client',
-  ]
-  let lastError
-  for (const candidate of candidates) {
-    try {
-      const { PrismaClient } = require(candidate)
-      return new PrismaClient({ datasourceUrl: loadDatabaseUrl() })
-    } catch (error) {
-      lastError = error
-    }
+/** `pg` pool on `DATABASE_URL`; callers close it with `pool.end()`. */
+function createPool() {
+  const connectionString = loadDatabaseUrl()
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is not set (environment or api/.env)')
   }
-  throw lastError
+  return new Pool({ connectionString })
 }
 
 /**
@@ -76,7 +69,7 @@ function createPrismaClient() {
  * is what the retention check needs: with the 48 h TTL, references of older runs
  * are expected to point at deleted files.
  */
-async function collectReferencedKeys(prisma, since) {
+async function collectReferencedKeys(pool, since) {
   const sql = `
     WITH refs AS (
       SELECT jsonb_path_query(
@@ -91,7 +84,7 @@ async function collectReferencedKeys(prisma, since) {
     FROM refs
     WHERE key IS NOT NULL AND key <> 'null'::jsonb
   `
-  const rows = since ? await prisma.$queryRawUnsafe(sql, since) : await prisma.$queryRawUnsafe(sql)
+  const { rows } = await pool.query(sql, since ? [since] : [])
   return new Set(rows.map((row) => row.key).filter(Boolean))
 }
 
@@ -155,7 +148,7 @@ function formatBytes(bytes) {
 
 module.exports = {
   API_DIR,
-  createPrismaClient,
+  createPool,
   collectReferencedKeys,
   isManagedKey,
   listStoredFiles,

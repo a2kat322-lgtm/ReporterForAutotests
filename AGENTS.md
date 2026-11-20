@@ -5,15 +5,14 @@
 
 ## Что это за проект
 
-Reporter for autotests — приём результатов автотестов (JUnit 4/5, TestNG, Postman/Newman,
-Allure-архивы), отчёты по фазам/прогонам и аналитика.
+Reporter for autotests — приём результатов автотестов (JUnit 4/5, TestNG, Allure-архивы),
+отчёты по фазам/прогонам и аналитика.
 
 | Область | Стек |
 | --- | --- |
 | `src/` — фронтенд | React 19, Vite 6, antd 5, dayjs, собственные SVG-чарты |
-| `api/` — бэкенд | NestJS 10, Prisma 6, PostgreSQL 16, Jest (тестов нет) |
-| `postman/` — клиент | newman, локальный репортер `newman-reporter-report` |
-| `docs/` — документация | 13 документов, точка входа `docs/README.md` |
+| `api/` — бэкенд | NestJS 10, Drizzle ORM 0.45 (`pg`), PostgreSQL 16, Jest (тестов нет) |
+| `docs/` — документация | 12 документов, точка входа `docs/README.md` |
 
 ## Источник истины
 
@@ -22,11 +21,11 @@ Allure-архивы), отчёты по фазам/прогонам и анал�
 | Потоки и слои | `docs/02-architecture.md` |
 | Backend, модули, зависимости | `docs/04-backend.md`, `docs/09-code-index.md` |
 | Маршруты и поля API | `docs/05-api.md` |
-| Схема БД, миграции | `docs/06-data-model.md`, `api/prisma/schema.prisma` |
+| Схема БД, миграции | `docs/06-data-model.md`, `api/src/common/database/schema.ts`, `api/db/migrations/` |
 | Нормализация запусков, импорт | `docs/07-ingestion-and-import.md` |
 | Скрипты, troubleshooting, чек-лист | `docs/08-development.md` |
 | Каталог метрик аналитики | `docs/11-analytics.md` |
-| Клиенты (JUnit/TestNG/Postman) | `docs/12-*.md`, `docs/13-*.md` |
+| Клиенты (JUnit/TestNG) | `docs/12-client-integration.md` |
 
 `docs/09-code-index.md` — снимок карты файлов и может отставать от кода
 (например, каталога `src/components/report-experimental/` в нём ещё нет).
@@ -52,7 +51,7 @@ Allure-архивы), отчёты по фазам/прогонам и анал�
 | Триггер | Скилл |
 | --- | --- |
 | Правка в `api/src/**` (модули, DI, guard'ы, валидация, ошибки) | `nestjs-best-practices` |
-| Запросы Prisma, фильтры, `$transaction`, репозитории | `prisma-client-api` |
+| Запросы Drizzle, фильтры, транзакции, репозитории | `nestjs-best-practices` |
 | Изменение `src/**`: ре-рендеры, мемоизация, бандл, ленивые маршруты | `vercel-react-best-practices` |
 | Рефакторинг компонентов с разросшимися пропсами, compound-компоненты | `vercel-composition-patterns` |
 | Аудит UI/UX экрана или проверка по гайдлайнам доступности | `web-design-guidelines`, `design-review` |
@@ -65,10 +64,9 @@ Allure-архивы), отчёты по фазам/прогонам и анал�
 
 ```powershell
 npm run lint
-npm --prefix api run prisma:validate
+npm --prefix api run db:verify
 npm run api:build
 npm run build
-npm run postman:smoke                    # если менялся postman/
 pwsh -File scripts/send-test-runs.ps1 -DryRun   # если менялся приём запусков
 ```
 
@@ -89,12 +87,13 @@ pwsh -File scripts/send-test-runs.ps1 -DryRun   # если менялся при
 - Модуль = `api/src/modules/<feature>/`: `controller`, `service`, `repository`, `dto`, `<feature>.module.ts`.
   Новый модуль регистрируется в `api/src/app.module.ts`; экспорт — только если сервис нужен другим модулям.
 - Контроллер — HTTP и `ParseBigIntPipe` для числовых path-параметров; бизнес-правила — в сервисе;
-  Prisma-запросы — только в репозитории.
+  запросы Drizzle (`DatabaseService.db`) — только в репозитории.
 - DTO описываются через `class-validator`. Глобальный pipe работает с
   `whitelist + forbidNonWhitelisted`, поэтому **лишнее поле в теле — это `400`**, а не «проигнорируется».
-- Ошибки Prisma транслируются в HTTP (`P2025` → `404`); не отдавайте наружу текст ошибки БД.
-- Схема меняется только новой миграцией в `api/prisma/migrations/`; применённые миграции не редактируются,
-  затем `prisma:generate`. Демо-данные и seed-скрипты в репозиторий не добавляются.
+- Ошибки БД транслируются в HTTP: `RecordNotFoundError` → `404`, SQLSTATE `23505` → `409`; не отдавайте наружу текст ошибки БД.
+- Схема меняется новой SQL-миграцией в `api/db/migrations/` + правкой `api/src/common/database/schema.ts`;
+  применённые миграции не редактируются, применение — `npm --prefix api run db:migrate`.
+  Демо-данные и seed-скрипты в репозиторий не добавляются.
 - Лимиты `@nestjs/throttler` глобальные (10/с, 300/мин); массовые прогоны идут через `POST /results`.
 
 ## Правила фронтенда

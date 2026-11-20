@@ -13,7 +13,7 @@ import { ResultsModule } from './modules/results/results.module'
 import { StorageModule } from './modules/storage/storage.module'
 import { TestsModule } from './modules/tests/tests.module'
 import { WorkspacesModule } from './modules/workspaces/workspaces.module'
-import { PrismaModule } from './common/database/prisma.module'
+import { DatabaseModule } from './common/database/database.module'
 import { appConfig } from './config/app.config'
 
 @Module({
@@ -26,7 +26,7 @@ import { appConfig } from './config/app.config'
       { name: 'short', ttl: 1000, limit: 10 },
       { name: 'long', ttl: 60_000, limit: 300 },
     ]),
-    PrismaModule,
+    DatabaseModule,
     AllureModule,
     AnalyticsModule,
     PhasesModule,

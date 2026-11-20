@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { AllureLaunch, Prisma, TestStatus } from '@prisma/client'
+import { TestStatus } from '../../../common/database/enums'
+import { AllureLaunch } from '../../../common/database/schema'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { RunSummary } from '../../results/dto/run-summary'
 import { LaunchDetail, LaunchRunRow, LaunchStatusCounts, LaunchSummary } from '../dto/launch.dto'
@@ -12,7 +13,7 @@ function emptyCounts(): LaunchStatusCounts {
   return { passed: 0, failed: 0, broken: 0, skipped: 0 }
 }
 
-function warningList(value: Prisma.JsonValue): string[] {
+function warningList(value: unknown): string[] {
   return Array.isArray(value) ? value.map((item) => String(item)) : []
 }
 

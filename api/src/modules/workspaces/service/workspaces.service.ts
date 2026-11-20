@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
 import { CreateWorkspaceDto } from '../dto/create-workspace.dto'
 import { WorkspacesRepository } from '../repository/workspaces.repository'
 
@@ -38,7 +38,7 @@ export class WorkspacesService {
       return await this.workspacesRepository.create(canonical)
     } catch (error) {
       // P2002: unique violation — a concurrent ingest created it first.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      if (isUniqueViolation(error)) {
         const winner = await this.workspacesRepository.findByName(canonical)
         if (winner) return winner
       }
@@ -51,7 +51,7 @@ export class WorkspacesService {
       const { runs, details } = await this.workspacesRepository.deleteWithResultCounts(id)
       return { deleted: true, id, deletedRuns: runs, deletedDetails: details }
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (error instanceof RecordNotFoundError) {
         throw new NotFoundException('Workspace not found')
       }
       throw error

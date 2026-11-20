@@ -22,13 +22,12 @@
 | [10-deployment.md](10-deployment.md) | Развёртывание на удалённом сервере: Nginx, systemd, TLS, бэкапы |
 | [11-analytics.md](11-analytics.md) | Аналитика: что уже есть, каталог метрик по фазе и отчёту, ориентир на Allure, API и дорожная карта |
 | [12-client-integration.md](12-client-integration.md) | Подключение тестового проекта: JUnit 4/5 и TestNG, оба канала отправки (форма + архив allure-results) |
-| [13-postman-integration.md](13-postman-integration.md) | Подключение Postman: коллекции и Newman, оба канала, сниппет для Collection Runner |
 
 ## Технологический стек
 
 - **Frontend:** React 19, Vite 6, Ant Design 5, `dayjs`, собственные SVG/CSS-графики.
-- **Backend:** NestJS 10, TypeScript, Prisma 6, `class-validator`, `@nestjs/throttler`.
-- **БД:** PostgreSQL 16 (Docker Compose), миграции Prisma.
+- **Backend:** NestJS 10, TypeScript, Drizzle ORM 0.45 (`pg`), `class-validator`, `@nestjs/throttler`.
+- **БД:** PostgreSQL 16 (Docker Compose), SQL-миграции в `api/db/migrations/`.
 - **Пакетный менеджер:** `npm` (скрипты в `package.json`, единственный lock-файл — `package-lock.json`).
 
 ## Структура репозитория
@@ -44,10 +43,10 @@
 │   └── styles.css          # CSS-переменные тем и стили Ant Design
 ├── api/                    # NestJS API
 │   ├── src/
-│   │   ├── common/         # PrismaModule, ParseBigIntPipe
+│   │   ├── common/         # DatabaseModule (Drizzle + pg), ParseBigIntPipe
 │   │   ├── config/         # app.config.ts (env)
 │   │   └── modules/        # phases, reports, results, tests, workspaces, import
-│   ├── prisma/             # schema.prisma, migrations/
+│   ├── db/                 # migrations/*.sql
 │   └── .env.example
 ├── scripts/
 │   └── send-test-runs.ps1  # генератор реалистичных запусков в API
@@ -66,8 +65,8 @@ npm install
 npm run api:install
 Copy-Item api/.env.example api/.env
 npm run db:up
-npm --prefix api run prisma:generate
-npm --prefix api run prisma:migrate:deploy
+npm --prefix api run db:migrate
+npm --prefix api run db:verify
 npm run api:dev     # http://localhost:3001/api
 npm run dev         # http://localhost:5173
 ```

@@ -1,4 +1,4 @@
-import { Report } from '@prisma/client'
+import { Report } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
 import { AnalyticsStatus, StatusCounts } from '../../dto/analytics.types'
 

@@ -1,4 +1,4 @@
-import { AutomatedTest } from '@prisma/client'
+import { AutomatedTest } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
 import { AnalyticsStatus, ReportComparisonRow } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'

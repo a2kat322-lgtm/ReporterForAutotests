@@ -8,10 +8,7 @@
     "start:dev": "nest start --watch",
     "test": "jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
-    "prisma:generate": "prisma generate",
-    "prisma:validate": "prisma validate",
-    "prisma:migrate:dev": "prisma migrate dev",
-    "prisma:migrate:deploy": "prisma migrate deploy",
+    "db:migrate": "node scripts/migrate.cjs",
     "db:verify": "node scripts/verify-db-invariants.cjs",
     "attachments:gc": "node scripts/attachments-gc.cjs",
     "attachments:gc:dry-run": "node scripts/attachments-gc.cjs --dry-run",
@@ -25,9 +22,10 @@
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/schedule": "^4.1.2",
     "@nestjs/throttler": "^6.7.1",
-    "@prisma/client": "^6.3.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
@@ -37,8 +35,8 @@
     "@nestjs/testing": "^10.4.15",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.13.4",
+    "@types/pg": "^8.23.1",
     "jest": "^29.7.0",
-    "prisma": "^6.3.1",
     "ts-jest": "^29.2.5",
     "typescript": "^5.7.3"
   }

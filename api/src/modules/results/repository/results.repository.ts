@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common'
-import { Prisma, TestStatus } from '@prisma/client'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { and, asc, count, desc, eq, gte, inArray, lte, max, sql } from 'drizzle-orm'
+import { DatabaseService } from '../../../common/database/database.service'
+import { RecordNotFoundError } from '../../../common/database/errors'
+import { testResultDetails, testResults } from '../../../common/database/schema'
+import { TestStatus } from '../../../common/database/enums'
 import { NormalizedRun } from '../dto/run-payload'
 import { RunSummary, runSummarySelect } from '../dto/run-summary'
 
@@ -9,7 +12,7 @@ const FAILURE_STATUSES: TestStatus[] = [TestStatus.failed, TestStatus.broken]
 
 @Injectable()
 export class ResultsRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   /**
    * Inserts the run and, when it carries a failure message, its cold detail row.
@@ -18,12 +21,16 @@ export class ResultsRepository {
    */
   create(run: NormalizedRun) {
     const { message, ...rest } = run
-    return this.prisma.$transaction(async (tx) => {
-      const saved = await tx.testResult.create({ data: rest })
+    return this.database.db.transaction(async (tx) => {
+      const saved = await tx
+        .insert(testResults)
+        .values({ ...rest, updatedAt: new Date() })
+        .returning()
+      const result = saved[0]
       if (message) {
-        await tx.testResultDetail.create({ data: { resultId: saved.id, message } })
+        await tx.insert(testResultDetails).values({ resultId: result.id, message })
       }
-      return saved
+      return result
     })
   }
 
@@ -34,11 +41,17 @@ export class ResultsRepository {
    * and `statusDetails` as flat fields.
    */
   async findById(id: bigint) {
-    const result = await this.prisma.testResult.findUnique({ where: { id }, include: { detail: true } })
-    if (!result) return null
-    const { detail, ...rest } = result
+    const rows = await this.database.db
+      .select({ result: testResults, detail: testResultDetails })
+      .from(testResults)
+      .leftJoin(testResultDetails, eq(testResultDetails.resultId, testResults.id))
+      .where(eq(testResults.id, id))
+      .limit(1)
+    const row = rows[0]
+    if (!row) return null
+    const { detail } = row
     return {
-      ...rest,
+      ...row.result,
       message: detail?.message ?? null,
       steps: detail?.steps ?? [],
       attachments: detail?.attachments ?? [],
@@ -48,8 +61,14 @@ export class ResultsRepository {
     }
   }
 
-  updateFeedback(id: bigint, data: { failureReason: string | null; failureComment: string | null }) {
-    return this.prisma.testResult.update({ where: { id }, data })
+  async updateFeedback(id: bigint, data: { failureReason: string | null; failureComment: string | null }) {
+    const rows = await this.database.db
+      .update(testResults)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(testResults.id, id))
+      .returning()
+    if (!rows[0]) throw new RecordNotFoundError('Test result not found')
+    return rows[0]
   }
 
   /**
@@ -62,28 +81,34 @@ export class ResultsRepository {
    * Columns are listed explicitly (not `SELECT *`): the failure text lives in
    * `TestResultDetail` and must not travel with every report load.
    */
-  findRunsCoveringWindow(workspaceId: bigint, periodStart: Date, periodEnd: Date, environment?: string): Promise<RunSummary[]> {
+  async findRunsCoveringWindow(
+    workspaceId: bigint,
+    periodStart: Date,
+    periodEnd: Date,
+    environment?: string,
+  ): Promise<RunSummary[]> {
     const circuit = environment?.trim().toLowerCase()
-    return this.prisma.$queryRaw<RunSummary[]>`
+    const rows = await this.database.rows<RunSummary>(sql`
       SELECT "id", "workspaceId", "projectName", "path", "suiteName", "caseName", "status",
              "epic", "owner", "circuit", "failureReason", "failureComment",
              "startDate", "endDate", "tags", "externalId", "launchId", "createdAt", "updatedAt"
       FROM "TestResult"
       WHERE "workspaceId" = ${workspaceId}
         AND tstzrange("startDate", "endDate", '[]') && tstzrange(${periodStart}, ${periodEnd}, '[]')
-        ${circuit ? Prisma.sql`AND "circuit" = ${circuit}` : Prisma.empty}
+        ${circuit ? sql`AND "circuit" = ${circuit}` : sql``}
       ORDER BY "startDate" DESC
-    `
+    `)
+    return rows
   }
 
   /** Number of runs of every circuit overlapping the period (used for hygiene counters). */
   async countRunsCoveringWindow(workspaceId: bigint, periodStart: Date, periodEnd: Date) {
-    const rows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
+    const rows = await this.database.rows<{ count: bigint }>(sql`
       SELECT count(*)::bigint AS "count"
       FROM "TestResult"
       WHERE "workspaceId" = ${workspaceId}
         AND tstzrange("startDate", "endDate", '[]') && tstzrange(${periodStart}, ${periodEnd}, '[]')
-    `
+    `)
     return Number(rows[0]?.count ?? 0)
   }
 
@@ -94,10 +119,10 @@ export class ResultsRepository {
    */
   async findMessagesByIds(ids: bigint[]) {
     if (!ids.length) return new Map<string, string | null>()
-    const rows = await this.prisma.testResultDetail.findMany({
-      where: { resultId: { in: ids } },
-      select: { resultId: true, message: true },
-    })
+    const rows = await this.database.db
+      .select({ resultId: testResultDetails.resultId, message: testResultDetails.message })
+      .from(testResultDetails)
+      .where(inArray(testResultDetails.resultId, ids))
     return new Map(rows.map((row) => [row.resultId.toString(), row.message]))
   }
 
@@ -107,33 +132,41 @@ export class ResultsRepository {
    * heavy column is loaded for the failing subset only.
    */
   async findFailureMessages(workspaceId: bigint, periodStart: Date, periodEnd: Date, environment?: string) {
-    const rows = await this.prisma.testResult.findMany({
-      where: {
-        workspaceId,
-        status: { in: FAILURE_STATUSES },
-        startDate: { lte: periodEnd },
-        endDate: { gte: periodStart },
-        ...this.circuitFilter(environment),
-      },
-      select: { id: true, detail: { select: { message: true } } },
-    })
-    return new Map(rows.map((row) => [row.id.toString(), row.detail?.message ?? null]))
+    const circuit = environment?.trim().toLowerCase()
+    const rows = await this.database.db
+      .select({ id: testResults.id, message: testResultDetails.message })
+      .from(testResults)
+      .leftJoin(testResultDetails, eq(testResultDetails.resultId, testResults.id))
+      .where(
+        and(
+          eq(testResults.workspaceId, workspaceId),
+          inArray(testResults.status, FAILURE_STATUSES),
+          lte(testResults.startDate, periodEnd),
+          gte(testResults.endDate, periodStart),
+          circuit ? eq(testResults.circuit, circuit) : undefined,
+        ),
+      )
+    return new Map(rows.map((row) => [row.id.toString(), row.message ?? null]))
   }
 
   /**
    * Distinct paths seen in runs overlapping the inclusive harvest period.
    * When `environment` is set, only runs whose circuit matches it (exact, lowercase) count.
    */
-  findDistinctPaths(workspaceId: bigint, periodStart?: Date, periodEnd?: Date, environment?: string) {
-    const periodFilter = periodStart && periodEnd
-      ? { startDate: { lte: periodEnd }, endDate: { gte: periodStart } }
-      : {}
-    return this.prisma.testResult.groupBy({
-      by: ['path'],
-      where: { workspaceId, ...periodFilter, ...this.circuitFilter(environment) },
-      _count: { _all: true },
-      _max: { startDate: true },
-    })
+  async findDistinctPaths(workspaceId: bigint, periodStart?: Date, periodEnd?: Date, environment?: string) {
+    const circuit = environment?.trim().toLowerCase()
+    return this.database.db
+      .select({ path: testResults.path, count: count(), maxStartDate: max(testResults.startDate) })
+      .from(testResults)
+      .where(
+        and(
+          eq(testResults.workspaceId, workspaceId),
+          periodStart && periodEnd ? lte(testResults.startDate, periodEnd) : undefined,
+          periodStart && periodEnd ? gte(testResults.endDate, periodStart) : undefined,
+          circuit ? eq(testResults.circuit, circuit) : undefined,
+        ),
+      )
+      .groupBy(testResults.path)
   }
 
   findLatestRunPerPath(
@@ -143,19 +176,19 @@ export class ResultsRepository {
     periodEnd?: Date,
     environment?: string,
   ) {
-    const periodFilter = periodStart && periodEnd
-      ? { startDate: { lte: periodEnd }, endDate: { gte: periodStart } }
-      : {}
-    return this.prisma.testResult.findMany({
-      where: { workspaceId, path: { in: paths }, ...periodFilter, ...this.circuitFilter(environment) },
-      select: runSummarySelect,
-      orderBy: { startDate: 'desc' },
-    })
-  }
-
-  /** Exact lowercase circuit equality; empty when no environment is supplied. */
-  private circuitFilter(environment?: string) {
     const circuit = environment?.trim().toLowerCase()
-    return circuit ? { circuit } : {}
+    return this.database.db
+      .select(runSummarySelect)
+      .from(testResults)
+      .where(
+        and(
+          eq(testResults.workspaceId, workspaceId),
+          inArray(testResults.path, paths),
+          periodStart && periodEnd ? lte(testResults.startDate, periodEnd) : undefined,
+          periodStart && periodEnd ? gte(testResults.endDate, periodStart) : undefined,
+          circuit ? eq(testResults.circuit, circuit) : undefined,
+        ),
+      )
+      .orderBy(desc(testResults.startDate)) as Promise<RunSummary[]>
   }
 }

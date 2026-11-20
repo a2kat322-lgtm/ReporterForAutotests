@@ -14,8 +14,7 @@ npm install                     # зависимости фронтенда
 npm run api:install             # зависимости API (npm --prefix api install)
 Copy-Item api/.env.example api/.env
 npm run db:up                   # docker compose up -d postgres
-npm --prefix api run prisma:generate
-npm --prefix api run prisma:migrate:deploy
+npm --prefix api run db:migrate
 ```
 
 База после миграций пустая: seed-скрипта и демо-данных нет. Создайте workspace в интерфейсе или
@@ -66,8 +65,6 @@ npm run dev         # Vite,     http://localhost:5173
 | `npm run api:install` | `npm --prefix api install` |
 | `npm run api:dev` | Nest в watch-режиме |
 | `npm run api:build` | сборка API в `api/dist/` |
-| `npm run postman:install` | `npm --prefix postman install` — клиент Postman/Newman |
-| `npm run postman:smoke` | смоук-тест клиента на мок-API (без БД) |
 | `npm run storage:compact` | dry-run: размеры таблиц результатов и план `VACUUM FULL` |
 | `npm run storage:compact:apply` | вернуть место после очистки: `VACUUM (FULL, ANALYZE) "TestResultDetail"` и `"TestResult"` |
 | `npm run db:up` / `db:down` | PostgreSQL в Docker |
@@ -81,11 +78,11 @@ npm run dev         # Vite,     http://localhost:5173
 | `start:dev` | `nest start --watch` |
 | `test` | `jest --runInBand` (тестов в репозитории нет) |
 | `test:e2e` | `jest --config ./test/jest-e2e.json` (конфига и каталога нет) |
-| `prisma:generate` | генерация Prisma Client |
-| `prisma:validate` | проверка схемы |
-| `prisma:migrate:dev` | создать/применить миграцию в разработке |
-| `prisma:migrate:deploy` | применить готовые миграции |
-| `db:verify` | проверки схемы, которые не выражает Prisma (GiST, CHECK, каскад) |
+| `db:migrate` | применить SQL-миграции из `api/db/migrations/` |
+| `db:verify` | инварианты схемы, которые не выражает `schema.ts` (GiST, CHECK, каскад) |
+
+
+
 | `attachments:gc` / `:dry-run` | уборка файлов вложений по TTL |
 | `storage:compact` / `:apply` | `VACUUM FULL` таблиц результатов после очистки хранилища |
 
@@ -95,7 +92,7 @@ npm run dev         # Vite,     http://localhost:5173
 
 | Проверка | Результат |
 | --- | --- |
-| `npm --prefix api run prisma:validate` | схема валидна |
+| `npm --prefix api run db:verify` | инварианты схемы на месте |
 | `npm run api:build` | успешно |
 | `npm run build` | успешно, если `TEMP`/`TMP` указывают на локальный каталог (см. troubleshooting) |
 | `npm run build` с системным `TEMP` | падение `[vite:esbuild-transpile] remove ... Access is denied` — проблема окружения, не кода |
@@ -113,8 +110,8 @@ npm run dev         # Vite,     http://localhost:5173
   запуск — `npm run lint`. Prettier не настроен, стиль поддерживается вручную.
 - Юнит/e2e-тестов нет: `api/package.json` содержит скрипты `test`/`test:e2e`, но ни тестов, ни
   `api/test/jest-e2e.json` нет.
-- Минимальный набор проверок: `npm run lint`, `prisma:validate`, `api:build`, `build`,
-  `npm run postman:smoke` (если менялся `postman/`), `send-test-runs.ps1 -DryRun` и ручной сценарий
+- Минимальный набор проверок: `npm run lint`, `db:verify`, `api:build`, `build`,
+  `send-test-runs.ps1 -DryRun` и ручной сценарий
   из раздела «Проверка перед коммитом».
 
 ## Git и состояние репозитория
@@ -123,7 +120,7 @@ npm run dev         # Vite,     http://localhost:5173
 - Функциональность workspace и документация уже закоммичены; новые изменения делайте отдельными
   коммитами с осмысленным сообщением.
 - Миграции не редактируются после применения: изменения схемы оформляются новым каталогом в
-  `api/prisma/migrations/`.
+  `api/db/migrations/`.
 - `api/.env` в репозиторий не попадает.
 - `.gitignore`: `node_modules/`, `dist/`, `.dsh-code-index/`, `.env`, `.env.*` (кроме
   `.env.example`), `node-compile-cache/`.
@@ -163,15 +160,16 @@ failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine
 Запустите Docker Desktop и повторите `npm run db:up`. Альтернатива — локальный PostgreSQL с
 параметрами из `DATABASE_URL`.
 
-### Prisma Client устарел
+### Схема изменилась
 
-После правки `schema.prisma`:
+Схема описана в `api/src/common/database/schema.ts` (Drizzle). После её правки:
 
 ```powershell
-npm --prefix api run prisma:generate
+npm --prefix api run db:migrate   # новый SQL-файл в api/db/migrations/
+npm run api:build                 # проверка типов
 ```
 
-Иначе TypeScript не увидит новые поля/модели, а API может падать на этапе выполнения.
+Иначе TypeScript не увидит новые поля/модели, а БД — новую колонку.
 
 ### Сборка фронтенда падает на `esbuild ... Access is denied`
 
@@ -191,16 +189,14 @@ npm run build
 
 Либо добавьте каталог `%TEMP%` в исключения антивируса. Не коммитьте `.tmp-build`.
 
-### `prisma migrate deploy` падает на пустой БД
+### Миграции падают на существующей БД
 
-Историческая проблема с порядком миграций исправлена: миграция `add_failure_feedback` перенесена
-в `20261013130000` (после `automation_contract`, который пересоздаёт `TestResult`) и использует
-`ADD COLUMN IF NOT EXISTS`. Свежая БД разворачивается штатно (проверено).
+`npm --prefix api run db:migrate` применяет `api/db/migrations/*.sql` по порядку и пишет имена в
+`_migrations`. На БД, развёрнутой прежним инструментом, уже применённые имена переносятся из
+`_prisma_migrations` автоматически (baseline), поэтому повторно ничего не выполняется.
 
-Если на существующей БД осталась запись о неудачной миграции (`P3009`), посмотрите
-`_prisma_migrations`, исправьте причину и выполните
-`cd api; npx prisma migrate resolve --rolled-back <migration_name>`, затем повторите
-`prisma migrate deploy`. Подробности — в [06-data-model.md](06-data-model.md#порядок-миграций).
+Если миграция упала, она откатывается транзакцией; имя в `_migrations` не попадает. Исправьте SQL
+(или данные) и запустите команду снова.
 
 ### `429 Too Many Requests`
 
@@ -259,10 +255,10 @@ harvest — 1/10 сек; import — 1/мин. Для массовых прого
    `repository`, `dto` и файлом `<feature>.module.ts`.
 2. Опишите DTO с `class-validator` (помните про `forbidNonWhitelisted`).
 3. Контроллер — только HTTP + `ParseBigIntPipe` для path-параметров.
-4. Сервис — бизнес-правила, преобразование ошибок Prisma (`P2025` → `404`).
-5. Репозиторий — Prisma-запросы; при необходимости транзакция.
+4. Сервис — бизнес-правила, преобразование ошибок БД (`RecordNotFoundError` → `404`, `23505` → `409`).
+5. Репозиторий — запросы Drizzle (`DatabaseService.db`); при необходимости `db.transaction`.
 6. Зарегистрируйте модуль в `app.module.ts`; если сервис нужен другим модулям — `exports`.
-7. При изменении схемы: миграция + `prisma:generate` (демо-данные в репозиторий не добавляются).
+7. При изменении схемы: SQL-миграция + правка `schema.ts` (демо-данные в репозиторий не добавляются).
 
 ### Frontend
 
@@ -279,10 +275,9 @@ harvest — 1/10 сек; import — 1/мин. Для массовых прого
 
 ```powershell
 npm run lint
-npm --prefix api run prisma:validate
+npm --prefix api run db:verify
 npm run api:build
 npm run build
-npm run postman:smoke
 pwsh -File scripts/send-test-runs.ps1 -DryRun
 ```
 

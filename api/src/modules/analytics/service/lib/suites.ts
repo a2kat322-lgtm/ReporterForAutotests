@@ -1,4 +1,4 @@
-import { AutomatedTest } from '@prisma/client'
+import { AutomatedTest } from '../../../../common/database/schema'
 import { AnalyticsStatus, PhaseSuiteRow, StatusCounts } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { durationOf, emptyCounts, percentile, ratio } from './analytics.utils'

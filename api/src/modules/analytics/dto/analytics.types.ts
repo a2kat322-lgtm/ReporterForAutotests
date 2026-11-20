@@ -1,4 +1,4 @@
-import { Phase } from '@prisma/client'
+import { Phase } from '../../../common/database/schema'
 
 export type AnalyticsStatus = 'passed' | 'failed' | 'broken' | 'skipped' | 'no_run'
 

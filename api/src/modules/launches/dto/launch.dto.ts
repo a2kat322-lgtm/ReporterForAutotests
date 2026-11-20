@@ -1,4 +1,4 @@
-import { RunOrigin, TestStatus } from '@prisma/client'
+import { RunOrigin, TestStatus } from '../../../common/database/enums'
 
 /**
  * Status tallies of the tests a launch ended with. One counter per `path`: the

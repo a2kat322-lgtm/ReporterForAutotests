@@ -1,4 +1,5 @@
-import { TestStatus } from '@prisma/client'
+import { TestStatus } from '../../../common/database/enums'
+import { testResults } from '../../../common/database/schema'
 
 /**
  * Payload posted by the automation system as `application/x-www-form-urlencoded`.
@@ -38,6 +39,9 @@ export interface NormalizedRun {
   tags: string[]
 }
 
+/** Row type of a run insert (without the detail-only `message`). */
+export type NewRunRow = Omit<typeof testResults.$inferInsert, 'updatedAt'>
+
 /** A row of the merged report view: one catalog test with its latest run, or a run without a catalog entry. */
 export interface ReportResultRow {
   rowKey: string | number
@@ -61,7 +65,6 @@ export interface ReportResultRow {
   catalogId: number | null
   fullResponsibility: string | null
   resultId: number | null
-
   /** How many runs of this path overlap the report window. */
   runCount: number
   /** Chronological first/last run statuses; null when there were no runs. */

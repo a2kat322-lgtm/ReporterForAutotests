@@ -1,6 +1,6 @@
 # Reporter for autotests
 
-React + Vite frontend with a NestJS REST API, Prisma ORM, PostgreSQL, and versioned Prisma migrations.
+React + Vite frontend with a NestJS REST API, Drizzle ORM (`pg`), PostgreSQL, and versioned SQL migrations.
 
 ## Local setup
 
@@ -11,8 +11,7 @@ npm install
 npm run api:install
 Copy-Item api/.env.example api/.env
 npm run db:up
-npm --prefix api run prisma:generate
-npm --prefix api run prisma:migrate:deploy
+npm --prefix api run db:migrate
 ```
 
 The database starts empty: there is no seed script and no demo data. After the first launch,
@@ -35,7 +34,7 @@ The API follows a Spring Boot-inspired layered structure while keeping NestJS mo
 ```text
 api/src/
 ├── common/
-│   └── database/                 # shared infrastructure (Prisma)
+│   └── database/                 # shared infrastructure (Drizzle + pg)
 ├── modules/
 │   ├── phases/
 │   │   ├── controller/           # HTTP endpoints
@@ -69,10 +68,10 @@ api/src/
 └── main.ts
 ```
 
-Each feature is isolated in its own module. Controllers contain only HTTP concerns, services contain application/business logic, repositories encapsulate Prisma queries, and DTOs define validated request payloads. This makes it straightforward to add another feature without growing a single application file.
+Each feature is isolated in its own module. Controllers contain only HTTP concerns, services contain application/business logic, repositories encapsulate Drizzle queries, and DTOs define validated request payloads. This makes it straightforward to add another feature without growing a single application file.
 
 
-The Prisma schema is in `api/prisma/schema.prisma`. The initial migration is committed under `api/prisma/migrations/`. Use `prisma migrate dev` while developing schema changes and `prisma migrate deploy` for a production-like environment. The API never runs migrations automatically and does not use `synchronize`/`ddl-auto` behavior.
+The database schema is described in `api/src/common/database/schema.ts` (Drizzle). SQL migrations live in `api/db/migrations/` and are applied with `npm --prefix api run db:migrate`; add a new `*.sql` file for every schema change. The API never runs migrations automatically and does not sync the schema on startup.
 
 `TestResultDetail.steps` is stored as PostgreSQL JSONB because steps have a flexible payload (`name`, `status`, `duration`, nested `steps`, `attachments`) and are rendered as one report detail. `attachments` holds metadata only: files live under `ATTACHMENTS_DIR` (default `api/storage/attachments`) and are served by `GET /api/attachments/:key`. Steps, attachments, parameters, links, status details and the failure text live in `TestResultDetail` (1:1 with the run) so the hot `TestResult` row stays narrow: list queries read thousands of runs per request, while the detail is read for one run at a time. Steps, attachments and parameters are filled by the `allure-results` import; runs posted through the form contract keep them empty. The stable relational fields remain indexed columns. Results are idempotent on import via the unique `(workspaceId, externalId)` constraint.
 
@@ -96,20 +95,6 @@ the fast per-test channel stays the source of truth and the archive only adds st
 same action: «Импорт allure-results», and a «Детали» button next to every case opens the step tree and
 screenshots. Contract details — [`docs/05-api.md`](docs/05-api.md) and
 [`docs/07-ingestion-and-import.md`](docs/07-ingestion-and-import.md).
-
-## Postman collections
-
-`postman/` contains a Newman reporter for Postman collections: it posts one run per request
-(`POST /api/results`) and uploads the generated `allure-results` archive once per run
-(`POST /api/allure/import`), so collections use the same two channels as the JUnit/TestNG client.
-Install dependencies with `npm --prefix postman install`, set the `REPORTER_*` variables and run
-`node postman/run.js collection.json` (or `newman run … -r cli,report`). The Postman Collection
-Runner variant is in `postman/postman-ui-snippet.js`; it sends form rows only, and a ready-to-import
-collection lives in [`postman/collection-runner/`](postman/collection-runner/). Existing collections
-can be instrumented automatically with `node postman/instrument.js collection.json` instead of
-pasting the reporting script into every request. Details —
-[`docs/13-postman-integration.md`](docs/13-postman-integration.md). `npm --prefix postman run smoke`
-checks the client against a mock API without a database.
 
 ## Launch history
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { sql } from 'drizzle-orm'
+import { DatabaseService } from '../../../common/database/database.service'
 import { COMPACTION_TABLES, StorageDatabaseUsage, StorageDetailUsage, StorageRunUsage } from '../dto/storage-usage'
 
 /**
@@ -10,7 +10,7 @@ import { COMPACTION_TABLES, StorageDatabaseUsage, StorageDetailUsage, StorageRun
 const PURGE_BATCH = 2000
 
 /** A detail row still carries the Allure payload and is worth rewriting. */
-const PAYLOAD_PRESENT = Prisma.sql`(
+const PAYLOAD_PRESENT = sql`(
   d."steps" <> '[]'::jsonb
   OR d."attachments" <> '[]'::jsonb
   OR d."parameters" <> '[]'::jsonb
@@ -18,7 +18,7 @@ const PAYLOAD_PRESENT = Prisma.sql`(
   OR d."statusDetails" IS NOT NULL
 )`
 
-const PAYLOAD_BYTES = Prisma.sql`(
+const PAYLOAD_BYTES = sql`(
   COALESCE(pg_column_size(d."steps"), 0)
   + COALESCE(pg_column_size(d."attachments"), 0)
   + COALESCE(pg_column_size(d."parameters"), 0)
@@ -74,7 +74,7 @@ interface DatabaseUsageRow {
  */
 @Injectable()
 export class StorageRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   async usage(workspaceId: bigint, before: Date | null): Promise<{ runs: StorageRunUsage; details: StorageDetailUsage }> {
     const [runRows, detailRows] = await Promise.all([
@@ -93,13 +93,13 @@ export class StorageRepository {
    * `storage:compact` (`VACUUM FULL`) rewrites the tables.
    */
   async databaseUsage(): Promise<StorageDatabaseUsage> {
-    const rows = await this.prisma.$queryRaw<DatabaseUsageRow[]>`
+    const rows = await this.database.rows<DatabaseUsageRow>(sql`
       SELECT current_database() AS "name",
              pg_database_size(current_database())::bigint AS "bytes",
              COALESCE(pg_total_relation_size(to_regclass('"TestResult"')), 0)::bigint AS "runsTableBytes",
              COALESCE(pg_total_relation_size(to_regclass('"TestResultDetail"')), 0)::bigint AS "detailsTableBytes",
              COALESCE(pg_total_relation_size(to_regclass('"AllureLaunch"')), 0)::bigint AS "launchesTableBytes"
-    `
+    `)
     const row = rows[0]
     return {
       name: row?.name ?? '',
@@ -118,7 +118,7 @@ export class StorageRepository {
    */
   async compactTables(): Promise<void> {
     for (const table of COMPACTION_TABLES) {
-      await this.prisma.$executeRawUnsafe(`VACUUM (FULL, ANALYZE) "${table}"`)
+      await this.database.run(sql.raw(`VACUUM (FULL, ANALYZE) "${table}"`))
     }
   }
 
@@ -133,13 +133,13 @@ export class StorageRepository {
     let cleared = 0
 
     for (;;) {
-      const rows = await this.prisma.$queryRaw<PurgeIdRow[]>`
+      const rows = await this.database.rows<PurgeIdRow>(sql`
         WITH batch AS (
           SELECT d."resultId" AS id
           FROM "TestResultDetail" d
           JOIN "TestResult" r ON r."id" = d."resultId"
           WHERE r."workspaceId" = ${workspaceId}
-            ${before ? Prisma.sql`AND r."startDate" < ${before}` : Prisma.empty}
+            ${before ? sql`AND r."startDate" < ${before}` : sql``}
             AND d."resultId" > ${lastId}
             AND ${PAYLOAD_PRESENT}
           ORDER BY d."resultId"
@@ -154,7 +154,7 @@ export class StorageRepository {
         FROM batch
         WHERE d."resultId" = batch.id
         RETURNING d."resultId" AS id
-      `
+      `)
       if (!rows.length) break
       cleared += rows.length
       lastId = maxId(rows, lastId)
@@ -174,12 +174,12 @@ export class StorageRepository {
     let deleted = 0
 
     for (;;) {
-      const rows = await this.prisma.$queryRaw<PurgeIdRow[]>`
+      const rows = await this.database.rows<PurgeIdRow>(sql`
         WITH batch AS (
           SELECT r."id" AS id
           FROM "TestResult" r
           WHERE r."workspaceId" = ${workspaceId}
-            ${before ? Prisma.sql`AND r."startDate" < ${before}` : Prisma.empty}
+            ${before ? sql`AND r."startDate" < ${before}` : sql``}
             AND r."id" > ${lastId}
           ORDER BY r."id"
           LIMIT ${PURGE_BATCH}
@@ -188,30 +188,30 @@ export class StorageRepository {
         USING batch
         WHERE r."id" = batch.id
         RETURNING r."id" AS id
-      `
+      `)
       if (!rows.length) break
       deleted += rows.length
       lastId = maxId(rows, lastId)
       if (rows.length < PURGE_BATCH) break
     }
 
-    const launches = await this.prisma.$executeRaw`
+    const launches = await this.database.run(sql`
       DELETE FROM "AllureLaunch" l
       WHERE l."workspaceId" = ${workspaceId}
-        ${before ? Prisma.sql`AND l."startedAt" < ${before}` : Prisma.empty}
+        ${before ? sql`AND l."startedAt" < ${before}` : sql``}
         AND NOT EXISTS (
           SELECT 1
           FROM "TestResult" r
           WHERE r."launchId" = l."id"
             AND r."workspaceId" = l."workspaceId"
         )
-    `
+    `)
 
     return { runs: deleted, launches }
   }
 
   private async runUsage(workspaceId: bigint, before: Date | null) {
-    const rows = await this.prisma.$queryRaw<RunUsageRow[]>`
+    const rows = await this.database.rows<RunUsageRow>(sql`
       SELECT count(*)::bigint AS "count",
              COALESCE(sum(pg_column_size(r.*)), 0)::bigint AS "bytes",
              count(*) FILTER (WHERE r."startDate" < ${before}::timestamptz)::bigint AS "olderCount",
@@ -220,12 +220,12 @@ export class StorageRepository {
              max(r."startDate") AS "newestStart"
       FROM "TestResult" r
       WHERE r."workspaceId" = ${workspaceId}
-    `
+    `)
     return rows[0]
   }
 
   private async detailUsage(workspaceId: bigint, before: Date | null) {
-    const rows = await this.prisma.$queryRaw<DetailUsageRow[]>`
+    const rows = await this.database.rows<DetailUsageRow>(sql`
       SELECT count(*)::bigint AS "count",
              count(*) FILTER (WHERE ${PAYLOAD_PRESENT})::bigint AS "payloadCount",
              count(*) FILTER (WHERE d."steps" <> '[]'::jsonb)::bigint AS "withSteps",
@@ -243,7 +243,7 @@ export class StorageRepository {
       FROM "TestResultDetail" d
       JOIN "TestResult" r ON r."id" = d."resultId"
       WHERE r."workspaceId" = ${workspaceId}
-    `
+    `)
     return rows[0]
   }
 

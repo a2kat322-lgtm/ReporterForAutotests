@@ -1,11 +1,11 @@
 /*
- * Guards the parts of the schema that Prisma does not manage.
+ * Guards the parts of the schema that the TypeScript schema does not express.
  *
- * The GiST index on tstzrange("startDate","endDate") is created by a raw
- * migration; Prisma cannot express an expression index, so a future migration
- * (or `prisma migrate diff` pasted into one) can drop it without any schema
- * change being visible. Without that index a 7-day report window falls back to
- * a sequential scan — ~45x slower on a 1.5M-row table.
+ * The GiST index on tstzrange("startDate","endDate") is created by a raw SQL
+ * migration; an index on an expression cannot be declared in `schema.ts`, so a
+ * future migration can drop it without any TypeScript change being visible.
+ * Without that index a 7-day report window falls back to a sequential scan —
+ * ~45x slower on a 1.5M-row table.
  *
  * Run after applying migrations:  npm --prefix api run db:verify
  */
@@ -13,15 +13,15 @@ const fs = require('node:fs')
 const path = require('node:path')
 const {
   collectReferencedKeys,
+  createPool,
   isManagedKey,
   listStoredFiles,
-  loadDatabaseUrl,
   resolveRetentionHours,
   resolveStorageDir,
 } = require('./lib/attachments.cjs')
 
 const GIST_INDEX = 'TestResult_period_overlap_gist_idx'
-const MIGRATIONS_DIR = path.join(__dirname, '..', 'prisma', 'migrations')
+const MIGRATIONS_DIR = path.join(__dirname, '..', 'db', 'migrations')
 
 const failures = []
 const warnings = []
@@ -39,24 +39,22 @@ function warn(name, detail) {
 /** Static guard: no migration may drop the interval index. */
 function checkMigrations() {
   const drops = []
-  for (const entry of fs.readdirSync(MIGRATIONS_DIR, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    const file = path.join(MIGRATIONS_DIR, entry.name, 'migration.sql')
-    if (!fs.existsSync(file)) continue
-    const sql = fs.readFileSync(file, 'utf8')
-    if (new RegExp(`DROP\\s+INDEX[^;]*${GIST_INDEX}`, 'i').test(sql)) drops.push(entry.name)
+  for (const file of fs.readdirSync(MIGRATIONS_DIR)) {
+    if (!file.endsWith('.sql')) continue
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+    if (new RegExp(`DROP\\s+INDEX[^;]*${GIST_INDEX}`, 'i').test(sql)) drops.push(file)
   }
   check('миграции не удаляют GiST-индекс', drops.length === 0, drops.join(', ') || undefined)
 }
 
 async function checkDatabase() {
-  const { PrismaClient } = require('@prisma/client')
-  const prisma = new PrismaClient({ datasourceUrl: loadDatabaseUrl() })
+  const pool = createPool()
+  const query = async (text, params) => (await pool.query(text, params)).rows
   try {
-    const indexes = await prisma.$queryRaw`
+    const indexes = await query(`
       SELECT indexname, indexdef FROM pg_indexes
       WHERE schemaname = current_schema() AND tablename = 'TestResult'
-    `
+    `)
     const byName = new Map(indexes.map((row) => [row.indexname, row.indexdef]))
 
     const gist = byName.get(GIST_INDEX)
@@ -84,27 +82,27 @@ async function checkDatabase() {
       'он дублирует префикс составного индекса',
     )
 
-    const constraints = await prisma.$queryRaw`
+    const constraints = await query(`
       SELECT conname, pg_get_constraintdef(oid) AS definition
       FROM pg_constraint
       WHERE conrelid = ('"' || current_schema() || '"."TestResult"')::regclass
-    `
+    `)
     check(
       'CHECK: канонические path и circuit',
       constraints.some((row) => row.conname === 'TestResult_circuit_lowercase_check')
         && constraints.some((row) => row.conname === 'TestResult_path_trimmed_check'),
     )
 
-    const detailTable = await prisma.$queryRaw`
+    const detailTable = await query(`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = current_schema() AND table_name = 'TestResultDetail'
-    `
+    `)
     check('таблица TestResultDetail существует', detailTable.length === 1)
 
-    const cascade = await prisma.$queryRaw`
+    const cascade = await query(`
       SELECT confdeltype FROM pg_constraint
       WHERE conname = 'TestResultDetail_resultId_fkey'
-    `
+    `)
     check(
       'FK TestResultDetail → TestResult с ON DELETE CASCADE',
       cascade.length === 1 && cascade[0].confdeltype === 'c',
@@ -113,11 +111,11 @@ async function checkDatabase() {
 
     // Workspace deletion is one `DELETE` in the application; PostgreSQL must
     // cascade every child table, otherwise results would outlive the project.
-    const workspaceCascades = await prisma.$queryRaw`
+    const workspaceCascades = await query(`
       SELECT conrelid::regclass::text AS child, confdeltype
       FROM pg_constraint
       WHERE contype = 'f' AND confrelid = '"Workspace"'::regclass
-    `
+    `)
     const cascadedTables = new Set(
       workspaceCascades
         .filter((row) => row.confdeltype === 'c')
@@ -131,13 +129,13 @@ async function checkDatabase() {
       missingWorkspaceCascades.join(', ') || undefined,
     )
 
-    const childCascades = await prisma.$queryRaw`
+    const childCascades = await query(`
       SELECT conname, confdeltype FROM pg_constraint
       WHERE contype = 'f' AND conname IN (
         'Report_phaseId_fkey',
         'AutomatedTestEnvironment_automatedTestId_fkey'
       )
-    `
+    `)
     const childCascadeByName = new Map(childCascades.map((row) => [row.conname, row.confdeltype]))
     check(
       'каскад Report → Phase и AutomatedTestEnvironment → AutomatedTest',
@@ -145,11 +143,11 @@ async function checkDatabase() {
         && childCascadeByName.get('AutomatedTestEnvironment_automatedTestId_fkey') === 'c',
     )
 
-    const coldColumns = await prisma.$queryRaw`
+    const coldColumns = await query(`
       SELECT column_name FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'TestResult'
         AND column_name IN ('message', 'steps', 'attachments', 'parameters', 'links', 'statusDetails')
-    `
+    `)
     check(
       'холодные колонки перенесены из TestResult',
       coldColumns.length === 0,
@@ -161,7 +159,7 @@ async function checkDatabase() {
     // references of older runs are expected to point at deleted files.
     const retentionHours = resolveRetentionHours()
     const since = new Date(Date.now() - retentionHours * 3600_000)
-    const referenced = await collectReferencedKeys(prisma, since)
+    const referenced = await collectReferencedKeys(pool, since)
     if (referenced.size) {
       const directory = resolveStorageDir()
       const stored = new Set(listStoredFiles(directory).filter((file) => isManagedKey(file.name)).map((file) => file.name))
@@ -174,7 +172,7 @@ async function checkDatabase() {
       }
     }
   } finally {
-    await prisma.$disconnect()
+    await pool.end()
   }
 }
 

@@ -7,7 +7,7 @@ flowchart LR
     CI["CI / автотесты<br/>JUnit, Surefire"] -->|"POST /api/results<br/>form-urlencoded"| API["NestJS API<br/>:3001"]
     QA["QA / разработчик"] --> UI["React SPA<br/>:5173"]
     UI -->|"fetch JSON<br/>/api/*"| API
-    API -->|"Prisma Client"| DB[("PostgreSQL 16<br/>:5432")]
+    API -->|"Drizzle ORM (pg)"| DB[("PostgreSQL 16<br/>:5432")]
     UI -.->|"статические файлы"| Vite["Vite dev / static build"]
 ```
 
@@ -64,29 +64,29 @@ API следует слоистой схеме, вдохновлённой Sprin
 ```text
 api/src/
 ├── main.ts                     bootstrap: префикс /api, BigInt→Number, парсеры, CORS, pipes
-├── app.module.ts               корневой модуль: config, throttler, Prisma, фичи
+├── app.module.ts               корневой модуль: config, throttler, Database, фичи
 ├── config/app.config.ts        типизированная конфигурация из env
 ├── common/
-│   ├── database/               PrismaModule (global) + PrismaService
+│   ├── database/               DatabaseModule (global) + DatabaseService + schema.ts
 │   ├── dates/                  dayStart / dayEnd / parseDateOnly / dateInZone (дни в APP_TIME_ZONE)
 │   └── pipes/                  ParseBigIntPipe
 └── modules/
-    ├── workspaces/  controller → service → repository → Prisma
-    ├── phases/      controller → service → repository → Prisma
-    ├── reports/     controller(s) → service → repository → Prisma (+ PhasesService, ResultsRepository, TestsRepository)
-    ├── results/     controller → service → repository → Prisma (+ WorkspacesService)
-    ├── tests/       controller → service → repository → Prisma (+ ResultsRepository)
+    ├── workspaces/  controller → service → repository → Drizzle
+    ├── phases/      controller → service → repository → Drizzle
+    ├── reports/     controller(s) → service → repository → Drizzle (+ PhasesService, ResultsRepository, TestsRepository)
+    ├── results/     controller → service → repository → Drizzle (+ WorkspacesService)
+    ├── tests/       controller → service → repository → Drizzle (+ ResultsRepository)
     ├── analytics/   controller → service (read-only, поверх Phases/Reports/Results/Tests)
-    └── import/      controller → service → repository → Prisma
+    └── import/      controller → service → repository → Drizzle
 ```
 
 Правила слоёв:
 
 | Слой | Где | Можно | Нельзя |
 | --- | --- | --- | --- |
-| Controller | `controller/*.ts` | HTTP-декораторы, параметры, вызов сервиса | обращаться к Prisma, содержать бизнес-правила |
-| Service | `service/*.ts` | валидация бизнес-правил, оркестрация, доменные вычисления | формировать SQL/Prisma-запросы |
-| Repository | `repository/*.ts` | Prisma-запросы, транзакции | HTTP-исключения, знание DTO-валидации |
+| Controller | `controller/*.ts` | HTTP-декораторы, параметры, вызов сервиса | обращаться к БД напрямую, содержать бизнес-правила |
+| Service | `service/*.ts` | валидация бизнес-правил, оркестрация, доменные вычисления | формировать SQL/Drizzle-запросы |
+| Repository | `repository/*.ts` | Drizzle-запросы, транзакции | HTTP-исключения, знание DTO-валидации |
 | DTO | `dto/*.ts` | `class-validator`-декораторы, типы контракта | логика доступа к данным |
 | Module | `*.module.ts` | сборка providers/controllers, импорты | — |
 
@@ -96,7 +96,7 @@ api/src/
 flowchart TD
     App["AppModule"] --> Config["ConfigModule (global)"]
     App --> Throttler["ThrottlerModule + global guard"]
-    App --> Prisma["PrismaModule (global)"]
+    App --> Database["DatabaseModule (global)"]
     App --> Workspaces
     App --> Phases
     App --> Reports
@@ -115,12 +115,12 @@ flowchart TD
     Analytics --> Results
     Analytics --> Tests
 
-    Workspaces --> Prisma
-    Phases --> Prisma
-    Reports --> Prisma
-    Results --> Prisma
-    Tests --> Prisma
-    Import --> Prisma
+    Workspaces --> Database
+    Phases --> Database
+    Reports --> Database
+    Results --> Database
+    Tests --> Database
+    Import --> Database
 ```
 
 - `WorkspacesModule` экспортирует `WorkspacesService` — его использует приём запусков
@@ -194,8 +194,8 @@ sequenceDiagram
 | Ручная валидация | `POST /api/results` без DTO | контракт внешний, лишние поля игнорируются |
 | Ограничение частоты | `ThrottlerModule` + `ThrottlerGuard` глобально | переопределения на `results`, `harvest`, `import` |
 | Плановые задачи | `ScheduleModule` (глобально) | `AttachmentStorageService.removeExpired` — раз в час и при старте |
-| Ошибки | `NotFoundException` / `BadRequestException` Nest | Prisma `P2025` → `404`, `P2002` — обрабатывается точечно |
-| Транзакции | `prisma.$transaction` в `harvestBatch`, `create` (каталог), `executeImport` | атомарность пакетных операций |
+| Ошибки | `NotFoundException` / `BadRequestException` Nest | `RecordNotFoundError` → `404`, SQLSTATE `23505` → `409` |
+| Транзакции | `db.transaction` в `harvestBatch`, `create` (каталог), `executeImport` | атомарность пакетных операций |
 | CORS | `app.enableCors({ origin: CORS_ORIGIN })` | по умолчанию `http://localhost:5173` |
 | Лимит тела | `json({ limit: '10mb' })`, `urlencoded({ limit: '10mb' })` | пакетная отправка результатов |
 

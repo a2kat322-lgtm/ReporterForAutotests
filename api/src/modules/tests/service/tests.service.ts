@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { AutomatedTest, Prisma } from '@prisma/client'
+import { RecordNotFoundError } from '../../../common/database/errors'
+import { AutomatedTest } from '../../../common/database/schema'
 import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
 import { CreateAutomatedTestDto } from '../dto/create-automated-test.dto'
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto'
@@ -127,7 +128,7 @@ export class TestsService {
       await this.testsRepository.delete(id)
     } catch (error) {
       // P2025: record to delete does not exist (e.g. deleted concurrently)
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (error instanceof RecordNotFoundError) {
         throw new NotFoundException('Automated test not found')
       }
       throw error

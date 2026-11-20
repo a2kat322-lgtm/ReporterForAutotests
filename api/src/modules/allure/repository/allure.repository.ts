@@ -1,6 +1,15 @@
 import { Injectable } from '@nestjs/common'
-import { Prisma, TestResult } from '@prisma/client'
-import { PrismaService } from '../../../common/database/prisma.service'
+import { and, asc, count, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { DatabaseService } from '../../../common/database/database.service'
+import {
+  NewTestResult,
+  NewTestResultDetail,
+  TestResult,
+  TestResultUpdate,
+  testResultDetails,
+  testResults,
+} from '../../../common/database/schema'
+import { withoutUndefined } from '../../../common/database/utils'
 
 export interface MergeCandidate {
   id: bigint
@@ -12,7 +21,7 @@ export interface MergeCandidate {
   caseName: string | null
   epic: string | null
   owner: string | null
-  tags: Prisma.JsonValue
+  tags: unknown
 }
 
 /**
@@ -21,16 +30,16 @@ export interface MergeCandidate {
  */
 export interface DetailData {
   message?: string | null
-  steps?: Prisma.InputJsonValue
-  attachments?: Prisma.InputJsonValue
-  parameters?: Prisma.InputJsonValue
-  links?: Prisma.InputJsonValue
-  statusDetails?: Prisma.InputJsonValue
+  steps?: unknown
+  attachments?: unknown
+  parameters?: unknown
+  links?: unknown
+  statusDetails?: unknown
 }
 
 export interface ImportedRun {
   /** Row of `TestResult` (hot columns only). */
-  result: Prisma.TestResultCreateManyInput
+  result: Omit<NewTestResult, 'updatedAt'>
   /** Detail row; `null` when the run carries neither failure text nor Allure detail. */
   detail: DetailData | null
 }
@@ -41,11 +50,12 @@ const ID_CHUNK = 5000
 
 @Injectable()
 export class AllureRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   /**
    * Inserts imported runs in batches. The unique `(workspaceId, externalId)`
-   * index plus `skipDuplicates` make a repeated upload of the same archive a no-op.
+   * index plus `onConflictDoNothing` make a repeated upload of the same archive
+   * a no-op.
    *
    * Batches keep the statement below the PostgreSQL bind-parameter limit
    * (65535): ~20 columns per row means a single 2000-row INSERT would already be
@@ -63,18 +73,19 @@ export class AllureRepository {
 
     for (let index = 0; index < keyed.length; index += BATCH_SIZE) {
       const batch = keyed.slice(index, index + BATCH_SIZE)
-      const result = await this.prisma.testResult.createMany({
-        data: batch.map((run) => run.result),
-        skipDuplicates: true,
-      })
-      count += result.count
+      const inserted = await this.database.db
+        .insert(testResults)
+        .values(batch.map((run) => ({ ...run.result, updatedAt: new Date() })))
+        .onConflictDoNothing({ target: [testResults.workspaceId, testResults.externalId] })
+        .returning({ id: testResults.id })
+      count += inserted.length
     }
 
     const idByExternalId = await this.resolveIds(
       workspaceId,
       keyed.map((run) => run.result.externalId as string),
     )
-    const details: Prisma.TestResultDetailCreateManyInput[] = []
+    const details: NewTestResultDetail[] = []
     for (const run of keyed) {
       if (!run.detail) continue
       const resultId = idByExternalId.get(run.result.externalId as string)
@@ -87,8 +98,14 @@ export class AllureRepository {
     // inserted one by one to obtain their ids. Allure always writes a uuid; this
     // is the fallback for hand-made archives.
     for (const run of unkeyed) {
-      const saved = await this.prisma.testResult.create({ data: run.result })
-      if (run.detail) await this.prisma.testResultDetail.create({ data: this.toDetailRow(saved.id, run.detail) })
+      const saved = await this.database.db
+        .insert(testResults)
+        .values({ ...run.result, updatedAt: new Date() })
+        .returning({ id: testResults.id })
+      const resultId = saved[0].id
+      if (run.detail) {
+        await this.database.db.insert(testResultDetails).values(this.toDetailRow(resultId, run.detail))
+      }
       count += 1
     }
 
@@ -98,10 +115,15 @@ export class AllureRepository {
   private async resolveIds(workspaceId: bigint, externalIds: string[]) {
     const idByExternalId = new Map<string, bigint>()
     for (let index = 0; index < externalIds.length; index += ID_CHUNK) {
-      const rows = await this.prisma.testResult.findMany({
-        where: { workspaceId, externalId: { in: externalIds.slice(index, index + ID_CHUNK) } },
-        select: { id: true, externalId: true },
-      })
+      const rows = await this.database.db
+        .select({ id: testResults.id, externalId: testResults.externalId })
+        .from(testResults)
+        .where(
+          and(
+            eq(testResults.workspaceId, workspaceId),
+            inArray(testResults.externalId, externalIds.slice(index, index + ID_CHUNK)),
+          ),
+        )
       for (const row of rows) {
         if (row.externalId) idByExternalId.set(row.externalId, row.id)
       }
@@ -109,16 +131,16 @@ export class AllureRepository {
     return idByExternalId
   }
 
-  private async insertDetails(details: Prisma.TestResultDetailCreateManyInput[]) {
+  private async insertDetails(details: NewTestResultDetail[]) {
     for (let index = 0; index < details.length; index += BATCH_SIZE) {
-      await this.prisma.testResultDetail.createMany({
-        data: details.slice(index, index + BATCH_SIZE),
-        skipDuplicates: true,
-      })
+      await this.database.db
+        .insert(testResultDetails)
+        .values(details.slice(index, index + BATCH_SIZE))
+        .onConflictDoNothing({ target: testResultDetails.resultId })
     }
   }
 
-  private toDetailRow(resultId: bigint, detail: DetailData): Prisma.TestResultDetailCreateManyInput {
+  private toDetailRow(resultId: bigint, detail: DetailData): NewTestResultDetail {
     return {
       resultId,
       message: detail.message ?? null,
@@ -136,48 +158,56 @@ export class AllureRepository {
    * duplicated, so the ResultWriter stays the primary channel and the archive
    * only adds steps and attachments to the row the report already shows.
    */
-  findUnlinkedRuns(workspaceId: bigint, circuit: string, from: Date, to: Date) {
-    return this.prisma.testResult
-      .findMany({
-        where: {
-          workspaceId,
-          circuit,
-          externalId: null,
-          startDate: { gte: from, lte: to },
-        },
-        select: {
-          id: true,
-          path: true,
-          startDate: true,
-          status: true,
-          suiteName: true,
-          caseName: true,
-          epic: true,
-          owner: true,
-          tags: true,
-          detail: { select: { message: true } },
-        },
-        orderBy: { startDate: 'asc' },
+  async findUnlinkedRuns(workspaceId: bigint, circuit: string, from: Date, to: Date): Promise<MergeCandidate[]> {
+    const rows = await this.database.db
+      .select({
+        id: testResults.id,
+        path: testResults.path,
+        startDate: testResults.startDate,
+        status: testResults.status,
+        suiteName: testResults.suiteName,
+        caseName: testResults.caseName,
+        epic: testResults.epic,
+        owner: testResults.owner,
+        tags: testResults.tags,
+        message: testResultDetails.message,
       })
-      .then((rows) => rows.map(({ detail, ...row }) => ({ ...row, message: detail?.message ?? null })))
+      .from(testResults)
+      .leftJoin(testResultDetails, eq(testResultDetails.resultId, testResults.id))
+      .where(
+        and(
+          eq(testResults.workspaceId, workspaceId),
+          eq(testResults.circuit, circuit),
+          sql`${testResults.externalId} IS NULL`,
+          gte(testResults.startDate, from),
+          lte(testResults.startDate, to),
+        ),
+      )
+      .orderBy(asc(testResults.startDate))
+    return rows.map(({ message, ...row }) => ({ ...row, message: message ?? null }))
   }
 
   /**
    * Adds Allure detail to an already reported run: the run row keeps the values
    * the automation system posted, the detail row is created or completed.
    */
-  async enrich(id: bigint, result: Prisma.TestResultUpdateInput, detail: DetailData) {
-    await this.prisma.$transaction([
-      this.prisma.testResult.update({ where: { id }, data: result }),
-      this.prisma.testResultDetail.upsert({
-        where: { resultId: id },
-        create: this.toDetailRow(id, detail),
-        update: detail,
-      }),
-    ])
+  async enrich(id: bigint, result: TestResultUpdate, detail: DetailData) {
+    const updateSet = withoutUndefined({ ...result, updatedAt: new Date() })
+    const detailSet = withoutUndefined(detail)
+    await this.database.db.transaction(async (tx) => {
+      await tx.update(testResults).set(updateSet).where(eq(testResults.id, id))
+      await tx
+        .insert(testResultDetails)
+        .values(this.toDetailRow(id, detail))
+        .onConflictDoUpdate({ target: testResultDetails.resultId, set: detailSet })
+    })
   }
 
-  countByLaunch(workspaceId: bigint, launchId: string) {
-    return this.prisma.testResult.count({ where: { workspaceId, launchId } })
+  async countByLaunch(workspaceId: bigint, launchId: string) {
+    const rows = await this.database.db
+      .select({ count: count() })
+      .from(testResults)
+      .where(and(eq(testResults.workspaceId, workspaceId), eq(testResults.launchId, launchId)))
+    return Number(rows[0]?.count ?? 0)
   }
 }

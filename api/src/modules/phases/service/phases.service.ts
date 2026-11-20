@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { RecordNotFoundError } from '../../../common/database/errors'
 import { parseDateOnly } from '../../../common/dates/day-range'
 import { CreatePhaseDto } from '../dto/create-phase.dto'
 import { UpdatePhaseDto } from '../dto/update-phase.dto'
@@ -47,7 +47,7 @@ export class PhasesService {
       return await this.phasesRepository.update(id, { name: dto.name ?? phase.name, environment, startedAt, endedAt })
     } catch (error) {
       // P2025: record was deleted between the lookup and the update.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (error instanceof RecordNotFoundError) {
         throw new NotFoundException('Phase not found')
       }
       throw error
@@ -64,7 +64,7 @@ export class PhasesService {
       await this.phasesRepository.delete(id)
     } catch (error) {
       // P2025: record to delete does not exist (e.g. deleted concurrently)
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      if (error instanceof RecordNotFoundError) {
         throw new NotFoundException('Phase not found')
       }
       throw error
