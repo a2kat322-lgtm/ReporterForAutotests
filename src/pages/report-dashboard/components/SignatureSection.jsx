@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { Card, Empty, Table, Tag, Typography } from 'antd'
+import { Button, Card, Empty, Table, Tag, Typography } from 'antd'
 import ErrorPareto from './ErrorPareto'
 import StatusBadge from './StatusBadge'
 import { showRate } from '../utils'
 
 const { Text } = Typography
 
-// Collapsed the table is short; expanding a row removes the inner scroll so the
-// tests list is fully visible without a nested scrollbar.
-const COLLAPSED_HEIGHT = 148
+// Six signature rows fit next to the (now shorter) Pareto chart; the rest of the
+// list is opened by the toggle under the table.
+const VISIBLE_ROWS = 6
 
 function SignatureTests({ tests }) {
   const columns = [
@@ -40,7 +40,10 @@ function SignatureTests({ tests }) {
 
 export default function SignatureSection({ signatures, failedTotal, emptyText = 'В отчёте нет падений' }) {
   const [expandedKeys, setExpandedKeys] = useState([])
+  const [showAll, setShowAll] = useState(false)
   const expanded = expandedKeys.length > 0
+  const collapsed = !showAll && signatures.length > VISIBLE_ROWS
+  const visibleRows = collapsed ? signatures.slice(0, VISIBLE_ROWS) : signatures
 
   const columns = [
     {
@@ -71,9 +74,9 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
             size="small"
             tableLayout="fixed"
             columns={columns}
-            dataSource={signatures}
+            dataSource={visibleRows}
             pagination={false}
-            scroll={expanded ? undefined : { y: COLLAPSED_HEIGHT }}
+            scroll={showAll && !expanded ? { y: 520 } : undefined}
             expandable={{
               expandedRowKeys: expandedKeys,
               onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
@@ -82,6 +85,13 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
               expandRowByClick: true,
             }}
           />
+          {signatures.length > VISIBLE_ROWS && (
+            <div className="signature-more">
+              <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => setShowAll((value) => !value)}>
+                {showAll ? 'Свернуть' : `Показать все сообщения (${signatures.length})`}
+              </Button>
+            </div>
+          )}
         </>
       ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />}
     </Card>

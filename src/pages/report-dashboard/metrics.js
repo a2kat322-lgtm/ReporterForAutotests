@@ -43,13 +43,11 @@ export function buildReportMetrics(results) {
       needsAnalysis: 0,
       durations: [],
       flaky: 0,
-      stale: 0,
     }
     ownerStats.counts[test.status] = (ownerStats.counts[test.status] || 0) + 1
     ownerStats.total += 1
     if (durationMs > 0) ownerStats.durations.push(durationMs)
     if (test.flaky || (test.everPassed && test.everFailed)) ownerStats.flaky += 1
-    if (test.staleGreen) ownerStats.stale += 1
     owners.set(owner, ownerStats)
 
     if (FAILURE_STATUSES.has(test.status)) {
@@ -106,6 +104,7 @@ export function buildReportMetrics(results) {
     .map((row) => ({
       name: row.name,
       total: row.total,
+      passed: row.counts.passed,
       failed: row.counts.failed,
       broken: row.counts.broken,
       noRun: row.counts.no_run,
@@ -121,8 +120,6 @@ export function buildReportMetrics(results) {
   const staleGreenTests = results
     .filter((test) => test.staleGreen)
     .sort((left, right) => new Date(right.latestStartDate || 0).valueOf() - new Date(left.latestStartDate || 0).valueOf())
-  const retryFixed = results.filter((test) => test.retryFixed).length
-  const regressed = results.filter((test) => test.regressed).length
   const slowTests = [...results].filter((test) => test.durationMs > 0).sort((left, right) => right.durationMs - left.durationMs).slice(0, 8)
   const durationBandData = DURATION_BUCKETS.flatMap((bucket, index) => (
     ['passed', 'failed', 'broken', 'skipped'].map((status) => ({
@@ -131,6 +128,7 @@ export function buildReportMetrics(results) {
       count: histogram[index][status],
     }))
   )).filter((item) => item.count > 0)
+  // Used by the launch analytics page: it reuses these owner rows for its stacked bar.
   const ownerStackData = ownerRows.flatMap((row) => (
     statuses.map(({ key, label }) => ({ owner: row.owner, status: label, count: row.counts[key] || 0 }))
   )).filter((item) => item.count > 0)
@@ -167,8 +165,6 @@ export function buildReportMetrics(results) {
     analysisDone,
     flakyTests,
     staleGreenTests,
-    retryFixed,
-    regressed,
     slowTests,
   }
 }

@@ -12,8 +12,6 @@ import OwnerSection from './components/OwnerSection'
 import SuiteTable from './components/SuiteTable'
 import SlowTests from './components/SlowTests'
 import SignatureSection from './components/SignatureSection'
-import StaleGreenTable from './components/StaleGreenTable'
-import FlakyTable from './components/FlakyTable'
 import AnalysisSection from './components/AnalysisSection'
 
 const { Title, Text } = Typography
@@ -40,22 +38,11 @@ export default function ReportDashboard({ data, period, report, navigate }) {
       <Col xs={24} sm={12} xl={6}><MetricCard label="Stale green" value={metrics.staleGreenTests.length} note="последний запуск упал" color="#fb7185" /></Col>
     </Row>
 
-    <Row gutter={[12, 12]} className="analytics-charts">
+    <AnalysisSection metrics={metrics} />
+
+    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
       <Col xs={24} lg={8}><StatusChart counts={metrics.counts} total={metrics.total} /></Col>
       <Col xs={24} lg={16}><DurationStats metrics={metrics} /></Col>
-    </Row>
-
-    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><SuiteDurationTotals suites={metrics.suites} /></Col>
-    </Row>
-
-    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><OwnerSection owners={metrics.owners} ownerStackData={metrics.ownerStackData} /></Col>
-    </Row>
-
-    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24} lg={12}><Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} /></Card></Col>
-      <Col xs={24} lg={12}><SlowTests tests={metrics.slowTests} /></Col>
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
@@ -63,13 +50,19 @@ export default function ReportDashboard({ data, period, report, navigate }) {
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><StaleGreenTable tests={metrics.staleGreenTests} /></Col>
+      <Col xs={24}><OwnerSection owners={metrics.owners} showChart={false} /></Col>
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><FlakyTable tests={metrics.flakyTests} retryFixed={metrics.retryFixed} regressed={metrics.regressed} /></Col>
+      <Col xs={24}><SuiteDurationTotals suites={metrics.suites} /></Col>
     </Row>
 
-    <AnalysisSection metrics={metrics} />
+    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+      <Col xs={24}><Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} /></Card></Col>
+    </Row>
+
+    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+      <Col xs={24}><SlowTests tests={metrics.slowTests} /></Col>
+    </Row>
   </>
 }

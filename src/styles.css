@@ -186,6 +186,16 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .analytics-test-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
 .analytics-test-cell .ant-typography{max-width:100%}
 .analytics-test-cell .ant-typography+.ant-typography{font-size:12px}
+.signature-more{display:flex;justify-content:center;margin-top:6px}
+.signature-pareto{width:50%;min-width:320px;margin:0 auto}
+@media(max-width:800px){.signature-pareto{width:100%;min-width:0}}
+/* The suite table stretches to the whole card width; on narrow screens the numeric columns win. */
+.suite-analytics-table .ant-table-container{overflow-x:auto}
+.suite-analytics-table table{min-width:760px}
+/* Sorting arrows must sit next to the label, not on top of it. */
+.suite-analytics-table .ant-table-column-sorters{gap:4px}
+.suite-analytics-table .ant-table-column-title{min-width:0}
+.suite-analytics-table .ant-table-tbody>tr>td{white-space:nowrap}
 .run-history{display:inline-flex;align-items:center;gap:3px}
 .run-history-dot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-size:12px;font-style:normal;font-weight:700;line-height:1;background:var(--surface-raised,rgba(255,255,255,.04));color:var(--text-muted)}
 .run-history-dot.passed{color:#4ade80;background:color-mix(in srgb,#4ade80 18%,transparent)}
