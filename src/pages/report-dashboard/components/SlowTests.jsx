@@ -26,7 +26,7 @@ export default function SlowTests({ tests }) {
   ]
 
   return (
-    <Card title="Самые медленные тест-кейсы" className="analytics-card">
+    <Card title="Самые длительные тест-кейсы" className="analytics-card">
       <Table
         className="slow-tests-table"
         rowKey={(test) => test.rowKey || test.path}
