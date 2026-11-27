@@ -38,8 +38,11 @@ export function quantile(sorted, rank) {
   return sorted[base] + (sorted[base + 1] !== undefined ? (sorted[base + 1] - sorted[base]) * rest : 0)
 }
 
+/** Axis and tooltip labels for durations given in seconds; hours from a full hour on. */
 export function formatSeconds(value) {
   if (!Number.isFinite(value)) return '—'
-  if (value >= 60) return `${Math.floor(value / 60)}m ${(value % 60).toFixed(1)}s`
-  return `${value.toFixed(2)}s`
+  const seconds = Math.round(value * 10) / 10
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
+  if (seconds >= 60) return `${Math.floor(seconds / 60)}m ${(seconds % 60).toFixed(1)}s`
+  return `${seconds.toFixed(2)}s`
 }

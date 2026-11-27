@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { EmptyChart } from './ChartPrimitives'
-import { PALETTE, WIDTH, quantile, truncate } from './chartUtils'
+import { PALETTE, WIDTH, formatSeconds, quantile, truncate } from './chartUtils'
 
 export function BoxPlot({ groups, height = 300, logScale = true }) {
   const stats = useMemo(() => groups
@@ -77,7 +77,7 @@ export function BoxPlot({ groups, height = 300, logScale = true }) {
               <line x1={cx - boxWidth / 2} x2={cx + boxWidth / 2} y1={y(item.median)} y2={y(item.median)} stroke={color} strokeWidth="2.5" />
               {item.outliers.map((value, outlierIndex) => (
                 <circle key={`${item.label}-${outlierIndex}`} cx={cx} cy={y(value)} r="2.5" fill={color} opacity="0.7">
-                  <title>{`${item.label}: ${value} с`}</title>
+                  <title>{`${item.label}: ${formatSeconds(value)}`}</title>
                 </circle>
               ))}
               <text

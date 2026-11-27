@@ -1,8 +1,10 @@
 import { EmptyChart } from './ChartPrimitives'
 import { WIDTH } from './chartUtils'
 
-export function ParetoChart({ rows, height = 280, barColor = '#fb7185', lineColor = '#fbbf24' }) {  if (!rows.length) return <EmptyChart label="Нет данных" />
+export function ParetoChart({ rows, height = 280, barColor = '#fb7185', lineColor = '#fbbf24', onBarClick }) {
+  if (!rows.length) return <EmptyChart label="Нет данных" />
 
+  const interactive = typeof onBarClick === 'function'
   const margin = { top: 22, right: 44, bottom: 42, left: 40 }
   const plotWidth = WIDTH - margin.left - margin.right
   const plotHeight = Math.max(height - margin.top - margin.bottom, 40)
@@ -31,13 +33,40 @@ export function ParetoChart({ rows, height = 280, barColor = '#fb7185', lineColo
         })}
         {rows.map((row, index) => {
           const barHeight = (row.count / top) * plotHeight
+          const label = row.label || row.signature
+          const title = `${label}: ${row.count} (${Math.round(row.share * 100)}%)`
+          const activate = () => onBarClick(row, index)
           return (
-            <g key={`${row.index}-${index}`}>
+            <g key={`${row.index}-${index}`} className={interactive ? 'pareto-column' : undefined}>
               <rect x={x(index) - barWidth / 2} y={margin.top + plotHeight - barHeight} width={barWidth} height={Math.max(barHeight, 2)} rx="4" fill={barColor} className="chart-bar">
-                <title>{`${row.label || row.signature}: ${row.count} (${Math.round(row.share * 100)}%)`}</title>
+                <title>{title}</title>
               </rect>
               <text x={x(index)} y={margin.top + plotHeight - barHeight - 6} textAnchor="middle" className="chart-value">{row.count}</text>
               <text x={x(index)} y={margin.top + plotHeight + 16} textAnchor="middle" className="chart-axis">{row.index}</text>
+              {interactive ? (
+                // Full-column hit area: narrow bars stay easy to click and the whole
+                // column can be reached from the keyboard.
+                <rect
+                  className="pareto-hit"
+                  x={margin.left + slot * index}
+                  y={margin.top}
+                  width={slot}
+                  height={plotHeight}
+                  fill="transparent"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${title} — показать тесты с этой ошибкой`}
+                  onClick={activate}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      activate()
+                    }
+                  }}
+                >
+                  <title>{`${title} — нажмите, чтобы показать тесты`}</title>
+                </rect>
+              ) : null}
             </g>
           )
         })}

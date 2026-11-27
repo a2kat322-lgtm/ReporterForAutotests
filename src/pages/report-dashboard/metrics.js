@@ -1,5 +1,5 @@
 import { normalizeErrorMessage } from '../../utils/errorSignature'
-import { DURATION_BUCKETS, FAILURE_STATUSES, STATUS_META, statuses } from './constants'
+import { DURATION_BUCKETS, FAILURE_STATUSES, STATUS_META } from './constants'
 import { emptyCounts, percentile, rate, stability } from './utils'
 
 export function buildReportMetrics(results) {
@@ -128,10 +128,6 @@ export function buildReportMetrics(results) {
       count: histogram[index][status],
     }))
   )).filter((item) => item.count > 0)
-  // Used by the launch analytics page: it reuses these owner rows for its stacked bar.
-  const ownerStackData = ownerRows.flatMap((row) => (
-    statuses.map(({ key, label }) => ({ owner: row.owner, status: label, count: row.counts[key] || 0 }))
-  )).filter((item) => item.count > 0)
   let cumulative = 0
   const paretoData = signatureRows.map((row) => {
     cumulative += row.share * 100
@@ -153,7 +149,6 @@ export function buildReportMetrics(results) {
     p95: percentile(durations, 0.95),
     p99: percentile(durations, 0.99),
     durationBandData,
-    ownerStackData,
     suites: suiteRows,
     owners: ownerRows,
     signatures: paretoData,

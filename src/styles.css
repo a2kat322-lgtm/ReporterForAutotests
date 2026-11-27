@@ -161,6 +161,17 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 
 /* Report analytics v2: duration, error fingerprints, stale green, flaky runs. */
 .analytics-card .ant-table-thead>tr>th{white-space:nowrap;font-size:12px;padding:8px 6px!important}
+/* Analysis row: the middle card is narrower than its neighbours, the left one
+   gives it some room; the right card keeps its width. */
+.analysis-grid{display:grid;grid-template-columns:3.5fr 1.5fr 4fr;gap:12px}
+.analysis-grid>.ant-card{min-width:0;height:100%}
+.analysis-needs .ant-card-head{padding:0 8px}
+.analysis-needs .ant-card-head-title{white-space:normal}
+.analysis-needs .ant-card-body{padding:12px 8px}
+.analysis-needs .ant-table-thead>tr>th{white-space:normal!important;padding:8px 4px!important;word-break:break-word}
+.analysis-needs .ant-table-tbody>tr>td{padding:6px 4px!important}
+.analysis-needs .ant-tag{margin-inline-end:0;padding-inline:6px;white-space:normal;text-align:center;word-break:break-word}
+@media(max-width:991px){.analysis-grid{grid-template-columns:1fr}}
 .duration-percentiles{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .duration-percentile{display:flex;flex-direction:column;gap:2px;min-width:92px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-raised,rgba(255,255,255,.03))}
 .duration-percentile strong{font-size:20px;line-height:1.1}
@@ -216,6 +227,11 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .chart-value{fill:var(--text);font-size:13.5px;font-weight:600;font-family:inherit}
 .chart-bar{transition:opacity .16s ease}
 .chart-bar:hover{opacity:.78}
+/* Clickable Pareto columns: the transparent hit area covers the whole slot, so
+   the bar's own hover is mirrored from the column. */
+.pareto-column .pareto-hit{cursor:pointer}
+.pareto-column:hover .chart-bar{opacity:.78}
+.pareto-column .pareto-hit:focus-visible{outline:2px solid #a78bfa;outline-offset:-2px;border-radius:4px}
 .donut-total{fill:var(--text);font-size:26px;font-weight:700;font-family:inherit}
 @media(max-width:700px){.simple-chart-legend{gap:9px;font-size:12px}.chart-axis,.chart-value{font-size:11px}}
 

@@ -32,11 +32,17 @@ export function StatusBadge({ status }) {
   )
 }
 
-/** Allure-style durations: milliseconds under a second, `2s 248ms` above it. */
+/**
+ * Allure-style durations: milliseconds under a second, `2s 248ms` above it,
+ * and hours + minutes from a full hour on (`1h 30m` instead of `5400s`).
+ */
 export function formatTestDuration(milliseconds) {
   if (milliseconds == null || !Number.isFinite(milliseconds)) return '—'
   if (milliseconds < 1000) return `${Math.round(milliseconds)}ms`
   const seconds = Math.floor(milliseconds / 1000)
+  if (seconds >= 3600) {
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
+  }
   const rest = Math.round(milliseconds % 1000)
   return rest ? `${seconds}s ${rest}ms` : `${seconds}s`
 }

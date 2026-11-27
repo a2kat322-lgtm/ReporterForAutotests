@@ -41,24 +41,24 @@ export default function ReportDashboard({ data, period, report, navigate }) {
     <AnalysisSection metrics={metrics} />
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+      <Col xs={24}><SignatureSection signatures={metrics.signatures} failedTotal={metrics.failedTotal} /></Col>
+    </Row>
+
+    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
       <Col xs={24} lg={8}><StatusChart counts={metrics.counts} total={metrics.total} /></Col>
       <Col xs={24} lg={16}><DurationStats metrics={metrics} /></Col>
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><SignatureSection signatures={metrics.signatures} failedTotal={metrics.failedTotal} /></Col>
-    </Row>
-
-    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><OwnerSection owners={metrics.owners} showChart={false} /></Col>
-    </Row>
-
-    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-      <Col xs={24}><SuiteDurationTotals suites={metrics.suites} /></Col>
+      <Col xs={24}><OwnerSection owners={metrics.owners} /></Col>
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
       <Col xs={24}><Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} /></Card></Col>
+    </Row>
+
+    <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+      <Col xs={24}><SuiteDurationTotals suites={metrics.suites} /></Col>
     </Row>
 
     <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>

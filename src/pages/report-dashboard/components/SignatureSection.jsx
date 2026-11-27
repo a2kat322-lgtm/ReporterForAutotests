@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Empty, Table, Tag, Typography } from 'antd'
 import ErrorPareto from './ErrorPareto'
 import StatusBadge from './StatusBadge'
@@ -41,9 +41,27 @@ function SignatureTests({ tests }) {
 export default function SignatureSection({ signatures, failedTotal, emptyText = 'В отчёте нет падений' }) {
   const [expandedKeys, setExpandedKeys] = useState([])
   const [showAll, setShowAll] = useState(false)
+  const tableRef = useRef(null)
   const expanded = expandedKeys.length > 0
   const collapsed = !showAll && signatures.length > VISIBLE_ROWS
   const visibleRows = collapsed ? signatures.slice(0, VISIBLE_ROWS) : signatures
+
+  // A click on a Pareto column opens the same drill-down the table row does; a
+  // signature beyond the six visible rows first has to be revealed.
+  const selectSignature = (signature) => {
+    setExpandedKeys((keys) => (keys.length === 1 && keys[0] === signature ? [] : [signature]))
+    if (!showAll && signatures.findIndex((row) => row.signature === signature) >= VISIBLE_ROWS) {
+      setShowAll(true)
+    }
+  }
+
+  useEffect(() => {
+    const key = expandedKeys[0]
+    if (!key || !tableRef.current) return
+    const rows = tableRef.current.querySelectorAll('tr.ant-table-row')
+    const row = [...rows].find((element) => element.dataset.rowKey === key)
+    row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [expandedKeys])
 
   const columns = [
     {
@@ -63,28 +81,30 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
     <Card
       title="Подписи ошибок"
       className="analytics-card"
-      extra={<Text type="secondary">Парето: столбцы — частота, линия — накопленная доля · клик по строке — тесты</Text>}
+      extra={<Text type="secondary">Парето: столбцы — частота, линия — накопленная доля · клик по столбцу или строке — тесты</Text>}
     >
       {failedTotal ? (
         <>
-          <ErrorPareto data={signatures} />
-          <Table
-            className="signature-table"
-            rowKey="signature"
-            size="small"
-            tableLayout="fixed"
-            columns={columns}
-            dataSource={visibleRows}
-            pagination={false}
-            scroll={showAll && !expanded ? { y: 520 } : undefined}
-            expandable={{
-              expandedRowKeys: expandedKeys,
-              onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
-              expandedRowRender: (row) => <SignatureTests tests={row.tests || []} />,
-              rowExpandable: (row) => (row.tests?.length || 0) > 0,
-              expandRowByClick: true,
-            }}
-          />
+          <ErrorPareto data={signatures} onSelect={selectSignature} />
+          <div ref={tableRef}>
+            <Table
+              className="signature-table"
+              rowKey="signature"
+              size="small"
+              tableLayout="fixed"
+              columns={columns}
+              dataSource={visibleRows}
+              pagination={false}
+              scroll={showAll && !expanded ? { y: 520 } : undefined}
+              expandable={{
+                expandedRowKeys: expandedKeys,
+                onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
+                expandedRowRender: (row) => <SignatureTests tests={row.tests || []} />,
+                rowExpandable: (row) => (row.tests?.length || 0) > 0,
+                expandRowByClick: true,
+              }}
+            />
+          </div>
           {signatures.length > VISIBLE_ROWS && (
             <div className="signature-more">
               <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => setShowAll((value) => !value)}>

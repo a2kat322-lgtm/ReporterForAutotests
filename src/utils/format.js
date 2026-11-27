@@ -35,9 +35,18 @@ export function todayInZone(timeZone = APP_TIME_ZONE) {
   }
 }
 
+/**
+ * Human-readable duration: seconds below a minute, minutes below an hour, and
+ * hours + minutes from a full hour on (`1h 30m` instead of `90m`).
+ */
 export function formatDuration(milliseconds) {
   if (milliseconds == null || !Number.isFinite(milliseconds)) return '—'
-  const seconds = milliseconds / 1000
+  const seconds = Math.round(milliseconds / 10) / 100
+  if (seconds >= 3600) {
+    const hours = Math.floor(seconds / 3600)
+    const minutes = Math.floor((seconds % 3600) / 60)
+    return `${hours}h ${minutes}m`
+  }
   if (seconds >= 60) {
     const minutes = Math.floor(seconds / 60)
     const remainingSeconds = (seconds % 60).toFixed(2)

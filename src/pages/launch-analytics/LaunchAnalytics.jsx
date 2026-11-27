@@ -108,9 +108,23 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
         </Col>
       </Row>
 
-      <Row gutter={[12, 12]} className="analytics-charts">
+      <AnalysisSection metrics={metrics} />
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+        <Col xs={24}><SignatureSection signatures={metrics.signatures} failedTotal={metrics.failedTotal} emptyText="В прогоне нет падений" /></Col>
+      </Row>
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24} lg={8}><StatusChart counts={metrics.counts} total={metrics.total} showNoRun={false} /></Col>
         <Col xs={24} lg={16}><DurationStats metrics={metrics} /></Col>
+      </Row>
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+        <Col xs={24}><OwnerSection owners={metrics.owners} showHistory={false} /></Col>
+      </Row>
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+        <Col xs={24}><Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} showNoRun={false} /></Card></Col>
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
@@ -118,25 +132,12 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-        <Col xs={24}><OwnerSection owners={metrics.owners} ownerStackData={metrics.ownerStackData} showHistory={false} /></Col>
-      </Row>
-
-      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-        <Col xs={24} lg={12}>
-          <Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} showNoRun={false} /></Card>
-        </Col>
-        <Col xs={24} lg={12}><SlowTests tests={metrics.slowTests} /></Col>
+        <Col xs={24}><SlowTests tests={metrics.slowTests} /></Col>
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24}><RetriesTable rows={metrics.retryRows} retryFixed={metrics.retryFixed} regressed={metrics.regressed} /></Col>
       </Row>
-
-      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-        <Col xs={24}><SignatureSection signatures={metrics.signatures} failedTotal={metrics.failedTotal} emptyText="В прогоне нет падений" /></Col>
-      </Row>
-
-      <AnalysisSection metrics={metrics} />
     </>
   )
 }

@@ -124,7 +124,7 @@ Allure Report строит отчёт вокруг статусов, катег�
 
 **Реализовано в отчёте v2:** эффективный pass rate, покрытие, p50/p90/p95/p99, гистограмма,
 нормализованные подписи ошибок, stale green, флаки/ретраи, покрытие анализом и SVG-графики
-(stacked histogram, суммарная длительность по наборам, Парето, owner stack).
+(stacked histogram, суммарная длительность по наборам, Парето).
 Остальные строки таблиц — следующие шаги.
 
 Обозначения для отчёта:
@@ -428,7 +428,7 @@ Score всегда показывается вместе с составляющ
 
 | Визуал | Где | Реализация |
 | --- | --- | --- |
-| Stacked bar | Статусы по отчётам, длительности по бакетам, владельцы | `components/charts/StackedBarChart` |
+| Stacked bar | Статусы по отчётам, длительности по бакетам | `components/charts/StackedBarChart` |
 | Column | Возраст падений (аналитика периода) | `components/charts/ColumnChart` |
 | Line | Pass rate и coverage по отчётам | `components/charts/LineChart` |
 | Donut | Lifecycle тестов | `components/charts/DonutChart` |
