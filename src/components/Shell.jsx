@@ -100,7 +100,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
 
   return (
     <Layout className="app-shell">
-      <Sider width={232} collapsedWidth={72} collapsed={sidebarCollapsed} trigger={null} className={`sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+      <Sider id="app-sidebar" width={232} collapsedWidth={72} collapsed={sidebarCollapsed} trigger={null} className={`sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
         <div className="brand"><img src={colorMode === 'light' ? '/reporter-logo-light.svg' : '/reporter-logo.svg'} alt="Репортер автотестов" /></div>
         <Dropdown menu={{ items, selectedKeys: workspaceId != null ? [`workspace-${workspaceId}`] : [] }} trigger={['click']}>
           <div className="workspace" title={sidebarCollapsed ? (current?.name ?? 'Выберите пространство') : undefined}>
@@ -119,6 +119,11 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
           <button className={route.page === 'runs' || route.page === 'launch' || route.page === 'launchAnalytics' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'runs' })} title={sidebarCollapsed ? 'История запусков' : undefined}><ClockCircleOutlined /> <span className="nav-label">История запусков</span></button>
         </nav>
         <div className="sidebar-bottom"><button className={route.page === 'settings' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'settings' })} title={sidebarCollapsed ? 'Настройки' : undefined}><SettingOutlined /> <span className="nav-label">Настройки</span></button></div>
+        <Tooltip title={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} placement="right">
+          <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} aria-expanded={!sidebarCollapsed} aria-controls="app-sidebar">
+            {sidebarCollapsed ? <RightOutlined /> : <LeftOutlined />}
+          </button>
+        </Tooltip>
       </Sider>
       <Layout>
         <Header className="topbar">

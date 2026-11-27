@@ -53,7 +53,7 @@
 | `pages/period-analytics/` | 15 файлов, ~520 | аналитика периода | `PeriodAnalytics.jsx`, `constants.js`, `utils.js`; `components/*` — графики, `PeriodMatrix`, `ReportComparison`, таблицы ошибок/владельцев/наборов, `Hygiene` |
 | `components/charts/` | 10 файлов, ~560 | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart`; общие `chartUtils.js` и `ChartPrimitives.jsx` |
 | `components/MetricCard.jsx` | 11 | плитка KPI | общая для аналитики отчёта и периода |
-| `components/Shell.jsx` | 141 | каркас, workspace switcher, тема | `default Shell` |
+| `components/Shell.jsx` | 148 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
 | `components/PageHeading.jsx` | 16 | заголовок страницы | `default PageHeading` |
 | `components/StatusTag.jsx` | 15 | тег статуса | `default StatusTag` |
 | `components/ReportTables.jsx` | 177 | таблицы наборов/кейсов | `SuiteTable`, `CaseTable`; внутри `getCaseColumns` |
