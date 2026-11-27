@@ -180,7 +180,7 @@ const TESTNG_BUNDLE = [
 const properties = [
   { key: 'reporter.api', value: 'http://localhost:3001', meaning: 'Адрес API без /api на конце.' },
   { key: 'reporter.project', value: 'cwi', meaning: 'Имя проекта (workspace), в который пишутся запуски.' },
-  { key: 'reporter.environment', value: 'DSO', meaning: 'Окружение: circuit формы и environment импорта; должно совпадать с окружением фазы.' },
+  { key: 'reporter.environment', value: 'DSO', meaning: 'Окружение: circuit формы и environment импорта; должно совпадать с окружением периода.' },
   { key: 'reporter.launch', value: 'случайный UUID на JVM', meaning: 'Идентификатор прогона; в CI передавайте номер сборки, чтобы один прогон имел один launchId.' },
   { key: 'reporter.origin', value: 'ci / local (по env CI)', meaning: 'Источник прогона для «Истории запусков»; в CI задайте ci явно, локально можно не задавать.' },
   { key: 'allure.results.directory', value: 'target/allure-results', meaning: 'Каталог результатов Allure, если он нестандартный (например, build/allure-results).' },
@@ -351,7 +351,7 @@ export default function HelpPage({ navigate }) {
         eyebrow="ДОКУМЕНТАЦИЯ"
         title="Как подключить отчёт"
         description="Отправка результатов из тестового проекта: JUnit 5, JUnit 4 и TestNG. Всё, что нужно, — на этой странице: скопируйте код кнопкой и разложите файлы по указанным путям."
-        action={<Button icon={<ArrowLeftOutlined />} onClick={() => navigate({ page: 'phases' })}>К фазам</Button>}
+        action={<Button icon={<ArrowLeftOutlined />} onClick={() => navigate({ page: 'periods' })}>К периодам</Button>}
       />
 
       <Alert
@@ -387,7 +387,7 @@ export default function HelpPage({ navigate }) {
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
           Импорт архива сам регистрирует тест в каталоге. Если проект отправляет только статусы,
-          путь нужно добавить в каталог кнопкой «Собрать из запусков» на странице фазы — иначе
+          путь нужно добавить в каталог кнопкой «Собрать из запусков» на странице периода — иначе
           запуск не попадёт в отчёт.
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
@@ -460,8 +460,8 @@ export default function HelpPage({ navigate }) {
         <CodeBlock title="bash — проверка архива вручную" code={CHECK_CURL} />
         <Paragraph type="secondary" className="help-note">
           Каждый загруженный архив появляется в «Истории запусков» и открывается как отчёт своего
-          прогона. Запуски не видны в отчёте фазы — почти всегда не совпадает{' '}
-          <Text code>environment</Text> (должен совпадать с окружением фазы) или путь не в каталоге.
+          прогона. Запуски не видны в отчёте периода — почти всегда не совпадает{' '}
+          <Text code>environment</Text> (должен совпадать с окружением периода) или путь не в каталоге.
           Остальные ошибки — 429 (чаще 2 импортов в 10 секунд), 400 на zip и лимит 512 МиБ.
         </Paragraph>
       </Card>

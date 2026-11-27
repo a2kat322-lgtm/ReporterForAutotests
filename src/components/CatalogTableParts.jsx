@@ -23,7 +23,7 @@ const staticColumns = [
     render: (caseName, test) => (
       <div className="catalog-test-cell">
         <Text strong>{caseName || test.resultPath}</Text>
-        <div><Text type="secondary" className="phase-id">{test.resultPath}</Text></div>
+        <div><Text type="secondary" className="period-id">{test.resultPath}</Text></div>
       </div>
     ),
   },

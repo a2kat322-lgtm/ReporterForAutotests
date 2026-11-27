@@ -12,7 +12,7 @@ export function formatDate(value, withTime = false) {
 }
 
 /**
- * Calendar dates (`Phase.startedAt`, `Report.startDate`, ...) are stored as
+ * Calendar dates (`Period.startedAt`, `Report.startDate`, ...) are stored as
  * date-only values and read as UTC midnight. Format their UTC date part instead
  * of converting the instant, otherwise a browser west of UTC shows the day
  * before.

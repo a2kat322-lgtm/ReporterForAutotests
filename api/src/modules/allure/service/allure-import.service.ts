@@ -20,7 +20,7 @@ import { readZip, ZipFormatError } from './zip-reader'
 export interface ImportOptions {
   workspaceId?: bigint
   projectName?: string
-  /** `circuit` written to every run; must match the phase environment to appear in reports. */
+  /** `circuit` written to every run; must match the period environment to appear in reports. */
   environment: string
   launchId?: string
   /** Name of the uploaded archive, shown on the «История запусков» page. */

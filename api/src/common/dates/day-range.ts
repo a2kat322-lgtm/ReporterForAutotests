@@ -53,7 +53,7 @@ export function resolveTimeZone(value?: string | null): string {
 }
 
 /**
- * Calendar dates in this application (`Phase.startedAt/endedAt`,
+ * Calendar dates in this application (`Period.startedAt/endedAt`,
  * `Report.startDate/endDate`, harvest ranges) are date-only values without a
  * time zone. `APP_TIME_ZONE` is the zone those calendar days are interpreted
  * in; runs themselves stay absolute instants in `TIMESTAMPTZ`.

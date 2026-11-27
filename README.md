@@ -36,12 +36,12 @@ api/src/
 ├── common/
 │   └── database/                 # shared infrastructure (Drizzle + pg)
 ├── modules/
-│   ├── phases/
+│   ├── periods/
 │   │   ├── controller/           # HTTP endpoints
 │   │   ├── service/              # business rules
 │   │   ├── repository/           # database access
 │   │   ├── dto/                  # request contracts
-│   │   └── phases.module.ts
+│   │   └── periods.module.ts
 │   ├── reports/
 │   │   ├── controller/
 │   │   ├── service/
@@ -91,7 +91,7 @@ Invoke-RestMethod -Method Post `
 Re-uploading the same archive is a no-op (`imported = 0`), and a run already posted by the test-side
 listener is enriched in place instead of duplicated (same `path` + `circuit` + start time ±10 s), so
 the fast per-test channel stays the source of truth and the archive only adds steps and screenshots.
-`environment` becomes the run `circuit` and must match the phase environment. The report page has the
+`environment` becomes the run `circuit` and must match the period environment. The report page has the
 same action: «Импорт allure-results», and a «Детали» button next to every case opens the step tree and
 screenshots. Contract details — [`docs/05-api.md`](docs/05-api.md) and
 [`docs/07-ingestion-and-import.md`](docs/07-ingestion-and-import.md).
@@ -110,13 +110,13 @@ shows the runs of the whole launch.
 
 ## Legacy localStorage import
 
-Legacy data can be imported only when the API process explicitly has `ENABLE_LEGACY_IMPORT=true`. Send the old `{ phases, reports, results }` object to `POST /api/import` with `X-Import-Confirmation: yes`. The import runs in one transaction, maps old phase IDs to database-generated numeric IDs, validates relationships, and uses upserts to avoid duplicates. Existing browser localStorage is not deleted automatically. Keep this endpoint disabled outside a trusted migration window; the API currently has no authentication and must not be exposed publicly.
+Legacy data can be imported only when the API process explicitly has `ENABLE_LEGACY_IMPORT=true`. Send the legacy `{ periods, reports, results }` object to `POST /api/import` with `X-Import-Confirmation: yes`. The import runs in one transaction, maps old period IDs to database-generated numeric IDs, validates relationships, and uses upserts to avoid duplicates. Existing browser localStorage is not deleted automatically. Keep this endpoint disabled outside a trusted migration window; the API currently has no authentication and must not be exposed publicly.
 
 ## API endpoints
 
-- `GET /api/phases`
-- `GET /api/phases/:phaseId`
-- `GET/POST /api/phases/:phaseId/reports`
+- `GET /api/periods`
+- `GET /api/periods/:periodId`
+- `GET/POST /api/periods/:periodId/reports`
 - `GET /api/reports/:reportId`
 - `GET /api/reports/:reportId/results`
 - `POST /api/reports/:reportId/results` (idempotent upsert)

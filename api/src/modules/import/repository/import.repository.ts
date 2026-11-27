@@ -3,9 +3,9 @@ import { and, eq } from 'drizzle-orm'
 import { dateInZone, parseDateOnly, parseDateTime } from '../../../common/dates/day-range'
 import { DatabaseService } from '../../../common/database/database.service'
 import { TestStatus } from '../../../common/database/enums'
-import { phases, reports, testResultDetails, testResults, workspaces } from '../../../common/database/schema'
+import { periods, reports, testResultDetails, testResults, workspaces } from '../../../common/database/schema'
 
-export interface LegacyPhase {
+export interface LegacyPeriod {
   id: unknown
   name?: string
   environment?: string
@@ -15,7 +15,7 @@ export interface LegacyPhase {
 
 export interface LegacyReport {
   id: unknown
-  phaseId?: unknown
+  periodId?: unknown
   name?: string
   author?: string
   createdAt?: string
@@ -31,7 +31,7 @@ export interface LegacyResult {
 }
 
 export interface LegacyImportPayload {
-  phases: LegacyPhase[]
+  periods: LegacyPeriod[]
   reports: LegacyReport[]
   results: LegacyResult[]
 }
@@ -56,45 +56,45 @@ export class ImportRepository {
         ?? (await tx.insert(workspaces).values({ name: 'default', updatedAt: new Date() }).returning())[0]
       const workspaceId = defaultWorkspace.id
 
-      const phaseIds = new Map<unknown, bigint>()
-      for (const phase of body.phases) {
-        const environment = phase?.environment
-        const startedAt = new Date(`${phase?.startedAt}T00:00:00.000Z`)
-        const endedAt = new Date(`${phase?.endedAt}T00:00:00.000Z`)
+      const periodIds = new Map<unknown, bigint>()
+      for (const period of body.periods) {
+        const environment = period?.environment
+        const startedAt = new Date(`${period?.startedAt}T00:00:00.000Z`)
+        const endedAt = new Date(`${period?.endedAt}T00:00:00.000Z`)
         if (
-          !phase?.name
+          !period?.name
           || typeof environment !== 'string'
           || !environment.trim()
           || Number.isNaN(startedAt.valueOf())
           || Number.isNaN(endedAt.valueOf())
           || endedAt < startedAt
         ) {
-          throw new BadRequestException('Invalid legacy phase')
+          throw new BadRequestException('Invalid legacy period')
         }
         const existing = await tx
-          .select({ id: phases.id })
-          .from(phases)
-          .where(and(eq(phases.name, phase.name), eq(phases.startedAt, startedAt), eq(phases.workspaceId, workspaceId)))
+          .select({ id: periods.id })
+          .from(periods)
+          .where(and(eq(periods.name, period.name), eq(periods.startedAt, startedAt), eq(periods.workspaceId, workspaceId)))
           .limit(1)
         const saved = existing[0]
           ?? (await tx
-            .insert(phases)
+            .insert(periods)
             .values({
               workspaceId,
-              name: phase.name,
+              name: period.name,
               environment: environment.trim().toLowerCase(),
               startedAt,
               endedAt,
               updatedAt: new Date(),
             })
             .returning())[0]
-        phaseIds.set(phase.id, saved.id)
+        periodIds.set(period.id, saved.id)
       }
 
       const reportIds = new Map<unknown, { id: bigint; createdAt: Date }>()
       for (const report of body.reports) {
-        const phaseId = phaseIds.get(report.phaseId)
-        if (!phaseId || !report.name) throw new BadRequestException('Legacy report references an unknown phase')
+        const periodId = periodIds.get(report.periodId)
+        if (!periodId || !report.name) throw new BadRequestException('Legacy report references an unknown period')
         const createdAt = (report.createdAt ? parseDateTime(report.createdAt) : null) ?? new Date()
         // A legacy report is dated by the calendar day it was created on in the
         // application time zone, not by the UTC day of the timestamp.
@@ -103,13 +103,13 @@ export class ImportRepository {
         const existing = await tx
           .select({ id: reports.id, createdAt: reports.createdAt })
           .from(reports)
-          .where(and(eq(reports.phaseId, phaseId), eq(reports.name, report.name)))
+          .where(and(eq(reports.periodId, periodId), eq(reports.name, report.name)))
           .limit(1)
         const saved = existing[0]
           ?? (await tx
             .insert(reports)
             .values({
-              phaseId,
+              periodId,
               name: report.name,
               author: report.author || 'Imported',
               createdAt,
@@ -168,7 +168,7 @@ export class ImportRepository {
         importedResults += 1
       }
 
-      return { imported: true, phases: phaseIds.size, reports: reportIds.size, results: importedResults, skippedResults }
+      return { imported: true, periods: periodIds.size, reports: reportIds.size, results: importedResults, skippedResults }
     })
   }
 }

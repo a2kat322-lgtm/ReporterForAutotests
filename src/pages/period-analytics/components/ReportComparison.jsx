@@ -13,7 +13,7 @@ const columns = [
     width: 180,
     fixed: 'left',
     render: (_, row) => (
-      <div className="phase-report-cell">
+      <div className="period-report-cell">
         <Text strong>{row.name}</Text>
         <Text type="secondary">{formatDateOnly(row.startDate)} — {formatDateOnly(row.endDate)}</Text>
       </div>
@@ -36,10 +36,10 @@ const columns = [
 
 const scroll = { x: 1120 }
 
-export default function ReportComparison({ reports, phase, navigate }) {
+export default function ReportComparison({ reports, period, navigate }) {
   return (
     <Table
-      className="phase-comparison-table"
+      className="period-comparison-table"
       rowKey="reportId"
       size="small"
       columns={columns}
@@ -49,9 +49,9 @@ export default function ReportComparison({ reports, phase, navigate }) {
       onRow={(row) => ({
         onClick: () => navigate({
           page: 'analytics',
-          phaseId: phase.id,
+          periodId: period.id,
           reportId: row.reportId,
-          phase,
+          period,
           report: { id: row.reportId, name: row.name, startDate: row.startDate, endDate: row.endDate },
         }),
       })}

@@ -2,7 +2,7 @@ import { IsDateString, IsInt, IsString, Matches, MaxLength, MinLength } from 'cl
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-export class CreatePhaseDto {
+export class CreatePeriodDto {
   @IsInt()
   workspaceId: number
 

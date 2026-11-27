@@ -29,12 +29,12 @@ function getRoute() {
     try { launchId = decodeURIComponent(launchId) } catch { /* keep the raw segment */ }
     return { page: 'launch', launchId }
   }
-  const match = pathname.match(/^\/phase\/(\d+)(?:\/analytics|\/report\/(\d+)(?:\/analytics)?)?\/?$/)
-  if (!match) return { page: 'phases' }
+  const match = pathname.match(/^\/period\/(\d+)(?:\/analytics|\/report\/(\d+)(?:\/analytics)?)?\/?$/)
+  if (!match) return { page: 'periods' }
   const isAnalytics = pathname.includes('/analytics')
-  if (match[2]) return { page: isAnalytics ? 'analytics' : 'report', phaseId: Number(match[1]), reportId: Number(match[2]) }
-  if (isAnalytics) return { page: 'phaseAnalytics', phaseId: Number(match[1]) }
-  return { page: 'reports', phaseId: Number(match[1]) }
+  if (match[2]) return { page: isAnalytics ? 'analytics' : 'report', periodId: Number(match[1]), reportId: Number(match[2]) }
+  if (isAnalytics) return { page: 'periodAnalytics', periodId: Number(match[1]) }
+  return { page: 'reports', periodId: Number(match[1]) }
 }
 
 function getPath(route) {
@@ -43,16 +43,16 @@ function getPath(route) {
   if (route.page === 'runs') return '/runs'
   if (route.page === 'launchAnalytics') return `/runs/${encodeURIComponent(route.launchId || route.launch.id)}/analytics`
   if (route.page === 'launch') return `/runs/${encodeURIComponent(route.launchId)}`
-  if (route.page === 'phaseAnalytics') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}/analytics`
-  if (route.page === 'reports') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}`
-  if (route.page === 'report' || route.page === 'analytics') return `/phase/${encodeURIComponent(route.phaseId || route.phase.id)}/report/${encodeURIComponent(route.reportId || route.report.id)}${route.page === 'analytics' ? '/analytics' : ''}`
+  if (route.page === 'periodAnalytics') return `/period/${encodeURIComponent(route.periodId || route.period.id)}/analytics`
+  if (route.page === 'reports') return `/period/${encodeURIComponent(route.periodId || route.period.id)}`
+  if (route.page === 'report' || route.page === 'analytics') return `/period/${encodeURIComponent(route.periodId || route.period.id)}/report/${encodeURIComponent(route.reportId || route.report.id)}${route.page === 'analytics' ? '/analytics' : ''}`
   return '/'
 }
 
 // Hoisted so the object identity only changes when the theme actually flips;
 // ConfigProvider compares its theme prop by reference.
-const lightTokens = { colorPrimary: '#7c3aed', colorBgBase: '#f5f6fa', colorBgContainer: '#ffffff', colorBorder: '#e5e7eb', colorText: '#20212a', colorTextSecondary: '#737684', borderRadius: 10, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
-const darkTokens = { colorPrimary: '#8b5cf6', colorBgBase: '#0f1015', colorBgContainer: '#171820', colorBorder: '#292b38', borderRadius: 10, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
+const lightTokens = { colorPrimary: '#7c3aed', colorBgBase: '#f5f6fa', colorBgContainer: '#ffffff', colorBorder: '#e5e7eb', colorText: '#20212a', colorTextSecondary: '#737684', borderRadius: 10, fontSize: 16, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
+const darkTokens = { colorPrimary: '#8b5cf6', colorBgBase: '#0f1015', colorBgContainer: '#171820', colorBorder: '#292b38', borderRadius: 10, fontSize: 16, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
 
 function getInitialTheme() {
   try { return localStorage.getItem('reporter-for-autotests-theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' }
@@ -83,7 +83,7 @@ export default function App() {
   const selectWorkspace = useCallback((id) => {
     setWorkspaceId(id == null ? null : Number(id))
     try { localStorage.setItem('reporter-for-autotests-workspace', id == null ? '' : String(id)) } catch { /* Storage may be unavailable. */ }
-    navigate({ page: 'phases' })
+    navigate({ page: 'periods' })
   }, [navigate])
 
   const isLight = colorMode === 'light'

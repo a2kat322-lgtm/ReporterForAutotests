@@ -709,7 +709,7 @@ npm run storage:compact:apply    # VACUUM (FULL, ANALYZE) "TestResultDetail" и 
 ```
 
 Скрипт берёт `DATABASE_URL` из `api/.env` и печатает размеры до и после. Переписываются две
-таблицы результатов (heap, TOAST и индексы); каталог, фазы, отчёты и маленькая `AllureLaunch`
+таблицы результатов (heap, TOAST и индексы); каталог, периоды, отчёты и маленькая `AllureLaunch`
 не затрагиваются.
 
 Что важно знать:
@@ -800,7 +800,7 @@ sudo mv /var/www/reporter.prev /var/www/reporter
 | `502 Bad Gateway` | API не слушает `127.0.0.1:3001`. Проверьте `systemctl status reporter-api`, `ss -ltnp \| grep 3001`, `API_HOST`, `API_PORT`. |
 | API не стартует: `ECONNREFUSED …:5432` | Неверный `DATABASE_URL`, БД не запущена, порт закрыт. Проверьте `docker compose ps`, `pg_isready`, используйте `127.0.0.1` вместо `localhost`. |
 | `password authentication failed` | Неверный пароль или спецсимволы не URL-encoded в `DATABASE_URL`. |
-| `404` при обновлении страницы `/phase/1` | Нет SPA-fallback: `try_files $uri $uri/ /index.html;` в `location /`. |
+| `404` при обновлении страницы `/period/1` | Нет SPA-fallback: `try_files $uri $uri/ /index.html;` в `location /`. |
 | Пустая страница / запросы на `localhost:3001` | Фронтенд собран без `VITE_API_URL`. Пересоберите: `VITE_API_URL=https://<домен> npm run build`. |
 | CORS-ошибка в консоли | `CORS_ORIGIN` не совпадает с origin (схема, домен, порт). Для same-origin через Nginx CORS не нужен, но значение должно быть корректным. |
 | `429 Too Many Requests` у всех пользователей | Включён ли `TRUST_PROXY=true`? Проверьте заголовок `X-Forwarded-For` в Nginx. |

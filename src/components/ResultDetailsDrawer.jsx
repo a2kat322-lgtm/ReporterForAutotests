@@ -183,7 +183,7 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
           <div className="result-detail-header">
             <StatusTag status={details.status} />
             <Title level={4} className="result-detail-title">{details.caseName || details.path}</Title>
-            <Text type="secondary" className="phase-id">{details.path}</Text>
+            <Text type="secondary" className="period-id">{details.path}</Text>
           </div>
 
           <Descriptions size="small" column={2} className="result-detail-meta">

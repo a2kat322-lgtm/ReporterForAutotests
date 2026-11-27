@@ -7,7 +7,7 @@ import { formatCount } from '../utils/format'
 const { Header, Sider, Content } = Layout
 const { Text } = Typography
 
-const pageTitles = { phases: 'Тестовые фазы', runs: 'История запусков', launchAnalytics: 'Аналитика прогона', help: 'Как подключить отчёт', settings: 'Настройки' }
+const pageTitles = { periods: 'Тестовые периоды', runs: 'История запусков', launchAnalytics: 'Аналитика прогона', help: 'Как подключить отчёт', settings: 'Настройки' }
 
 export default function Shell({ children, route, navigate, colorMode, onToggleTheme, workspaces, workspaceId, onSelectWorkspace, onReloadWorkspaces }) {
   const { message, modal } = App.useApp()
@@ -31,7 +31,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
   const confirmRemove = (workspace) => {
     modal.confirm({
       title: `Удалить пространство «${workspace.name}»?`,
-      content: 'Все фазы, отчёты, каталог тестов, история загрузок и запуски этого пространства будут удалены вместе с детальными результатами (шаги, вложения, параметры) — безвозвратно.',
+      content: 'Все периоды, отчёты, каталог тестов, история загрузок и запуски этого пространства будут удалены вместе с детальными результатами (шаги, вложения, параметры) — безвозвратно.',
       okText: 'Удалить',
       okButtonProps: { danger: true },
       cancelText: 'Отмена',
@@ -114,26 +114,18 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
         </Dropdown>
         <div className="nav-section-label">Рабочее пространство</div>
         <nav className="nav-list" aria-label="Навигация по рабочему пространству" title={sidebarCollapsed ? 'Рабочее пространство' : undefined}>
-          <button className={route.page === 'phases' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'phases' })} title={sidebarCollapsed ? 'Тестовые фазы' : undefined}><FolderOpenOutlined /> <span className="nav-label">Тестовые фазы</span></button>
+          <button className={route.page === 'periods' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'periods' })} title={sidebarCollapsed ? 'Тестовые периоды' : undefined}><FolderOpenOutlined /> <span className="nav-label">Тестовые периоды</span></button>
           <button className="nav-item muted" disabled aria-disabled="true" title={sidebarCollapsed ? 'Тестовые наборы — Скоро' : undefined}><CodeOutlined /> <span className="nav-label">Тестовые наборы</span> <span className="soon">Скоро</span></button>
           <button className={route.page === 'runs' || route.page === 'launch' || route.page === 'launchAnalytics' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'runs' })} title={sidebarCollapsed ? 'История запусков' : undefined}><ClockCircleOutlined /> <span className="nav-label">История запусков</span></button>
         </nav>
         <div className="sidebar-bottom"><button className={route.page === 'settings' ? 'nav-item active' : 'nav-item'} onClick={() => navigate({ page: 'settings' })} title={sidebarCollapsed ? 'Настройки' : undefined}><SettingOutlined /> <span className="nav-label">Настройки</span></button></div>
-        <Tooltip title={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} placement="right">
-          <button className="sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'}>
-            {sidebarCollapsed ? <RightOutlined /> : <LeftOutlined />}
-          </button>
-        </Tooltip>
       </Sider>
       <Layout>
         <Header className="topbar">
           <div className="topbar-left">
-            <Tooltip title={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'}>
-              <Button type="text" className="topbar-sidebar-toggle" icon={sidebarCollapsed ? <RightOutlined /> : <LeftOutlined />} aria-label={sidebarCollapsed ? 'Развернуть боковую панель' : 'Свернуть боковую панель'} onClick={toggleSidebar} />
-            </Tooltip>
             <span className="breadcrumb-muted">Рабочее пространство</span>
             <RightOutlined />
-            <span>{pageTitles[route.page] ?? route.launch?.fileName ?? route.phase?.name ?? route.report?.name ?? (route.page === 'launch' ? 'Прогон' : null)}</span>
+            <span>{pageTitles[route.page] ?? route.launch?.fileName ?? route.period?.name ?? route.report?.name ?? (route.page === 'launch' ? 'Прогон' : null)}</span>
           </div>
           <Space>
             <Tooltip title={colorMode === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}><Switch checked={colorMode === 'light'} onChange={onToggleTheme} checkedChildren={<BulbOutlined />} unCheckedChildren={<MoonOutlined />} aria-label="Переключить тему" /></Tooltip>

@@ -88,7 +88,7 @@ const getCaseColumns = (reload, onOpenDetails) => [
           {Array.isArray(test.attempts) && test.attempts.length > 1
             ? <Tag color="gold" style={{ marginLeft: 8 }}>повторов: {test.attempts.length - 1}</Tag>
             : null}
-          <div><Text type="secondary" className="phase-id">{test.path}</Text></div>
+          <div><Text type="secondary" className="period-id">{test.path}</Text></div>
           {test.message ? (
             <Popover
               title="Сообщение об ошибке"

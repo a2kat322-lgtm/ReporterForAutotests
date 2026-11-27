@@ -2,7 +2,7 @@ import { IsDateString, IsOptional, IsString, Matches, MaxLength, MinLength } fro
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
-export class UpdatePhaseDto {
+export class UpdatePeriodDto {
   @IsOptional()
   @IsString()
   @MinLength(1)

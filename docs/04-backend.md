@@ -49,7 +49,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 - `ConfigModule` (глобальный);
 - `ThrottlerModule` с двумя окнами: `short` — 10 запросов/сек, `long` — 300/мин;
 - `DatabaseModule` (глобальный, экспортирует `DatabaseService` и схему Drizzle);
-- `PhasesModule`, `ReportsModule`, `ResultsModule`, `TestsModule`, `WorkspacesModule`, `ImportModule`,
+- `PeriodsModule`, `ReportsModule`, `ResultsModule`, `TestsModule`, `WorkspacesModule`, `ImportModule`,
   `AllureModule`, `LaunchesModule`, `StorageModule`;
 - глобальный guard `ThrottlerGuard`.
 
@@ -58,11 +58,11 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 | Модуль | Controllers | Providers | Экспортирует | Импортирует |
 | --- | --- | --- | --- | --- |
 | `workspaces` | `WorkspacesController` | `WorkspacesService`, `WorkspacesRepository` | `WorkspacesService` | — |
-| `phases` | `PhasesController` | `PhasesService`, `PhasesRepository` | `PhasesService` | — |
-| `reports` | `PhaseReportsController`, `ReportsController` | `ReportsService`, `ReportsRepository` | — | `PhasesModule`, `ResultsModule`, `TestsModule` |
+| `periods` | `PeriodsController` | `PeriodsService`, `PeriodsRepository` | `PeriodsService` | — |
+| `reports` | `PeriodReportsController`, `ReportsController` | `ReportsService`, `ReportsRepository` | — | `PeriodsModule`, `ResultsModule`, `TestsModule` |
 | `results` | `ResultsController` | `ResultsService`, `ResultsRepository` | `ResultsService`, `ResultsRepository` | `WorkspacesModule` |
 | `tests` | `TestsController` | `TestsService`, `TestsRepository` | `TestsService`, `TestsRepository` | `ResultsModule` |
-| `analytics` | `PhaseAnalyticsController` | `PhaseAnalyticsService` | — | `PhasesModule`, `ReportsModule`, `ResultsModule`, `TestsModule` |
+| `analytics` | `PeriodAnalyticsController` | `PeriodAnalyticsService` | — | `PeriodsModule`, `ReportsModule`, `ResultsModule`, `TestsModule` |
 | `allure` | `AllureController`, `AttachmentController` | `AllureImportService`, `AttachmentStorageService`, `AllureRepository` | `AttachmentStorageService` | `WorkspacesModule`, `TestsModule`, `LaunchesModule` |
 | `launches` | `LaunchesController` | `LaunchesService`, `LaunchesRepository` | `LaunchesRepository` | `ResultsModule` |
 | `storage` | `StorageController` | `StorageService`, `StorageRepository` | — | `WorkspacesModule`, `AllureModule` |
@@ -75,12 +75,12 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 ### Controller
 
 Только HTTP: декораторы маршрутов, извлечение параметров, вызов сервиса. Числовые path-параметры
-проходят через `ParseBigIntPipe`. Пример — `phases.controller.ts`:
+проходят через `ParseBigIntPipe`. Пример — `periods.controller.ts`:
 
 ```ts
-@Get(':phaseId')
-findById(@Param('phaseId', ParseBigIntPipe) phaseId: bigint) {
-  return this.phasesService.findById(phaseId)
+@Get(':periodId')
+findById(@Param('periodId', ParseBigIntPipe) periodId: bigint) {
+  return this.periodsService.findById(periodId)
 }
 ```
 
@@ -91,12 +91,12 @@ Query-параметры `workspaceId` парсятся вручную чере�
 Бизнес-правила и оркестрация: проверка дат, канонизация строк, преобразование ошибок БД в HTTP,
 вычисления отчёта. Примеры:
 
-- `PhasesService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
-- `PhasesService.update` — частичное обновление: берёт сохранённые значения для пропущенных полей,
+- `PeriodsService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
+- `PeriodsService.update` — частичное обновление: берёт сохранённые значения для пропущенных полей,
   проверяет итоговый период и запрещает сокращать его за пределы окон существующих отчётов.
-- `ReportsService.createForPhase` проверяет, что окно отчёта лежит внутри периода фазы.
+- `ReportsService.createForPeriod` проверяет, что окно отчёта лежит внутри периода.
 - `ReportsService.update` повторяет те же проверки для нового окна отчёта; `P2002` по
-  `UNIQUE(phaseId, name)` транслируется в `409`, `P2025` — в `404`.
+  `UNIQUE(periodId, name)` транслируется в `409`, `P2025` — в `404`.
 - `TestsService.create` делает upsert по `(workspaceId, resultPath)`.
 - `ResultsService.normalize` вручную валидирует внешний контракт.
 
@@ -113,8 +113,8 @@ DTO — классы `class-validator`; глобальный pipe включён
 | DTO | Где | Поля |
 | --- | --- | --- |
 | `CreateWorkspaceDto` | workspaces | `name`: 1–200, regex `^[a-z0-9][a-z0-9 ._\-]*$` |
-| `CreatePhaseDto` | phases | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` |
-| `UpdatePhaseDto` | phases | те же поля, кроме `workspaceId`, все опциональные (частичное обновление) |
+| `CreatePeriodDto` | periods | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` |
+| `UpdatePeriodDto` | periods | те же поля, кроме `workspaceId`, все опциональные (частичное обновление) |
 | `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` |
 | `UpdateReportDto` | reports | `name?`, `startDate?/endDate?` — любое подмножество DTO создания |
 | `UpdateResultFeedbackDto` | reports | `failureReason?: ≤120`, `failureComment?: ≤5000` |
@@ -147,7 +147,7 @@ DTO — классы `class-validator`; глобальный pipe включён
 | Сущность не найдена | `404` (`NotFoundException`) |
 | `RecordNotFoundError` (update/delete не нашли строку) | `404` |
 | SQLSTATE `23505` при создании workspace | повторный поиск по имени, затем успешный ответ |
-| SQLSTATE `23505` при создании/обновлении отчёта (имя занято в фазе) | `409` |
+| SQLSTATE `23505` при создании/обновлении отчёта (имя занято в периоде) | `409` |
 | Неверные бизнес-правила (даты, статус, обратная связь) | `400` |
 | Превышен rate limit | `429` |
 | Невалидный `workspaceId` в query | `500` — `BigInt('abc')` бросает исключение (см. нюансы) |
@@ -194,7 +194,7 @@ ORDER BY "startDate" DESC
 | Потребитель | Запрос | Что читает |
 | --- | --- | --- |
 | Строка отчёта | `findMessagesByIds` | сообщение только выбранного и последнего запуска пути (≤2 на путь) |
-| Аналитика фазы | `findFailureMessages` | сообщения только `failed`/`broken` в окне (подписи ошибок и счётчик `missingMessageRuns`) |
+| Аналитика периода | `findFailureMessages` | сообщения только `failed`/`broken` в окне (подписи ошибок и счётчик `missingMessageRuns`) |
 | Детали запуска | `findById` | вся `TestResultDetail` для одной строки |
 | Счётчик `hygiene.totalRuns`/`wrongCircuitRuns` | `countRunsCoveringWindow` | `count(*)`, строки других контуров не грузятся |
 
@@ -202,7 +202,7 @@ ORDER BY "startDate" DESC
 
 `ReportsService.findResults`:
 
-1. Загружает отчёт с фазой.
+1. Загружает отчёт с периодом.
 2. Параллельно: каталог для окружения (`findForEnvironment`) и запуски за окно.
 3. Складывает запуски в `Map<path, run>` по правилу: первый (самый поздний) запуск, но если текущий
    не `passed`, а новый `passed` — заменяет. Итог: **последний успешный запуск в окне**, иначе
@@ -241,12 +241,12 @@ ORDER BY "startDate" DESC
 `ImportRepository.executeImport` выполняет всё в одной транзакции:
 
 1. Находит/создаёт workspace `default` (legacy-данные не содержат проекта).
-2. Фазы: валидирует имя/окружение/даты, дедуплицирует по `(name, startedAt, workspaceId)`.
-3. Отчёты: дедуплицирует по `(phaseId, name)`, `startDate = endDate = дата createdAt` в `APP_TIME_ZONE`.
+2. Периоды: валидирует имя/окружение/даты, дедуплицирует по `(name, startedAt, workspaceId)`.
+3. Отчёты: дедуплицирует по `(periodId, name)`, `startDate = endDate = дата createdAt` в `APP_TIME_ZONE`.
 4. Запуски: пропускает строки без `automatedTestId`, с неизвестным статусом (включая legacy
    `running`) и дубликаты `(path, startDate)`; создаёт `TestResult` с `projectName = 'default'`.
 
-Возвращает `{ imported, phases, reports, results, skippedResults }`.
+Возвращает `{ imported, periods, reports, results, skippedResults }`.
 
 ## Тесты и качество
 
@@ -257,7 +257,7 @@ ORDER BY "startDate" DESC
 
 ## Нюансы и известные проблемы
 
-- **`BigInt()` без pipe в query**: `GET /phases?workspaceId=abc`, `GET /tests?workspaceId=abc` и
+- **`BigInt()` без pipe в query**: `GET /periods?workspaceId=abc`, `GET /tests?workspaceId=abc` и
   `POST /tests/harvest?workspaceId=abc` возвращают `500`, а не `400`. Для path-параметров такой
   проблемы нет — там `ParseBigIntPipe`.
 - **Harvest без `environment`**: сервис передаёт пустую строку в `harvestBatch`, а CHECK-ограничение
@@ -268,7 +268,7 @@ ORDER BY "startDate" DESC
   это `400`.
 - **`CreateReportDto.name` без `MaxLength`**: значение длиннее 200 символов приведёт к ошибке БД
   (`VarChar(200)`), а не к `400`.
-- **Неиспользуемый код**: `TestsRepository.addEnvironment`, `ReportsRepository.findPhaseWithReports`,
+- **Неиспользуемый код**: `TestsRepository.addEnvironment`, `ReportsRepository.findPeriodWithReports`,
   `TestsService.findAll`, `ImportService` (используется только через контроллер) — кандидаты на
   удаление.
 - **`ImportService` использует `ConfigType`** и `appConfig.KEY` — при добавлении новых настроек

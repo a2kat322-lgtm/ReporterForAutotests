@@ -111,8 +111,8 @@ export default function RunsHistoryPage({ data, navigate, reload, workspaceId })
               <Tag color={(runOriginMeta[launch.origin] ?? runOriginMeta.unknown).color}>
                 {(runOriginMeta[launch.origin] ?? runOriginMeta.unknown).label}
               </Tag>
-              <Text type="secondary" className="phase-id">{launch.projectName}</Text>
-              <Tooltip title={launch.id}><Text type="secondary" className="phase-id">ID {shortId(launch.id)}</Text></Tooltip>
+              <Text type="secondary" className="period-id">{launch.projectName}</Text>
+              <Tooltip title={launch.id}><Text type="secondary" className="period-id">ID {shortId(launch.id)}</Text></Tooltip>
               {launch.warnings.length ? (
                 <Tooltip title={`Предупреждений: ${launch.warnings.length}. Первое: ${launch.warnings[0]}`}>
                   <Tag color="warning" icon={<WarningOutlined />}>{launch.warnings.length}</Tag>
@@ -140,7 +140,7 @@ export default function RunsHistoryPage({ data, navigate, reload, workspaceId })
       render: (_, launch) => (
         <div>
           <Text>{formatDate(launch.createdAt, true)}</Text>
-          <Text type="secondary" className="phase-id">
+          <Text type="secondary" className="period-id">
             новых {launch.imported}
             {launch.enriched ? ` · дополнено ${launch.enriched}` : ''}
             {launch.duplicates ? ` · дубликатов ${launch.duplicates}` : ''}
@@ -161,7 +161,6 @@ export default function RunsHistoryPage({ data, navigate, reload, workspaceId })
               onClick={(event) => { event.stopPropagation(); navigate({ page: 'launchAnalytics', launchId: launch.id }) }}
             />
           </Tooltip>
-          <Button type="text" icon={<RightOutlined />} aria-label="Открыть отчёт прогона" />
         </Space>
       ),
     },
@@ -225,7 +224,7 @@ export default function RunsHistoryPage({ data, navigate, reload, workspaceId })
       <AllureUploadModal
         open={uploadOpen}
         workspaceId={workspaceId}
-        // The archive circuit must match the phase environment; a run uploaded
+        // The archive circuit must match the period environment; a run uploaded
         // while the list is filtered by environment continues that filter.
         environment={environment ?? ''}
         environmentSuggestions={environmentValues}

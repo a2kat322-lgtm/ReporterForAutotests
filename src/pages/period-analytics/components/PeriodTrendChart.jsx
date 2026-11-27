@@ -3,7 +3,7 @@ import { LineChart } from '../../../components/charts'
 
 const { Text } = Typography
 
-export default function PhaseTrendChart({ reports }) {
+export default function PeriodTrendChart({ reports }) {
   const data = reports.flatMap((report) => [
     { report: report.name, metric: 'Pass rate', value: Math.round(report.passRate * 100) },
     { report: report.name, metric: 'Coverage', value: Math.round(report.coverage * 100) },
@@ -25,7 +25,7 @@ export default function PhaseTrendChart({ reports }) {
           yMax={100}
           valueFormatter={(value) => `${value}%`}
         />
-      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В фазе ещё нет отчётов" />}
+      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В периоде ещё нет отчётов" />}
     </Card>
   )
 }

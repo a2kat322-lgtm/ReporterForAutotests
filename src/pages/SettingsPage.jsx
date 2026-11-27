@@ -39,7 +39,7 @@ export default function SettingsPage({ workspaces = [], workspaceId }) {
           className="settings-note"
           type="info"
           showIcon
-          message="Вид применяется к отчёту фазы и к отчёту прогона из истории запусков."
+          message="Вид применяется к отчёту периода и к отчёту прогона из истории запусков."
           description="Если что-то выглядит не так, выключите тумблер — обычная таблица останется без изменений."
         />
       </Card>

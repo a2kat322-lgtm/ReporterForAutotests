@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common'
-import { PhasesModule } from '../phases/phases.module'
+import { PeriodsModule } from '../periods/periods.module'
 import { ReportsModule } from '../reports/reports.module'
 import { ResultsModule } from '../results/results.module'
 import { TestsModule } from '../tests/tests.module'
-import { PhaseAnalyticsController } from './controller/phase-analytics.controller'
-import { PhaseAnalyticsService } from './service/phase-analytics.service'
+import { PeriodAnalyticsController } from './controller/period-analytics.controller'
+import { PeriodAnalyticsService } from './service/period-analytics.service'
 
 @Module({
-  imports: [PhasesModule, ReportsModule, ResultsModule, TestsModule],
-  controllers: [PhaseAnalyticsController],
-  providers: [PhaseAnalyticsService],
+  imports: [PeriodsModule, ReportsModule, ResultsModule, TestsModule],
+  controllers: [PeriodAnalyticsController],
+  providers: [PeriodAnalyticsService],
 })
 export class AnalyticsModule {}

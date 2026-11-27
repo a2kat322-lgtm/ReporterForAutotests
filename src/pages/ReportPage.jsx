@@ -9,27 +9,27 @@ import { formatDateOnly } from '../utils/format'
 
 const { Title, Text } = Typography
 
-export default function ReportPage({ data, phase, report, navigate, reload }) {
+export default function ReportPage({ data, period, report, navigate, reload }) {
   const [detailsId, setDetailsId] = useState(null)
   const [uploadOpen, setUploadOpen] = useState(false)
 
   return (
     <>
-      <div className="back-link" onClick={() => navigate({ page: 'reports', phaseId: phase.id, phase })}><ArrowLeftOutlined /> Назад к {phase.name}</div>
+      <div className="back-link" onClick={() => navigate({ page: 'reports', periodId: period.id, period })}><ArrowLeftOutlined /> Назад к {period.name}</div>
       <div className="report-header">
         <div>
           <Text className="eyebrow">ОТЧЁТ · {formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)} · дни в {APP_TIME_ZONE}</Text>
           <Title level={1}>{report.name}</Title>
           <Space>
-            <Tag color={envColors[phase.environment]}>{phase.environment}</Tag>
-            <Text type="secondary">{phase.name}</Text>
+            <Tag color={envColors[period.environment]}>{period.environment}</Tag>
+            <Text type="secondary">{period.name}</Text>
             <span className="dot-separator">·</span>
             <Text type="secondary">Создал {report.author}</Text>
           </Space>
         </div>
         <Space>
           <Button icon={<UploadOutlined />} onClick={() => setUploadOpen(true)}>Импорт allure-results</Button>
-          <Button icon={<BarChartOutlined />} onClick={() => navigate({ page: 'analytics', phaseId: phase.id, reportId: report.id, phase, report })}>Открыть аналитику</Button>
+          <Button icon={<BarChartOutlined />} onClick={() => navigate({ page: 'analytics', periodId: period.id, reportId: report.id, period, report })}>Открыть аналитику</Button>
           <Button icon={<ReloadOutlined />} onClick={reload}>Обновить результаты</Button>
         </Space>
       </div>
@@ -37,8 +37,8 @@ export default function ReportPage({ data, phase, report, navigate, reload }) {
 
       <AllureUploadModal
         open={uploadOpen}
-        workspaceId={phase.workspaceId}
-        environment={phase.environment}
+        workspaceId={period.workspaceId}
+        environment={period.environment}
         onClose={() => setUploadOpen(false)}
         onImported={reload}
       />

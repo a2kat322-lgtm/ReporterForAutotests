@@ -1,9 +1,9 @@
 import { AutomatedTest } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
-import { FailureAgeBucket, PhaseFailureAging } from '../../dto/analytics.types'
+import { FailureAgeBucket, PeriodFailureAging } from '../../dto/analytics.types'
 import { isFailure, percentile } from './analytics.utils'
 
-export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], phaseEnd: Date): PhaseFailureAging {
+export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], periodEnd: Date): PeriodFailureAging {
   const runsByPath = new Map<string, RunSummary[]>()
   for (const run of runs) {
     const bucket = runsByPath.get(run.path)
@@ -36,7 +36,7 @@ export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], 
         if (run.status === 'passed') break
         if (isFailure(run.status)) streakStart = run
       }
-      const ageDays = Math.max(0, phaseEnd.valueOf() - streakStart.startDate.valueOf()) / 86_400_000
+      const ageDays = Math.max(0, periodEnd.valueOf() - streakStart.startDate.valueOf()) / 86_400_000
       const bucketIndex = definitions.findIndex((definition) => ageDays < definition.maxDays)
       counts[bucketIndex < 0 ? counts.length - 1 : bucketIndex] += 1
     }

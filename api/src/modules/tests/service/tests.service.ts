@@ -20,7 +20,7 @@ export class TestsService {
 
   /**
    * Catalog scoped to one workspace (and optionally one environment): a test belongs
-   * to a phase's environment when it is explicitly assigned to it via
+   * to a period's environment when it is explicitly assigned to it via
    * `AutomatedTestEnvironment` (Harvest). Blank environment falls back to the workspace catalog.
    */
   async findForEnvironment(environment?: string, workspaceId?: bigint) {
@@ -64,7 +64,7 @@ export class TestsService {
   /**
    * Registers catalog entries for distinct paths seen within the selected period.
    * When `environment` is supplied, only runs whose circuit matches it are considered,
-   * so harvested tests stay scoped to the environment of the phase that opened the catalog.
+   * so harvested tests stay scoped to the environment of the period that opened the catalog.
    */
   async harvestFromResults(startDateValue?: string, endDateValue?: string, environment?: string, workspaceIdValue?: string) {
     if (Boolean(startDateValue) !== Boolean(endDateValue)) {

@@ -1,11 +1,11 @@
 import { Report } from '../../../../common/database/schema'
 import { RunSummaryWithMessage } from '../../../results/dto/run-summary'
 import { dateInZone } from '../../../../common/dates/day-range'
-import { PhaseHygiene } from '../../dto/analytics.types'
+import { PeriodHygiene } from '../../dto/analytics.types'
 import { isFailure } from './analytics.utils'
 
 /**
- * `windowRuns` is the number of runs of every circuit in the phase window. Runs
+ * `windowRuns` is the number of runs of every circuit in the period window. Runs
  * of other environments are never loaded — only counted — so the counters that
  * describe them are derived from that number.
  */
@@ -14,7 +14,7 @@ export function buildHygiene(
   environmentRuns: RunSummaryWithMessage[],
   catalogPaths: Set<string>,
   reports: Report[],
-): PhaseHygiene {
+): PeriodHygiene {
   const uncatalogued = environmentRuns.filter((run) => !catalogPaths.has(run.path))
   const uncataloguedPaths = new Set(uncatalogued.map((run) => run.path))
 

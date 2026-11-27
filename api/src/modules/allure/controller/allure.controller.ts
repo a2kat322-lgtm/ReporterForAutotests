@@ -20,8 +20,8 @@ export class AllureController {
    * or a `fetch` with `Content-Type: application/zip` — because Allure archives
    * are a plain file tree and a multipart parser would add nothing.
    *
-   * `environment` becomes the run `circuit`: it must match the phase
-   * environment, otherwise the runs will not appear in that phase's reports.
+   * `environment` becomes the run `circuit`: it must match the period
+   * environment, otherwise the runs will not appear in that period's reports.
    */
   @Post('import')
   @Throttle({ short: { limit: 2, ttl: 10_000 }, long: { limit: 30, ttl: 60_000 } })
@@ -29,7 +29,7 @@ export class AllureController {
     const environment = firstQuery(query.environment)
     if (!environment) {
       throw new BadRequestException(
-        'environment query parameter is required; it is stored as the run circuit and compared with the phase environment',
+        'environment query parameter is required; it is stored as the run circuit and compared with the period environment',
       )
     }
 

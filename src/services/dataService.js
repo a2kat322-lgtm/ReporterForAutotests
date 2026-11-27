@@ -13,43 +13,43 @@ async function request(path, options = {}) {
   return payload
 }
 
-export async function getData(route = { page: 'phases' }) {
+export async function getData(route = { page: 'periods' }) {
   // Static pages must not call the API for data they never show.
-  if (route.page === 'help' || route.page === 'settings') return { phases: [], reports: [], results: [] }
+  if (route.page === 'help' || route.page === 'settings') return { periods: [], reports: [], results: [] }
   const workspaceId = route.workspaceId
   const params = workspaceId != null ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''
-  if (route.page === 'phases') {
-    const phases = await request(`/phases${params}`)
-    return { phases, reports: [], results: [] }
+  if (route.page === 'periods') {
+    const periods = await request(`/periods${params}`)
+    return { periods, reports: [], results: [] }
   }
   if (route.page === 'runs') {
     const launches = await getLaunches(workspaceId)
-    return { phases: [], reports: [], results: [], launches }
+    return { periods: [], reports: [], results: [], launches }
   }
   if (route.page === 'launch' || route.page === 'launchAnalytics') {
     const launch = await getLaunch(route.launchId)
-    return { phases: [], reports: [], results: launch.results, launch: launch.launch }
+    return { periods: [], reports: [], results: launch.results, launch: launch.launch }
   }
-  const phaseId = route.phaseId || route.phase?.id
-  if (route.page === 'phaseAnalytics') {
+  const periodId = route.periodId || route.period?.id
+  if (route.page === 'periodAnalytics') {
     const [reportList, analytics] = await Promise.all([
-      request(`/phases/${phaseId}/reports`),
-      getPhaseAnalytics(phaseId),
+      request(`/periods/${periodId}/reports`),
+      getPeriodAnalytics(periodId),
     ])
     return {
-      phases: [analytics.phase],
+      periods: [analytics.period],
       reports: reportList,
       analytics,
     }
   }
   if (route.page === 'reports') {
-    const [phase, reports, reportSummaries] = await Promise.all([
-      request(`/phases/${phaseId}`),
-      request(`/phases/${phaseId}/reports`),
-      request(`/phases/${phaseId}/reports/results-summary`),
+    const [period, reports, reportSummaries] = await Promise.all([
+      request(`/periods/${periodId}`),
+      request(`/periods/${periodId}/reports`),
+      request(`/periods/${periodId}/reports/results-summary`),
     ])
     return {
-      phases: [phase], reports,
+      periods: [period], reports,
       reportSummaries: reportSummaries.reportSummaries || reportSummaries,
       cumulative: reportSummaries.cumulative || null,
       results: [],
@@ -60,7 +60,7 @@ export async function getData(route = { page: 'phases' }) {
     request(`/reports/${reportId}`),
     request(`/reports/${reportId}/results`),
   ])
-  return { phases: [report.phase], reports: [report], results }
+  return { periods: [report.period], reports: [report], results }
 }
 
 export async function getWorkspaces() {
@@ -78,8 +78,8 @@ export function getLaunch(launchId) {
   return request(`/launches/${encodeURIComponent(launchId)}`)
 }
 
-export function getPhaseAnalytics(phaseId) {
-  return request(`/phases/${phaseId}/analytics`)
+export function getPeriodAnalytics(periodId) {
+  return request(`/periods/${periodId}/analytics`)
 }
 
 /**
@@ -123,21 +123,21 @@ export async function deleteWorkspace(workspaceId) {
   return request(`/workspaces/${workspaceId}`, { method: 'DELETE' })
 }
 
-export async function createPhase(values) {
-  return request('/phases', { method: 'POST', body: JSON.stringify(values) })
+export async function createPeriod(values) {
+  return request('/periods', { method: 'POST', body: JSON.stringify(values) })
 }
 
-export async function updatePhase(phaseId, values) {
-  return request(`/phases/${phaseId}`, { method: 'PATCH', body: JSON.stringify(values) })
+export async function updatePeriod(periodId, values) {
+  return request(`/periods/${periodId}`, { method: 'PATCH', body: JSON.stringify(values) })
 }
 
-export async function deletePhase(phaseId) {
-  return request(`/phases/${phaseId}`, { method: 'DELETE' })
+export async function deletePeriod(periodId) {
+  return request(`/periods/${periodId}`, { method: 'DELETE' })
 }
 
 export async function createReport(values) {
-  const { phaseId, ...payload } = values
-  return request(`/phases/${phaseId}/reports`, { method: 'POST', body: JSON.stringify(payload) })
+  const { periodId, ...payload } = values
+  return request(`/periods/${periodId}/reports`, { method: 'POST', body: JSON.stringify(payload) })
 }
 
 export async function updateReport(reportId, values) {
@@ -189,8 +189,8 @@ export async function importLegacyData(data) {
 
 /**
  * Uploads an `allure-results` archive (one CI run) as a raw ZIP body.
- * `environment` becomes the run circuit and must match the phase environment,
- * otherwise the imported runs will not appear in that phase's reports.
+ * `environment` becomes the run circuit and must match the period environment,
+ * otherwise the imported runs will not appear in that period's reports.
  */
 export async function importAllureResults({ file, environment, workspaceId, projectName, launchId, fileName, origin }) {
   const params = new URLSearchParams({ environment })

@@ -20,32 +20,32 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 ```js
 /^\/runs\/([^/]+)\/analytics\/?$/
 /^\/runs\/([^/]+)\/?$/
-/^\/phase\/(\d+)(?:\/analytics|\/report\/(\d+)(?:\/analytics)?)?\/?$/
+/^\/period\/(\d+)(?:\/analytics|\/report\/(\d+)(?:\/analytics)?)?\/?$/
 ```
 
 | URL | `route.page` | Компонент | Данные |
 | --- | --- | --- | --- |
-| `/` (любой другой путь) | `phases` | `PhasesPage` | `GET /phases?workspaceId=` |
+| `/` (любой другой путь) | `periods` | `PeriodsPage` | `GET /periods?workspaceId=` |
 | `/runs` | `runs` | `RunsHistoryPage` (ленивый чанк) | `GET /launches?workspaceId=` |
 | `/runs/:launchId` | `launch` | `LaunchReportPage` (ленивый чанк) | `GET /launches/:launchId` |
 | `/runs/:launchId/analytics` | `launchAnalytics` | `LaunchAnalytics` (ленивый чанк) | `GET /launches/:launchId` (аналитика считается на клиенте) |
 | `/settings` | `settings` | `SettingsPage` (ленивый чанк) | `GET /workspaces` (из `Dashboard`), `GET /storage/usage?workspaceId=` |
-| `/phase/:phaseId` | `reports` | `ReportsPage` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
-| `/phase/:phaseId/analytics` | `phaseAnalytics` | `PhaseAnalytics` (ленивый чанк) | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
-| `/phase/:phaseId/report/:reportId` | `report` | `ReportPage` | `GET /reports/:id`, `GET /reports/:id/results` |
-| `/phase/:phaseId/report/:reportId/analytics` | `analytics` | `ReportDashboard` | те же, что для `report` (аналитика считается на клиенте) |
+| `/period/:periodId` | `reports` | `ReportsPage` | `GET /periods/:id`, `GET /periods/:id/reports`, `GET /periods/:id/reports/results-summary` |
+| `/period/:periodId/analytics` | `periodAnalytics` | `PeriodAnalytics` (ленивый чанк) | `GET /periods/:id/analytics`, `GET /periods/:id/reports` |
+| `/period/:periodId/report/:reportId` | `report` | `ReportPage` | `GET /reports/:id`, `GET /reports/:id/results` |
+| `/period/:periodId/report/:reportId/analytics` | `analytics` | `ReportDashboard` | те же, что для `report` (аналитика считается на клиенте) |
 
 Особенности:
 
 - `navigate(route)` собирает путь через `getPath()` и вызывает `history.pushState`; состояние
   React обновляется сразу, без перезагрузки.
 - При `popstate` маршрут пересчитывается из `location.pathname`.
-- ID фазы и отчёта в URL — числовые (`\d+`), потому что в БД ключи BigInt. `launchId` — строка
+- ID периода и отчёта в URL — числовые (`\d+`), потому что в БД ключи BigInt. `launchId` — строка
   (UUID или номер CI-сборки), поэтому `/runs/:launchId[/analytics]` принимает любые символы, кроме
   `/`.
-- Если фаза не найдена, показывается предупреждение с кнопкой «Назад к фазам»; если не найден
+- Если период не найден, показывается предупреждение с кнопкой «Назад к периодам»; если не найден
   прогон — предупреждение с кнопкой «К истории запусков».
-- Параметр `route.phase` / `route.report` передаётся объектом для мгновенного отображения заголовков
+- Параметр `route.period` / `route.report` передаётся объектом для мгновенного отображения заголовков
   без ожидания API.
 
 ## Состояние приложения
@@ -55,12 +55,12 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 | `route` | `App.jsx` | URL |
 | `colorMode` (`dark`/`light`) | `App.jsx` | `localStorage["reporter-for-autotests-theme"]`, по умолчанию `dark` |
 | `workspaceId` | `App.jsx` | `localStorage["reporter-for-autotests-workspace"]` |
-| `settings` (`experimentalTables`) | `SettingsProvider` (`src/settings/SettingsContext.jsx`) | `localStorage["reporter-for-autotests-settings"]`, по умолчанию `false` |
+| `settings` (`experimentalTables`) | `SettingsProvider` (`src/settings/SettingsContext.jsx`) | `localStorage["reporter-for-autotests-settings"]`, по умолчанию `true` |
 | `data`, `error`, `loadToken` | `Dashboard.jsx` | — (перезагрузка по кнопке/маршруту) |
 | `workspaces`, `workspacesToken` | `Dashboard.jsx` | — (перезагрузка после create/delete) |
 | Состояние модальных окон, выбора, поиска | соответствующие страницы/компоненты | — |
 
-`selectWorkspace(id)` сохраняет выбор и принудительно возвращает на список фаз. Смена workspace
+`selectWorkspace(id)` сохраняет выбор и принудительно возвращает на список периодов. Смена workspace
 сбрасывает `data` и перезагружает список workspace (чтобы появились только что созданные при
 приёме запусков проекты).
 
@@ -69,7 +69,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 `Dashboard` использует два эффекта:
 
 1. **Список workspace** — при монтировании, смене `workspaceId` и по `workspacesToken`.
-2. **Данные маршрута** — при изменении `page/phaseId/reportId/launchId/workspaceId` и по
+2. **Данные маршрута** — при изменении `page/periodId/reportId/launchId/workspaceId` и по
    `loadToken`.
 
 При смене маршрута `data` сбрасывается в `null` (показывается индикатор загрузки), а при ручном
@@ -80,43 +80,43 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 
 | Страница | Запросы (параллельно) |
 | --- | --- |
-| `phases` | `GET /phases[?workspaceId=]` |
+| `periods` | `GET /periods[?workspaceId=]` |
 | `runs` | `GET /launches[?workspaceId=]` |
 | `launch`, `launchAnalytics` | `GET /launches/:launchId` |
-| `reports` | `GET /phases/:id`, `GET /phases/:id/reports`, `GET /phases/:id/reports/results-summary` |
-| `phaseAnalytics` | `GET /phases/:id/analytics`, `GET /phases/:id/reports` |
-| `report`, `analytics` | `GET /reports/:id` (включает `phase`), `GET /reports/:id/results` |
+| `reports` | `GET /periods/:id`, `GET /periods/:id/reports`, `GET /periods/:id/reports/results-summary` |
+| `periodAnalytics` | `GET /periods/:id/analytics`, `GET /periods/:id/reports` |
+| `report`, `analytics` | `GET /reports/:id` (включает `period`), `GET /reports/:id/results` |
 
 ## Страницы
 
-### `PhasesPage` — список фаз
+### `PeriodsPage` — список периодов
 
-- Таблица: имя и `#id`, окружение (`Tag`), период, подсказка о результатах, действия.
-- Переключатель **«Активна сегодня»** включён по умолчанию: фильтрует фазы, в период которых
+- Таблица: имя и `#id`, окружение (`Tag`), окно дат, подсказка о результатах, действия.
+- Переключатель **«Активен сегодня»** включён по умолчанию: фильтрует периоды, в окно которых
   попадает текущая дата в `APP_TIME_ZONE` (`todayInZone` / `dateOnly`).
-- Календарные даты (`Phase.startedAt`, `Report.startDate`) форматируются `formatDateOnly` без
+- Календарные даты (`Period.startedAt`, `Report.startDate`) форматируются `formatDateOnly` без
   пересчёта в локальную зону; моменты запусков — `formatDate` (локальное время браузера).
 - `VITE_APP_TIME_ZONE` в подписях должен совпадать с `APP_TIME_ZONE` API.
 - Клик по строке → `reports`; кнопки: изменить (карандаш), удалить (Popconfirm) и открыть.
-- Создание и редактирование через `PhaseModal`: пустой `phase` — режим создания, заполненный — режим
-  редактирования (`PATCH /phases/:id`); `workspaceId` подставляется из пропсов только при создании.
+- Создание и редактирование через `PeriodModal`: пустой `period` — режим создания, заполненный — режим
+  редактирования (`PATCH /periods/:id`); `workspaceId` подставляется из пропсов только при создании.
 - После создания/изменения/удаления вызывается `reload()` (перезагрузка данных маршрута).
 
-### `ReportsPage` — отчёты фазы
+### `ReportsPage` — отчёты периода
 
-- Заголовок фазы с окружением и периодом, кнопки «Каталог тестов» и «Новый отчёт».
+- Заголовок периода: имя, окружение и окно дат, кнопки «Каталог тестов» и «Новый отчёт».
 - `ReportsSummaryChart` — сводка по отчётам (стековые полосы по статусам).
 - Таблица отчётов: имя, окно, дата создания, автор, действия (изменить/удалить/открыть).
-- `TestCatalogModal` получает `environment` и `workspaceId` фазы — каталог и Harvest ограничены
-  окружением фазы.
+- `TestCatalogModal` получает `environment` и `workspaceId` периода — каталог и Harvest ограничены
+  окружением периода.
 - Создание и редактирование через `ReportModal`: пустой `report` — режим создания, заполненный —
   режим редактирования (`PATCH /reports/:id`); даты проверяются на «конец не раньше начала» на клиенте.
-- Кнопка «Аналитика фазы» → `phaseAnalytics`.
+- Кнопка «Аналитика периода» → `periodAnalytics`.
 
-### `PhaseAnalytics` — аналитика фазы
+### `PeriodAnalytics` — аналитика периода
 
 Ленивый чанк (`React.lazy` + `Suspense`), данные — один серверный агрегат
-`GET /phases/:id/analytics`:
+`GET /periods/:id/analytics`:
 
 - KPI: отчёты, каталог, покрытие, прошли хотя бы раз, никогда не проходили, флаки;
 - SVG-графики из `components/charts` (barrel `components/charts/index.js`): stacked bars «Статусы по отчётам», `LineChart` pass rate + coverage,
@@ -159,25 +159,26 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - Кнопки: «Импорт allure-results» (модалка `AllureUploadModal` → `POST /allure/import`; в форме
   задаются окружение и источник прогона), «Открыть аналитику», «Обновить результаты».
 
-Если в «Настройках» включён **«Allure style таблицы»** (`settings.experimentalTables`),
+Если в «Настройках» не выключен **«Allure style таблицы»** (`settings.experimentalTables`, включён
+по умолчанию),
 `ResultsExplorer` вместо доната и раскрывающейся таблицы рендерит `report-experimental/ExperimentalReportView`:
 слева — дерево наборов с поиском, сортировкой по порядку/имени/длительности/статусу, чипами статусов
 и фильтром по меткам; справа — карточка выбранного кейса с вкладками «Обзор» (метаданные, шаги из
 `GET /results/:resultId/details`, вложения, стектрейс и форма причины падения), «История» и «Повторы».
 У строки прогона рядом с длительностью выводится счётчик ретраев `×N`, а вкладка «Повторы»
-показывает все попытки теста из `attempts` с датами и длительностями; в отчёте фазы «Повторы» —
+показывает все попытки теста из `attempts` с датами и длительностями; в отчёте периода «Повторы» —
 агрегаты по окну отчёта (`runCount`), полный список попыток там не строится.
 В «Обзоре» ссылки TMS (`details.links` с `type = "tms"`) выводятся строкой метаданных после тегов:
 с URL — как ссылка, без URL — как статичный чип с идентификатором. Ширина правой панели меняется перетаскиванием разделителя
 (процент от ширины блока, хранится в `localStorage["reporter-for-autotests-report-split"]`);
 двойной клик по разделителю сбрасывает её, стрелки ←/→ двигают разделитель с клавиатуры.
-Настройка хранится в браузере и относится и к отчёту фазы, и к отчёту прогона.
+Настройка хранится в браузере и относится и к отчёту периода, и к отчёту прогона.
 
 ### `SettingsPage` — настройки и хранилище
 
 Две карточки:
 
-- **Отчёт** — тумблер `settings.experimentalTables` для Allure-style таблицы.
+- **Отчёт** — тумблер `settings.experimentalTables` для Allure-style таблицы (по умолчанию включён).
 - **Хранилище** (`StorageCard`) — выбор рабочего пространства (локальный для карточки и не
   переключающий sidebar), размеры `GET /storage/usage`, форма очистки `POST /storage/purge`.
 
@@ -282,7 +283,7 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 
 | Компонент | Назначение | Ключевые детали |
 | --- | --- | --- |
-| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление с подтверждением и счётчиками удалённых запусков/детализаций), переключатель темы, навигация «Тестовые фазы» / «История запусков» / «Настройки», заглушка «Тестовые наборы» |
+| `Shell.jsx` | каркас приложения | `Layout` + `Sider` + `Header`; бренд-логотип по теме, workspace dropdown (выбор/создание/удаление с подтверждением и счётчиками удалённых запусков/детализаций), переключатель темы, навигация «Тестовые периоды» / «История запусков» / «Настройки», заглушка «Тестовые наборы» |
 | `PageHeading.jsx` | заголовок страницы | `eyebrow`, `title`, `description`, слот `action` |
 | `StatusTag.jsx` | статус теста | `passed/failed/broken/skipped/no_run` → цвет и иконка |
 | `ResultsExplorer.jsx` | результаты отчёта/прогона | общий блок: `ResultsChart`, четыре фильтра, счётчик «Показано …», `SuiteTable`; при включённой настройке — `ExperimentalReportView`; фильтры локальны для страницы |
@@ -295,12 +296,12 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `ReportsSummaryChart.jsx` | сводка по отчётам | CSS-полосы, нормализация по максимальному `total` |
 | `pages/report-dashboard/` | аналитика отчёта | `ReportDashboard` (композиция), `metrics.js` (`buildReportMetrics`), секции `OwnerSection` / `AnalysisSection` / `SlowTests` и таблицы/графики в `components/*` |
 | `pages/launch-analytics/` | аналитика прогона | `LaunchAnalytics` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `RetriesTable`; переиспользует компоненты `report-dashboard` |
-| `pages/phase-analytics/` | аналитика фазы | KPI, SVG-тренд, сравнение, CSS-Grid-матрица, ошибки, владельцы, наборы, гигиена; компоненты в `components/*` |
+| `pages/period-analytics/` | аналитика периода | KPI, SVG-тренд, сравнение, CSS-Grid-матрица, ошибки, владельцы, наборы, гигиена; компоненты в `components/*` |
 | `components/charts/` | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart` в отдельных файлах; без внешней chart-библиотеки |
 | `CatalogTableParts.jsx` | колонки каталога | `toDtoPayload()` — только DTO-поля; `getCaseColumns`, `getSuiteColumns` |
-| `TestCatalogModal.jsx` | каталог тестов фазы | импорт JSON, Harvest, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
+| `TestCatalogModal.jsx` | каталог тестов периода | импорт JSON, Harvest, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
 | `HarvestModal.jsx` | сбор из запусков | `RangePicker`, пояснение про окружение, форма в родителе |
-| `PhaseModal.jsx` | создание и редактирование фазы | имя, окружение, период; валидация «конец ≥ начало» |
+| `PeriodModal.jsx` | создание и редактирование периода | имя, окружение, окно дат; валидация «конец ≥ начало» |
 | `ReportModal.jsx` | создание и редактирование отчёта | имя, окно; подсказка о пересечении запусков |
 
 ## Работа с API (`src/services/dataService.js`)
@@ -329,13 +330,13 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `startStorageCompaction()` | `POST /storage/compact` (`202`, работа в фоне) |
 | `createWorkspace(values)` | `POST /workspaces` |
 | `deleteWorkspace(id)` | `DELETE /workspaces/:id` |
-| `createPhase(values)` | `POST /phases` |
-| `updatePhase(id, values)` | `PATCH /phases/:id` |
-| `deletePhase(id)` | `DELETE /phases/:id` |
-| `createReport(values)` | `POST /phases/:phaseId/reports` |
+| `createPeriod(values)` | `POST /periods` |
+| `updatePeriod(id, values)` | `PATCH /periods/:id` |
+| `deletePeriod(id)` | `DELETE /periods/:id` |
+| `createReport(values)` | `POST /periods/:periodId/reports` |
 | `updateReport(id, values)` | `PATCH /reports/:id` |
 | `deleteReport(id)` | `DELETE /reports/:id` |
-| `getPhaseAnalytics(phaseId)` | `GET /phases/:phaseId/analytics` |
+| `getPeriodAnalytics(periodId)` | `GET /periods/:periodId/analytics` |
 | `updateResultFeedback(resultId, values)` | `PATCH /reports/results/:resultId/feedback` |
 | `getAutomatedTests(environment, workspaceId)` | `GET /tests?environment=&workspaceId=` |
 | `createAutomatedTest(values)` | `POST /tests` |
@@ -365,7 +366,8 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 ## Темизация и стили
 
 - `App.jsx` задаёт токены antd: акцент `#8b5cf6` (тёмная) / `#7c3aed` (светлая), радиус 10,
-  шрифт `Inter`.
+  шрифт `Inter`, базовый `fontSize: 16` (на 2 px больше дефолта antd — все размеры в `styles.css`
+  тоже увеличены на 2 px относительно antd-сетки).
 - `styles.css` определяет CSS-переменные для `:root` (тёмная по умолчанию) и
   `:root[data-theme="light"]`; `App.jsx` выставляет `document.documentElement.dataset.theme`.
 - Ant Design рендерит модальные окна в портал, поэтому светлая тема для них задана селекторами
@@ -382,10 +384,10 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 - **Ветка «не зарегистрирован»**. `ReportTables` умеет показывать тег для `inCatalog === false`, но
   `ReportsService.findResults` возвращает строки только для записей каталога, поэтому сейчас тег не
   отображается. Чтобы показать запуски без каталога, нужно менять контракт API.
-- **`@ant-design/charts`** больше не импортируется: графики аналитики отчёта и фазы перерисованы
+- **`@ant-design/charts`** больше не импортируется: графики аналитики отчёта и периода перерисованы
   на собственные SVG-компоненты `components/charts`. Зависимость осталась в `package.json` и может быть удалена.
 - **Создание сущностей без workspace**. `workspaceId` берётся из `localStorage`; если он не выбран,
-  `createPhase`/`createTest` отправят `null` и API ответит `400` (`workspaceId must be an integer`).
+  `createPeriod`/`createTest` отправят `null` и API ответит `400` (`workspaceId must be an integer`).
 - **Автор отчёта** не передаётся с клиента: `Report.author` имеет дефолт `"You"` в БД.
 - **Поиск** в отчёте — регистронезависимая подстрока по `name` и `path`, без дебаунса.
 - **Обновление** после сохранения обратной связи вызывает полный `reload()` маршрута.

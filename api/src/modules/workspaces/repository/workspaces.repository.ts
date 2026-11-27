@@ -32,7 +32,7 @@ export class WorkspacesRepository {
   }
 
   /**
-   * Deletes the workspace; PostgreSQL cascades phases, reports, catalog,
+   * Deletes the workspace; PostgreSQL cascades periods, reports, catalog,
    * environments, launches, runs and their details. The counts are read just
    * before the delete and are informational (the UI shows them in the success
    * message).

@@ -1,4 +1,4 @@
-import { Phase } from '../../../common/database/schema'
+import { Period } from '../../../common/database/schema'
 
 export type AnalyticsStatus = 'passed' | 'failed' | 'broken' | 'skipped' | 'no_run'
 
@@ -10,7 +10,7 @@ export interface StatusCounts {
   no_run: number
 }
 
-export interface PhaseKpi {
+export interface PeriodKpi {
   reports: number
   catalog: number
   executed: number
@@ -40,7 +40,7 @@ export interface ReportComparisonRow {
   analysisRate: number
 }
 
-export interface PhaseOwnerRow extends StatusCounts {
+export interface PeriodOwnerRow extends StatusCounts {
   owner: string
   total: number
   passRate: number
@@ -48,7 +48,7 @@ export interface PhaseOwnerRow extends StatusCounts {
   flaky: number
 }
 
-export interface PhaseSuiteRow {
+export interface PeriodSuiteRow {
   suiteName: string
   total: number
   failed: number
@@ -71,7 +71,7 @@ export interface FailureReasonRow {
   share: number
 }
 
-export interface PhaseFailures {
+export interface PeriodFailures {
   totalFailures: number
   signatures: FailureSignatureRow[]
   reasons: FailureReasonRow[]
@@ -93,12 +93,12 @@ export interface MatrixRow {
   cells: string[]
 }
 
-export interface PhaseMatrix {
+export interface PeriodMatrix {
   columns: MatrixColumn[]
   rows: MatrixRow[]
 }
 
-export interface PhaseHygiene {
+export interface PeriodHygiene {
   totalRuns: number
   environmentRuns: number
   uncataloguedRuns: number
@@ -113,7 +113,7 @@ export interface PhaseHygiene {
   runsByDay: Array<{ date: string; count: number }>
 }
 
-export interface PhaseLifecycle {
+export interface PeriodLifecycle {
   stableGreen: number
   stableRed: number
   recovered: number
@@ -127,7 +127,7 @@ export interface FailureAgeBucket {
   count: number
 }
 
-export interface PhaseFailureAging {
+export interface PeriodFailureAging {
   /** Paths whose latest run is failed/broken. */
   totalCurrentFailures: number
   buckets: FailureAgeBucket[]
@@ -136,15 +136,15 @@ export interface PhaseFailureAging {
   mttrCount: number
 }
 
-export interface PhaseAnalytics {
-  phase: Phase
-  kpi: PhaseKpi
+export interface PeriodAnalytics {
+  period: Period
+  kpi: PeriodKpi
   reports: ReportComparisonRow[]
-  matrix: PhaseMatrix
-  owners: PhaseOwnerRow[]
-  suites: PhaseSuiteRow[]
-  failures: PhaseFailures
-  lifecycle: PhaseLifecycle
-  failureAging: PhaseFailureAging
-  hygiene: PhaseHygiene
+  matrix: PeriodMatrix
+  owners: PeriodOwnerRow[]
+  suites: PeriodSuiteRow[]
+  failures: PeriodFailures
+  lifecycle: PeriodLifecycle
+  failureAging: PeriodFailureAging
+  hygiene: PeriodHygiene
 }

@@ -18,16 +18,16 @@ import AnalysisSection from './components/AnalysisSection'
 
 const { Title, Text } = Typography
 
-export default function ReportDashboard({ data, phase, report, navigate }) {
+export default function ReportDashboard({ data, period, report, navigate }) {
   // A fresh `[]` literal on every render would invalidate the metrics memo below.
   const results = useMemo(() => data.results || [], [data.results])
   const metrics = useMemo(() => buildReportMetrics(results), [results])
 
-  const showReport = () => navigate({ page: 'report', phaseId: phase.id, reportId: report.id, phase, report })
+  const showReport = () => navigate({ page: 'report', periodId: period.id, reportId: report.id, period, report })
 
   return <>
     <div className="back-link" onClick={showReport}><ArrowLeftOutlined /> Назад к отчёту</div>
-    <div className="report-header analytics-header"><div><Text className="eyebrow">АНАЛИТИКА ОТЧЁТА · {phase.name}</Text><Title level={1}>{report.name}</Title><Text type="secondary">Подробная сводка качества и выполнения для этого отчёта</Text></div><Button icon={<BarChartOutlined />} onClick={showReport}>Показать тест-кейсы</Button></div>
+    <div className="report-header analytics-header"><div><Text className="eyebrow">АНАЛИТИКА ОТЧЁТА · {period.name}</Text><Title level={1}>{report.name}</Title><Text type="secondary">Подробная сводка качества и выполнения для этого отчёта</Text></div><Button icon={<BarChartOutlined />} onClick={showReport}>Показать тест-кейсы</Button></div>
 
     <Row gutter={[12, 12]} className="analytics-metrics">
       <Col xs={24} sm={12} xl={6}><MetricCard label="Всего тест-кейсов" value={metrics.total} note={`${metrics.suites.length} наборов`} /></Col>

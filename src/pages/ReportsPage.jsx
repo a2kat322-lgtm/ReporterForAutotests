@@ -17,7 +17,7 @@ const { Text } = Typography
 const cardBody = { padding: 0 }
 const emptyText = <Empty description="Пока нет отчётов" />
 
-export default function ReportsPage({ data, phase, navigate, reload }) {
+export default function ReportsPage({ data, period, navigate, reload }) {
   const [modalOpen, setModalOpen] = useState(false)
   const [editingReport, setEditingReport] = useState(null)
   // Mount the lazy catalog chunk on first open, then keep it mounted: the close
@@ -26,7 +26,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
   const [catalogMounted, setCatalogMounted] = useState(false)
   const [deletingId, setDeletingId] = useState(null)
   const { message } = App.useApp()
-  const reports = useMemo(() => data.reports.filter((item) => item.phaseId === phase.id), [data.reports, phase.id])
+  const reports = useMemo(() => data.reports.filter((item) => item.periodId === period.id), [data.reports, period.id])
 
   // `editingReport` is kept until the next open, so the modal title does not flip
   // during the closing animation.
@@ -44,7 +44,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
     const editing = editingReport != null
     try {
       if (editing) await updateReport(editingReport.id, values)
-      else await createReport({ ...values, phaseId: phase.id })
+      else await createReport({ ...values, periodId: period.id })
       setModalOpen(false)
       message.success(editing ? `Отчёт «${values.name}» обновлён` : 'Отчёт создан')
       reload()
@@ -76,7 +76,7 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
       render: (name, report) => (
         <div className="report-cell">
           <div className="report-icon"><FileTextOutlined /></div>
-          <div><Text strong>{name}</Text><Text type="secondary" className="phase-id">{formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)}</Text><Text type="secondary" className="phase-id">{report.id}</Text></div>
+          <div><Text strong>{name}</Text><Text type="secondary" className="period-id">{formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)}</Text><Text type="secondary" className="period-id">{report.id}</Text></div>
         </div>
       ),
     },
@@ -105,14 +105,14 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
 
   return (
     <>
-      <div className="back-link" onClick={() => navigate({ page: 'phases' })}><ArrowLeftOutlined /> Назад к фазам</div>
+      <div className="back-link" onClick={() => navigate({ page: 'periods' })}><ArrowLeftOutlined /> Назад к периодам</div>
       <PageHeading
-        eyebrow={`${phase.environment.toUpperCase()} · ${formatDateOnly(phase.startedAt)} — ${formatDateOnly(phase.endedAt)} · дни в ${APP_TIME_ZONE}`}
-        title={phase.name}
-        description="Отчёты и автоматические запуски тестов для этой тестовой фазы."
+        eyebrow={`${period.environment.toUpperCase()} · ${formatDateOnly(period.startedAt)} — ${formatDateOnly(period.endedAt)} · дни в ${APP_TIME_ZONE}`}
+        title={period.name}
+        description="Отчёты и автоматические запуски тестов для этого тестового периода."
         action={
           <Space>
-            <Button size="large" icon={<BarChartOutlined />} onClick={() => navigate({ page: 'phaseAnalytics', phaseId: phase.id, phase })}>Аналитика фазы</Button>
+            <Button size="large" icon={<BarChartOutlined />} onClick={() => navigate({ page: 'periodAnalytics', periodId: period.id, period })}>Аналитика периода</Button>
             <Button size="large" icon={<ExperimentOutlined />} onClick={() => { setCatalogMounted(true); setCatalogOpen(true) }}>Каталог тестов</Button>
             <Button type="primary" size="large" icon={<PlusOutlined />} onClick={openCreate}>Новый отчёт</Button>
           </Space>
@@ -129,14 +129,14 @@ export default function ReportsPage({ data, phase, navigate, reload }) {
           columns={columns}
           dataSource={reports}
           pagination={false}
-          onRow={(report) => ({ onClick: () => navigate({ page: 'report', phaseId: phase.id, reportId: report.id, phase, report }) })}
+          onRow={(report) => ({ onClick: () => navigate({ page: 'report', periodId: period.id, reportId: report.id, period, report }) })}
           locale={{ emptyText }}
         />
       </Card>
       <ReportModal open={modalOpen} onCancel={() => setModalOpen(false)} onSubmit={save} report={editingReport} />
       {catalogMounted && (
         <Suspense fallback={null}>
-          <TestCatalogModal open={catalogOpen} onClose={() => setCatalogOpen(false)} environment={phase.environment} workspaceId={phase.workspaceId} />
+          <TestCatalogModal open={catalogOpen} onClose={() => setCatalogOpen(false)} environment={period.environment} workspaceId={period.workspaceId} />
         </Suspense>
       )}
     </>

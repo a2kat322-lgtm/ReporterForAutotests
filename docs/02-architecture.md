@@ -34,11 +34,11 @@ index.html
     └── src/App.jsx              ConfigProvider (antd theme) + AntApp + ручной роутер
         └── pages/Dashboard.jsx  загрузка данных, обработка ошибок, выбор страницы
             ├── components/Shell.jsx        каркас: сайдбар, workspace switcher, тема
-            ├── pages/PhasesPage.jsx        список фаз
-            ├── pages/ReportsPage.jsx       отчёты фазы + сводный график
+            ├── pages/PeriodsPage.jsx       список периодов
+            ├── pages/ReportsPage.jsx       отчёты периода + сводный график
             ├── pages/ReportPage.jsx        результаты отчёта
             ├── pages/ReportDashboard.jsx   barrel → pages/report-dashboard/ (аналитика отчёта, ленивый чанк)
-            └── pages/PhaseAnalytics.jsx    barrel → pages/phase-analytics/ (аналитика фазы, ленивый чанк)
+            └── pages/PeriodAnalytics.jsx   barrel → pages/period-analytics/ (аналитика периода, ленивый чанк)
 ```
 
 Правила:
@@ -50,7 +50,7 @@ index.html
   `react-router` не используется.
 - **Данные страницы загружаются в `Dashboard`** одним вызовом `getData(route)`, после чего
   передаются странице как prop `data`. Страница не знает, откуда пришли данные.
-- **Загрузка зависит от маршрута** (route-level fetch): список фаз, отчёты фазы и результаты
+- **Загрузка зависит от маршрута** (route-level fetch): список периодов, отчёты периода и результаты
   отчёта запрашиваются разными наборами эндпоинтов; лишние данные не грузятся.
 - **Тема** хранится в `localStorage` и применяется двумя способами: токены antd `ConfigProvider`
   и CSS-переменные `:root[data-theme]`.
@@ -72,11 +72,11 @@ api/src/
 │   └── pipes/                  ParseBigIntPipe
 └── modules/
     ├── workspaces/  controller → service → repository → Drizzle
-    ├── phases/      controller → service → repository → Drizzle
-    ├── reports/     controller(s) → service → repository → Drizzle (+ PhasesService, ResultsRepository, TestsRepository)
+    ├── periods/     controller → service → repository → Drizzle
+    ├── reports/     controller(s) → service → repository → Drizzle (+ PeriodsService, ResultsRepository, TestsRepository)
     ├── results/     controller → service → repository → Drizzle (+ WorkspacesService)
     ├── tests/       controller → service → repository → Drizzle (+ ResultsRepository)
-    ├── analytics/   controller → service (read-only, поверх Phases/Reports/Results/Tests)
+    ├── analytics/   controller → service (read-only, поверх Periods/Reports/Results/Tests)
     └── import/      controller → service → repository → Drizzle
 ```
 
@@ -98,7 +98,7 @@ flowchart TD
     App --> Throttler["ThrottlerModule + global guard"]
     App --> Database["DatabaseModule (global)"]
     App --> Workspaces
-    App --> Phases
+    App --> Periods
     App --> Reports
     App --> Results
     App --> Tests
@@ -107,16 +107,16 @@ flowchart TD
 
     Results --> Workspaces
     Tests --> Results
-    Reports --> Phases
+    Reports --> Periods
     Reports --> Results
     Reports --> Tests
-    Analytics --> Phases
+    Analytics --> Periods
     Analytics --> Reports
     Analytics --> Results
     Analytics --> Tests
 
     Workspaces --> Database
-    Phases --> Database
+    Periods --> Database
     Reports --> Database
     Results --> Database
     Tests --> Database
@@ -128,7 +128,7 @@ flowchart TD
 - `ResultsModule` экспортирует `ResultsService` и `ResultsRepository` — репозиторий нужен отчётам
   (выборка запусков по окну) и каталогу (Harvest).
 - `TestsModule` экспортирует `TestsService` и `TestsRepository` — каталог нужен отчётам.
-- `ReportsModule` импортирует `PhasesModule` (проверка существования фазы и границ периода).
+- `ReportsModule` импортирует `PeriodsModule` (проверка существования периода и того, что отчёты лежат в его окне).
 
 ### Поток «открыть отчёт»
 
@@ -141,12 +141,12 @@ sequenceDiagram
     participant RS as ReportsService
     participant DB as PostgreSQL
 
-    U->>D: GET /phase/1/report/2
-    D->>S: getData({page:'report', phaseId:1, reportId:2})
+    U->>D: GET /period/1/report/2
+    D->>S: getData({page:'report', periodId:1, reportId:2})
     S->>C: GET /api/reports/2
     C->>RS: findById(2)
-    RS->>DB: report.findUnique(include phase)
-    DB-->>RS: report + phase
+    RS->>DB: report.findUnique(include period)
+    DB-->>RS: report + period
     RS-->>S: JSON (BigInt → number)
     S->>C: GET /api/reports/2/results
     C->>RS: findResults(2)
@@ -155,7 +155,7 @@ sequenceDiagram
     DB-->>RS: catalog + runs
     RS->>RS: latestRunByPath + toRow (no_run)
     RS-->>S: ReportResultRow[]
-    S-->>D: { phases: [phase], reports: [report], results }
+    S-->>D: { periods: [period], reports: [report], results }
     D-->>U: ReportPage
 ```
 
@@ -220,8 +220,8 @@ sequenceDiagram
 - **BigInt → Number**: ID больше `2^53` потеряют точность при сериализации. Практически недостижимо
   при текущих объёмах, но ограничение стоит держать в голове.
 - **Клиентская аналитика отчёта**: при большом отчёте агрегация выполняется в браузере. Аналитика
-  фазы, наоборот, считается на сервере одним запросом (`GET /phases/:id/analytics`).
-- **`workspaceId` в клиенте** хранится в `localStorage`; при его отсутствии создание фазы/теста
+  периода, наоборот, считается на сервере одним запросом (`GET /periods/:id/analytics`).
+- **`workspaceId` в клиенте** хранится в `localStorage`; при его отсутствии создание периода/теста
   уйдёт с `workspaceId: null` и получит `400`. Выбор workspace — обязательный первый шаг.
 - **Дублирование CSS**: `src/styles.css` содержит повторяющиеся блоки `:root` и стилей — правки
   нужно вносить в оба места либо провести чистку.

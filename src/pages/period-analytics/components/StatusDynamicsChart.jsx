@@ -23,7 +23,7 @@ export default function StatusDynamicsChart({ reports }) {
           height={300}
           labelLimit={12}
         />
-      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В фазе ещё нет отчётов" />}
+      ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В периоде ещё нет отчётов" />}
     </Card>
   )
 }

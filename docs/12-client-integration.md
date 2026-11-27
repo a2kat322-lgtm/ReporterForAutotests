@@ -30,7 +30,7 @@
 **Каталог.** Отчёт строится по каталогу тестов (`AutomatedTest`): запуск невидимого пути в отчёт не
 попадёт, даже если он есть в БД. Импорт архива регистрирует пути автоматически (`source = 'allure'`).
 Если используете только форму, путь нужно добавить в каталог — кнопкой «Собрать из запусков»
-(Harvest) на странице фазы или через `POST /api/tests`.
+(Harvest) на странице периода или через `POST /api/tests`.
 
 ## 2. Общие требования
 
@@ -51,7 +51,7 @@ Java-пакеты в примерах: только один общий (`com.ex
 | --- | --- | --- |
 | `reporter.api` | `http://localhost:3001` | адрес API (без `/api` на конце) |
 | `reporter.project` | `cwi` | `projectName` / workspace; то же значение, что в существующем `ResultWriter` |
-| `reporter.environment` | `DSO` | окружение: уходит в `circuit` формы и в `environment` импорта; сравнивается с `Phase.environment` без учёта регистра |
+| `reporter.environment` | `DSO` | окружение: уходит в `circuit` формы и в `environment` импорта; сравнивается с `Period.environment` без учёта регистра |
 | `reporter.launch` | случайный UUID на JVM | `launchId` прогона: передавайте номер CI-сборки, чтобы один прогон группировался в один `launchId` |
 | `reporter.origin` | `ci` при `CI`, иначе `local` | источник прогона в «Истории запусков» (`ci`/`local`); в CI задайте `ci` явно |
 | `reporter.timezone` | `Europe/Moscow` | только для форматирования дат в форме (с offset, см. ниже) |
@@ -1206,7 +1206,7 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 | `400 Archive is too large` | больше 512 МиБ (`ALLURE_IMPORT_MAX_BYTES`) |
 | `429` на импорте | троттлинг 2 запроса/10 с — не шлите архив на каждый тест |
 | `warnings: ["...status differs..."]` | статус формы и Allure расходятся: остаётся статус формы, это нормально |
-| Запуски не видны в отчёте фазы | `environment` ≠ `Phase.environment`; путь не в каталоге (для канала формы — Harvest) |
+| Запуски не видны в отчёте периода | `environment` ≠ `Period.environment`; путь не в каталоге (для канала формы — Harvest) |
 | Дубли строк вместо `enriched` | `startDate` формы без offset или сдвиг > 10 с; проверьте формат `+03:00` |
 | `imported = 0, duplicates > 0` | архив уже импортировался (идемпотентность по `externalId`) — это ожидаемо |
 
@@ -1216,7 +1216,7 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 - [ ] скопирован `ReporterClient` (пакет `com.example.reporting`);
 - [ ] канал «форма»: слушатель/расширение зарегистрировано (`@ExtendWith`, `@RunWith`, `@Listeners`, `testng.xml` или `META-INF/services`);
 - [ ] канал «архив»: uploader зарегистрирован (JUnit 5 — `META-INF/services`; JUnit 4 — в раннере/`@AfterClass`; TestNG — вместе с формой) и вызывает `scheduleAllureArchive`, а не `uploadAllureArchive`;
-- [ ] `reporter.project` / `reporter.environment` совпадают с проектом и окружением фазы;
+- [ ] `reporter.project` / `reporter.environment` совпадают с проектом и окружением периода;
 - [ ] каталог `allure-results` тот же, что у Allure (`-Dallure.results.directory`, если нестандартный);
 - [ ] прогон: в консоли есть ответы формы на каждый тест и одна строка `POST /api/allure/import` на JVM (в том числе после ретраев Surefire);
 - [ ] ручная проверка `curl` из п. 9.1 проходит;

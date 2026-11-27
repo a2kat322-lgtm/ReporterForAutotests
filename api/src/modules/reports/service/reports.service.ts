@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
-import { PhasesService } from '../../phases/service/phases.service'
+import { PeriodsService } from '../../periods/service/periods.service'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { ReportResultRow } from '../../results/dto/run-payload'
 import { RunSummary } from '../../results/dto/run-summary'
@@ -16,7 +16,7 @@ import { toRow } from './report-view.utils'
 export class ReportsService {
   constructor(
     private readonly reportsRepository: ReportsRepository,
-    private readonly phasesService: PhasesService,
+    private readonly periodsService: PeriodsService,
     private readonly resultsRepository: ResultsRepository,
     private readonly testsRepository: TestsRepository,
   ) {}
@@ -27,22 +27,22 @@ export class ReportsService {
     return report
   }
 
-  async findByPhaseId(phaseId: bigint) {
-    await this.phasesService.ensureExists(phaseId)
-    return this.reportsRepository.findByPhaseId(phaseId)
+  async findByPeriodId(periodId: bigint) {
+    await this.periodsService.ensureExists(periodId)
+    return this.reportsRepository.findByPeriodId(periodId)
   }
 
-  async findResultsByPhaseId(phaseId: bigint) {
-    const phase = await this.phasesService.findById(phaseId)
-    const reports = await this.reportsRepository.findByPhaseId(phaseId)
+  async findResultsByPeriodId(periodId: bigint) {
+    const period = await this.periodsService.findById(periodId)
+    const reports = await this.reportsRepository.findByPeriodId(periodId)
     if (!reports.length) return []
 
     const periodStart = dayStart(new Date(Math.min(...reports.map((report) => report.startDate.getTime()))))
     const periodEnd = dayEnd(new Date(Math.max(...reports.map((report) => report.endDate.getTime()))))
-    const environment = phase.environment.trim()
+    const environment = period.environment.trim()
     const [catalog, runs] = await Promise.all([
-      this.testsRepository.findForEnvironment(environment, phase.workspaceId),
-      this.resultsRepository.findRunsCoveringWindow(phase.workspaceId, periodStart, periodEnd, environment),
+      this.testsRepository.findForEnvironment(environment, period.workspaceId),
+      this.resultsRepository.findRunsCoveringWindow(period.workspaceId, periodStart, periodEnd, environment),
     ])
     const visibleCatalog = catalog.filter((test) => test.visible)
 
@@ -73,18 +73,18 @@ export class ReportsService {
     }
   }
 
-  async createForPhase(phaseId: bigint, dto: CreateReportDto) {
-    const phase = await this.phasesService.findById(phaseId)
+  async createForPeriod(periodId: bigint, dto: CreateReportDto) {
+    const period = await this.periodsService.findById(periodId)
     const startDate = parseDateOnly(dto.startDate)
     const endDate = parseDateOnly(dto.endDate)
     if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
       throw new BadRequestException('End date cannot be before start date')
     }
-    if (startDate < phase.startedAt || endDate > phase.endedAt) {
-      throw new BadRequestException('Report dates must be within the phase date range')
+    if (startDate < period.startedAt || endDate > period.endedAt) {
+      throw new BadRequestException('Report dates must be within the period date range')
     }
     try {
-      return await this.reportsRepository.createForPhase(phaseId, dto, startDate, endDate)
+      return await this.reportsRepository.createForPeriod(periodId, dto, startDate, endDate)
     } catch (error) {
       throw this.toHttpError(error)
     }
@@ -98,8 +98,8 @@ export class ReportsService {
     if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
       throw new BadRequestException('End date cannot be before start date')
     }
-    if (startDate < report.phase.startedAt || endDate > report.phase.endedAt) {
-      throw new BadRequestException('Report dates must be within the phase date range')
+    if (startDate < report.period.startedAt || endDate > report.period.endedAt) {
+      throw new BadRequestException('Report dates must be within the period date range')
     }
     try {
       return await this.reportsRepository.update(id, { name: dto.name ?? report.name, startDate, endDate })
@@ -110,7 +110,7 @@ export class ReportsService {
 
   /** Maps database errors callers can trigger to HTTP ones, so no DB text leaks. */
   private toHttpError(error: unknown) {
-    if (isUniqueViolation(error)) return new ConflictException('Report with this name already exists in the phase')
+    if (isUniqueViolation(error)) return new ConflictException('Report with this name already exists in the period')
     if (error instanceof RecordNotFoundError) return new NotFoundException('Report not found')
     return error
   }
@@ -145,14 +145,14 @@ export class ReportsService {
    * report's inclusive date range. Catalog tests without a matching run are
    * returned with status `no_run`; runs appear only for paths explicitly
    * registered in the catalog. Runs and catalog entries are scoped to the
-   * phase's environment; catalog membership comes from explicit Harvest.
+   * period's environment; catalog membership comes from explicit Harvest.
    */
   async findResults(id: bigint): Promise<ReportResultRow[]> {
     const report = await this.findById(id)
-    const environment = report.phase.environment.trim()
+    const environment = report.period.environment.trim()
     const [catalog, runs] = await Promise.all([
-      this.testsRepository.findForEnvironment(environment, report.phase.workspaceId),
-      this.resultsRepository.findRunsCoveringWindow(report.phase.workspaceId, dayStart(report.startDate), dayEnd(report.endDate), environment),
+      this.testsRepository.findForEnvironment(environment, report.period.workspaceId),
+      this.resultsRepository.findRunsCoveringWindow(report.period.workspaceId, dayStart(report.startDate), dayEnd(report.endDate), environment),
     ])
 
     const latestRunByPath = new Map<string, RunSummary>()

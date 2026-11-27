@@ -1,9 +1,9 @@
 import { AutomatedTest } from '../../../../common/database/schema'
-import { MatrixRow, PhaseMatrix } from '../../dto/analytics.types'
+import { MatrixRow, PeriodMatrix } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { statusCode } from './analytics.utils'
 
-export function buildMatrix(entries: ReportEntry[], catalog: AutomatedTest[]): PhaseMatrix {
+export function buildMatrix(entries: ReportEntry[], catalog: AutomatedTest[]): PeriodMatrix {
   const latest = entries.length ? entries[entries.length - 1] : null
   const columns = entries.map((entry) => ({
     reportId: Number(entry.report.id),

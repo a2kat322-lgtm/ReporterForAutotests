@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common'
 import { dayEnd, dayStart } from '../../../common/dates/day-range'
-import { PhasesService } from '../../phases/service/phases.service'
+import { PeriodsService } from '../../periods/service/periods.service'
 import { ReportsRepository } from '../../reports/repository/reports.repository'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { RunSummaryWithMessage } from '../../results/dto/run-summary'
 import { TestsRepository } from '../../tests/repository/tests.repository'
-import { PhaseAnalytics } from '../dto/analytics.types'
+import { PeriodAnalytics } from '../dto/analytics.types'
 import { compareReports } from './lib/analytics.utils'
 import { buildEntries, fillStatus } from './lib/entries'
 import { buildReportRows, collectFlakyPaths } from './lib/report-rows'
@@ -19,35 +19,35 @@ import { buildMatrix } from './lib/matrix'
 import { buildHygiene } from './lib/hygiene'
 
 @Injectable()
-export class PhaseAnalyticsService {
+export class PeriodAnalyticsService {
   constructor(
-    private readonly phasesService: PhasesService,
+    private readonly periodsService: PeriodsService,
     private readonly reportsRepository: ReportsRepository,
     private readonly testsRepository: TestsRepository,
     private readonly resultsRepository: ResultsRepository,
   ) {}
 
-  async getPhaseAnalytics(phaseId: bigint): Promise<PhaseAnalytics> {
-    const phase = await this.phasesService.findById(phaseId)
-    const environment = phase.environment.trim().toLowerCase()
-    const periodStart = dayStart(phase.startedAt)
-    const periodEnd = dayEnd(phase.endedAt)
+  async getPeriodAnalytics(periodId: bigint): Promise<PeriodAnalytics> {
+    const period = await this.periodsService.findById(periodId)
+    const environment = period.environment.trim().toLowerCase()
+    const periodStart = dayStart(period.startedAt)
+    const periodEnd = dayEnd(period.endedAt)
 
     const [reports, catalog, runsInEnvironment, windowRuns, failureMessages] = await Promise.all([
-      this.reportsRepository.findByPhaseId(phaseId),
-      this.testsRepository.findForEnvironment(environment, phase.workspaceId),
+      this.reportsRepository.findByPeriodId(periodId),
+      this.testsRepository.findForEnvironment(environment, period.workspaceId),
       // The circuit filter runs in SQL: runs of other environments are counted,
       // not loaded. They are only needed as a hygiene counter.
       this.resultsRepository.findRunsCoveringWindow(
-        phase.workspaceId,
+        period.workspaceId,
         periodStart,
         periodEnd,
         environment,
       ),
-      this.resultsRepository.countRunsCoveringWindow(phase.workspaceId, periodStart, periodEnd),
+      this.resultsRepository.countRunsCoveringWindow(period.workspaceId, periodStart, periodEnd),
       // Failure signatures are the only analytics that need the failure text,
       // and they only need it for failed/broken runs.
-      this.resultsRepository.findFailureMessages(phase.workspaceId, periodStart, periodEnd, environment),
+      this.resultsRepository.findFailureMessages(period.workspaceId, periodStart, periodEnd, environment),
     ])
 
     const orderedReports = [...reports].sort(compareReports)
@@ -68,7 +68,7 @@ export class PhaseAnalyticsService {
     const latestEntry = entries.length ? entries[entries.length - 1] : null
 
     return {
-      phase,
+      period,
       kpi: buildKpi(reportRows, visibleCatalog, environmentRuns, flakyPaths, entries),
       reports: reportRows,
       matrix: buildMatrix(entries, visibleCatalog),
@@ -76,7 +76,7 @@ export class PhaseAnalyticsService {
       suites: buildSuites(visibleCatalog, latestEntry),
       failures: buildFailures(environmentRuns),
       lifecycle: buildLifecycle(visibleCatalog, environmentRuns),
-      failureAging: buildFailureAging(visibleCatalog, environmentRuns, dayEnd(phase.endedAt)),
+      failureAging: buildFailureAging(visibleCatalog, environmentRuns, dayEnd(period.endedAt)),
       hygiene: buildHygiene(windowRuns, environmentRuns, new Set(catalog.map((test) => test.resultPath)), orderedReports),
     }
   }

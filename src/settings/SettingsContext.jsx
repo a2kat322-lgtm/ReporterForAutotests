@@ -4,8 +4,9 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 const STORAGE_KEY = 'reporter-for-autotests-settings'
 
 export const defaultSettings = {
-  // Master-detail report layout with the suite tree on the left.
-  experimentalTables: false,
+  // Master-detail report layout with the suite tree on the left. On by default;
+  // a user who switched it off keeps that choice through localStorage.
+  experimentalTables: true,
 }
 
 const SettingsContext = createContext({ settings: defaultSettings, update: () => {} })

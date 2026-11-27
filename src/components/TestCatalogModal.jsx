@@ -184,7 +184,7 @@ export default function TestCatalogModal({ open, onClose, environment, workspace
       <Paragraph type="secondary">
         Тесты каталога появляются в каждом отчёте со статусом <Text code>No run</Text>, пока автоматизация
         не отправит запуск для их <Text code>resultPath</Text> через <Text code>POST /api/results</Text>.
-        Запуски сопоставляются с отчётами по окну дат и окружению фазы: здесь и в отчётах этой фазы
+        Запуски сопоставляются с отчётами по окну дат и окружению периода: здесь и в отчётах этого периода
         отображаются только те тесты, чьи запуски были отправлены с совпадающим <Text code>Circuit</Text> (<Text code>{environment}</Text>).
       </Paragraph>
 

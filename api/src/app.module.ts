@@ -7,7 +7,7 @@ import { AllureModule } from './modules/allure/allure.module'
 import { AnalyticsModule } from './modules/analytics/analytics.module'
 import { ImportModule } from './modules/import/import.module'
 import { LaunchesModule } from './modules/launches/launches.module'
-import { PhasesModule } from './modules/phases/phases.module'
+import { PeriodsModule } from './modules/periods/periods.module'
 import { ReportsModule } from './modules/reports/reports.module'
 import { ResultsModule } from './modules/results/results.module'
 import { StorageModule } from './modules/storage/storage.module'
@@ -29,7 +29,7 @@ import { appConfig } from './config/app.config'
     DatabaseModule,
     AllureModule,
     AnalyticsModule,
-    PhasesModule,
+    PeriodsModule,
     ReportsModule,
     ResultsModule,
     TestsModule,

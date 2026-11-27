@@ -48,7 +48,7 @@ export default function AllureUploadModal({
       return
     }
     if (!environmentValue.trim()) {
-      setError('Укажите окружение: оно записывается в circuit запусков и сравнивается с окружением фазы')
+      setError('Укажите окружение: оно записывается в circuit запусков и сравнивается с окружением периода')
       return
     }
 

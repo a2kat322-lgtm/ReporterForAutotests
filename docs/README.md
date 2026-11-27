@@ -1,7 +1,7 @@
 # Документация проекта «Reporter for autotests»
 
 Репозиторий: `reporter-for-autotests` — веб-приложение для просмотра результатов автоматических
-тестов: фазы тестирования → отчёты → каталог тестов → запуски → аналитика.
+тестов: периоды тестирования → отчёты → каталог тестов → запуски → аналитика.
 
 Документация описывает **текущее состояние рабочего дерева** (ветка `master`, рабочая копия
 с незакоммиченной функциональностью workspace), а не отдельный релиз.
@@ -20,7 +20,7 @@
 | [08-development.md](08-development.md) | Запуск, скрипты, проверки, troubleshooting |
 | [09-code-index.md](09-code-index.md) | Индекс кода: файлы, символы, эндпоинты, точки входа |
 | [10-deployment.md](10-deployment.md) | Развёртывание на удалённом сервере: Nginx, systemd, TLS, бэкапы |
-| [11-analytics.md](11-analytics.md) | Аналитика: что уже есть, каталог метрик по фазе и отчёту, ориентир на Allure, API и дорожная карта |
+| [11-analytics.md](11-analytics.md) | Аналитика: что уже есть, каталог метрик по периоду и отчёту, ориентир на Allure, API и дорожная карта |
 | [12-client-integration.md](12-client-integration.md) | Подключение тестового проекта: JUnit 4/5 и TestNG, оба канала отправки (форма + архив allure-results) |
 
 ## Технологический стек
@@ -36,7 +36,7 @@
 .
 ├── src/                    # React-приложение (Vite)
 │   ├── App.jsx             # провайдеры, тема, ручной роутинг
-│   ├── pages/              # экраны: фазы, отчёты, отчёт, аналитика
+│   ├── pages/              # экраны: периоды, отчёты, отчёт, аналитика
 │   ├── components/         # UI-компоненты и модальные окна
 │   ├── services/           # dataService.js — единственная точка обращения к API
 │   ├── utils/              # форматирование, парсер JSON-каталога
@@ -45,7 +45,7 @@
 │   ├── src/
 │   │   ├── common/         # DatabaseModule (Drizzle + pg), ParseBigIntPipe
 │   │   ├── config/         # app.config.ts (env)
-│   │   └── modules/        # phases, reports, results, tests, workspaces, import
+│   │   └── modules/        # periods, reports, results, tests, workspaces, import
 │   ├── db/                 # migrations/*.sql
 │   └── .env.example
 ├── scripts/
@@ -77,7 +77,7 @@ npm run dev         # http://localhost:5173
 
 ## Соглашения документации
 
-- Термины кода (`Workspace`, `Phase`, `Report`, `AutomatedTest`, `TestResult`) не переводятся.
+- Термины кода (`Workspace`, `Period`, `Report`, `AutomatedTest`, `TestResult`) не переводятся.
 - Пути к файлам указаны относительно корня репозитория.
 - Примеры HTTP-запросов даны для `http://localhost:3001/api`.
 - Статусы тестов: `passed`, `failed`, `broken`, `skipped`; в отчётах дополнительно вычисляется

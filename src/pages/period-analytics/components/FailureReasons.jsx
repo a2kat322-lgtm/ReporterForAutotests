@@ -5,7 +5,7 @@ const { Text } = Typography
 
 export default function FailureReasons({ failures }) {
   if (!failures.totalFailures) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В фазе нет упавших запусков" />
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В периоде нет упавших запусков" />
   }
 
   const columns = [

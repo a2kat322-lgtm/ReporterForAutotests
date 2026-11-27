@@ -1,6 +1,6 @@
 import { AutomatedTest } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
-import { PhaseKpi, ReportComparisonRow } from '../../dto/analytics.types'
+import { PeriodKpi, ReportComparisonRow } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { isFailure, ratio } from './analytics.utils'
 
@@ -10,7 +10,7 @@ export function buildKpi(
   runs: RunSummary[],
   flakyPaths: Set<string>,
   entries: ReportEntry[],
-): PhaseKpi {
+): PeriodKpi {
   const passedOnce = new Set<string>()
   for (const entry of entries) {
     for (const [path, status] of entry.statusByPath) {

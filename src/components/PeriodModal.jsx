@@ -6,26 +6,26 @@ import { APP_TIME_ZONE } from '../constants'
 import { dateOnly } from '../utils/format'
 
 /**
- * Create/edit form for a phase. `phase` switches the modal into edit mode and
+ * Create/edit form for a period. `period` switches the modal into edit mode and
  * pre-fills the fields; the parent decides whether to POST or PATCH.
  */
-export default function PhaseModal({ open, onCancel, onSubmit, phase }) {
+export default function PeriodModal({ open, onCancel, onSubmit, period }) {
   const [form] = Form.useForm()
-  const editing = Boolean(phase)
+  const editing = Boolean(period)
 
   // `destroyOnHidden` unmounts the fields, so values are (re)filled on every open.
   useEffect(() => {
     if (!open) return
-    if (phase) {
+    if (period) {
       form.setFieldsValue({
-        name: phase.name,
-        environment: phase.environment,
-        period: [dayjs(dateOnly(phase.startedAt)), dayjs(dateOnly(phase.endedAt))],
+        name: period.name,
+        environment: period.environment,
+        period: [dayjs(dateOnly(period.startedAt)), dayjs(dateOnly(period.endedAt))],
       })
     } else {
       form.resetFields()
     }
-  }, [open, phase, form])
+  }, [open, period, form])
 
   const submit = async () => {
     let values
@@ -44,15 +44,15 @@ export default function PhaseModal({ open, onCancel, onSubmit, phase }) {
 
   return (
     <Modal
-      title={editing ? 'Изменить тестовую фазу' : 'Создать тестовую фазу'}
+      title={editing ? 'Изменить тестовый период' : 'Создать тестовый период'}
       open={open}
       onCancel={onCancel}
       onOk={submit}
-      okText={editing ? 'Сохранить' : 'Создать фазу'}
+      okText={editing ? 'Сохранить' : 'Создать период'}
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
-        <Form.Item name="name" label="Название фазы" rules={[{ required: true, message: 'Введите название фазы' }]}>
+        <Form.Item name="name" label="Название периода" rules={[{ required: true, message: 'Введите название периода' }]}>
           <Input placeholder="например, Релиз 2.5.0" />
         </Form.Item>
         <Form.Item name="environment" label="Окружение" rules={[{ required: true, message: 'Введите окружение' }]}>
@@ -68,7 +68,7 @@ export default function PhaseModal({ open, onCancel, onSubmit, phase }) {
         >
           <DatePicker.RangePicker className="full-width" locale={ruRU.DatePicker} />
         </Form.Item>
-        <div className="form-hint">Дни фазы, её отчётов и аналитики считаются в часовом поясе {APP_TIME_ZONE}.</div>
+        <div className="form-hint">Дни периода, его отчётов и аналитики считаются в часовом поясе {APP_TIME_ZONE}.</div>
       </Form>
     </Modal>
   )

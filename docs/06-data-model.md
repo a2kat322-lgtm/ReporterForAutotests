@@ -7,11 +7,11 @@ SQL-файлами в `api/db/migrations/`.
 
 ```mermaid
 erDiagram
-    Workspace ||--o{ Phase : "workspaceId"
+    Workspace ||--o{ Period : "workspaceId"
     Workspace ||--o{ AutomatedTest : "workspaceId"
     Workspace ||--o{ TestResult : "workspaceId"
     Workspace ||--o{ AllureLaunch : "workspaceId"
-    Phase ||--o{ Report : "phaseId"
+    Period ||--o{ Report : "periodId"
     AutomatedTest ||--o{ AutomatedTestEnvironment : "automatedTestId"
     AutomatedTest ||..o{ TestResult : "path = resultPath (логическая связь, без FK)"
     AllureLaunch ||..o{ TestResult : "launchId (логическая связь, без FK)"
@@ -21,7 +21,7 @@ erDiagram
 
 - Все сущности, кроме `AutomatedTestEnvironment`, имеют `workspaceId` и каскадно удаляются вместе
   с workspace.
-- `Phase → Report` — каскадное удаление.
+- `Period → Report` — каскадное удаление.
 - `AutomatedTest → AutomatedTestEnvironment` — каскадное удаление.
 - `TestResult` **не связан** ни с `Report`, ни с `AutomatedTest`: отчёт выбирает запуски по окну
   дат, а каталог сопоставляется по строковому `path = resultPath`. Это позволяет хранить запуски
@@ -45,12 +45,12 @@ erDiagram
 Имя приходит из `projectName` запусков; при первом запуске нового проекта workspace создаётся
 автоматически.
 
-Удаление — один `DELETE FROM "Workspace"`; PostgreSQL каскадом убирает фазы, отчёты, каталог,
+Удаление — один `DELETE FROM "Workspace"`; PostgreSQL каскадом убирает периоды, отчёты, каталог,
 окружения, `TestResult` (а через него `TestResultDetail`) и `AllureLaunch`. Приложение не удаляет
 детей по одному. Файлы вложений на диске каскадом не удаляются: они общие для одинакового
 содержимого (`sha256`) и живут по `ATTACHMENT_TTL_HOURS`.
 
-### `Phase`
+### `Period`
 
 | Колонка | Тип | Ограничения |
 | --- | --- | --- |
@@ -63,8 +63,8 @@ erDiagram
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
 
-Индексы: `Phase_createdAt_idx`, `Phase_workspaceId_idx`.
-Ограничение `Phase_environment_lowercase_check` входит в baseline-миграцию
+Индексы: `Period_createdAt_idx`, `Period_workspaceId_idx`.
+Ограничение `Period_environment_lowercase_check` входит в baseline-миграцию
 `20261018000000_baseline` (исторически оно появилось в
 `20261020000000_canonicalize_environment_and_paths`).
 
@@ -77,18 +77,18 @@ erDiagram
 | Колонка | Тип | Ограничения |
 | --- | --- | --- |
 | `id` | `BIGINT` | PK, autoincrement |
-| `phaseId` | `BIGINT` | NOT NULL, FK → `Phase.id`, `ON DELETE CASCADE` |
-| `name` | `VARCHAR(200)` | NOT NULL; UNIQUE в паре с `phaseId` |
+| `periodId` | `BIGINT` | NOT NULL, FK → `Period.id`, `ON DELETE CASCADE` |
+| `name` | `VARCHAR(200)` | NOT NULL; UNIQUE в паре с `periodId` |
 | `startDate` | `DATE` | NOT NULL |
 | `endDate` | `DATE` | NOT NULL |
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
 | `author` | `VARCHAR(120)` | NOT NULL, default `'You'` |
 
-Индексы: `Report_phaseId_name_key` (unique), `Report_phaseId_createdAt_idx`,
-`Report_phaseId_startDate_endDate_idx`.
+Индексы: `Report_periodId_name_key` (unique), `Report_periodId_createdAt_idx`,
+`Report_periodId_startDate_endDate_idx`.
 
-Бизнес-правило «окно отчёта внутри периода фазы» проверяется в сервисе, а не в БД.
+Бизнес-правило «окно отчёта внутри периода» проверяется в сервисе, а не в БД.
 
 ### `AutomatedTest`
 
@@ -116,7 +116,7 @@ erDiagram
 | `environment` | `TEXT` | CHECK `environment = lower(btrim(environment)) AND environment <> ''` |
 
 PK — составной `(automatedTestId, environment)`; индекс `AutomatedTestEnvironment_environment_idx`.
-Таблица определяет, в каких окружениях тест участвует (какие фазы его видят).
+Таблица определяет, в каких окружениях тест участвует (какие периоды его видят).
 
 ### `TestResult`
 
@@ -237,17 +237,17 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 
 ## Инварианты
 
-1. **Канонические строки.** `Phase.environment`, `TestResult.circuit`,
+1. **Канонические строки.** `Period.environment`, `TestResult.circuit`,
    `AutomatedTestEnvironment.environment`, `TestResult.path`, `AutomatedTest.resultPath`
    хранятся в нижнем регистре и/или обрезанными по краям; CHECK-ограничения не дают записать
    неканонические значения в обход приложения.
 2. **Уникальность.**
    - workspace name — глобально;
    - `(workspaceId, resultPath)` — в каталоге;
-   - `(phaseId, name)` — у отчётов;
+   - `(periodId, name)` — у отчётов;
    - `(automatedTestId, environment)` — членство.
-3. **Ссылочная целостность.** Удаление workspace удаляет всё; удаление фазы — её отчёты; удаление
-   каталога — его членства. Запуски не удаляются ни при удалении фазы, ни при удалении отчёта.
+3. **Ссылочная целостность.** Удаление workspace удаляет всё; удаление периода — его отчёты; удаление
+   каталога — его членства. Запуски не удаляются ни при удалении периода, ни при удалении отчёта.
 4. **Логическая связь запуск ↔ каталог** по `path = resultPath` и одному workspace; FK нет
    намеренно, чтобы принимать запуски до регистрации теста.
 5. **Нет идемпотентности запусков**: `POST /results` всегда создаёт новую строку; одинаковые
@@ -258,7 +258,7 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 
 ## Алгоритм сопоставления отчёта и запусков
 
-Вход: `report` (с фазой), `environment = trim(report.phase.environment)`, окно
+Вход: `report` (с периодом), `environment = trim(report.period.environment)`, окно
 `[dayStart(report.startDate), dayEnd(report.endDate)]`, где границы суток считаются в
 `APP_TIME_ZONE`, а `dayEnd` — последняя миллисекунда дня (`23:59:59.999`).
 
@@ -274,7 +274,7 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
    запуска → `status = 'no_run'`, `startDate/endDate/durationMs = null`.
 6. `durationMs = max(0, endDate - startDate)`.
 
-Это же правило используется в `results-summary` для подсчёта статусов по каждому отчёту фазы
+Это же правило используется в `results-summary` для подсчёта статусов по каждому отчёту периода
 (без построения строк).
 
 > Из-за правила 4 отчет может показать `passed`, хотя последний прогон упал. Это осознанное
@@ -284,7 +284,7 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 
 ## Идентификаторы
 
-- Все ключи — `BIGINT` с автоинкрементом: `Phase`/`Report` через последовательности (`SERIAL` →
+- Все ключи — `BIGINT` с автоинкрементом: `Period`/`Report` через последовательности (`SERIAL` →
   `BIGINT`), `AutomatedTest`/`TestResult` — через `GENERATED BY DEFAULT AS IDENTITY`; в самых ранних
   версиях использовались CUID-строки.
 - В JSON `BigInt` превращается в `Number` (глобальный `toJSON`).
@@ -298,6 +298,9 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 > историческая хронология до схлопывания: на новой установке этих файлов нет, а в старой БД
 > остаётся таблица `_prisma_migrations` (её записи `scripts/migrate.cjs` переносит в `_migrations`
 > при первом запуске). Порядок применения — лексикографический по имени файла.
+
+> В строках ниже сохранены исторические имена: до миграции `20261126210000_rename_phase_to_period`
+> сущность называлась `Phase`, а колонка отчёта — `phaseId`.
 
 | Миграция | Что делает |
 | --- | --- |
@@ -333,6 +336,9 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 `20261103003100_allure_launch_origin` — enum `RunOrigin` и колонка `AllureLaunch.origin`
 (`ci`/`local`/`unknown`) для разделения CI/CD и локальных прогонов.
 
+Миграция `20261126210000_rename_phase_to_period` переименовывает `Phase` → `Period`,
+`Report.phaseId` → `periodId` и связанные индексы/ограничения; данные сохраняются.
+
 ### Порядок миграций
 
 Применение — лексикографически по имени файла: `scripts/migrate.cjs` читает
@@ -345,7 +351,7 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 В проекте **нет seed-скрипта** и демо-данных. После `npm --prefix api run db:migrate` база пустая:
 
 ```text
-Workspace = 0, Phase = 0, Report = 0, AutomatedTest = 0, TestResult = 0
+Workspace = 0, Period = 0, Report = 0, AutomatedTest = 0, TestResult = 0
 ```
 
 Служебный workspace `default` больше не создаётся на чистой установке: baseline сразу сбрасывает
@@ -358,7 +364,7 @@ Workspace = 0, Phase = 0, Report = 0, AutomatedTest = 0, TestResult = 0
 - запуск без `projectName` или legacy-импорт создают workspace `default` по требованию.
 
 Для наполнения стенда используйте `scripts/send-test-runs.ps1` (отправляет запуски) и создайте
-фазу/отчёт в интерфейсе; каталог наполняется через Harvest.
+период/отчёт в интерфейсе; каталог наполняется через Harvest.
 
 ## Работа со схемой
 

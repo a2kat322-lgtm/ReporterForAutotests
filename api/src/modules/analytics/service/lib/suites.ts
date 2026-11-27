@@ -1,5 +1,5 @@
 import { AutomatedTest } from '../../../../common/database/schema'
-import { AnalyticsStatus, PhaseSuiteRow, StatusCounts } from '../../dto/analytics.types'
+import { AnalyticsStatus, PeriodSuiteRow, StatusCounts } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { durationOf, emptyCounts, percentile, ratio } from './analytics.utils'
 
@@ -10,7 +10,7 @@ interface SuiteAccumulator {
   durations: number[]
 }
 
-export function buildSuites(catalog: AutomatedTest[], latest: ReportEntry | null): PhaseSuiteRow[] {
+export function buildSuites(catalog: AutomatedTest[], latest: ReportEntry | null): PeriodSuiteRow[] {
   const accumulators = new Map<string, SuiteAccumulator>()
 
   for (const test of catalog) {

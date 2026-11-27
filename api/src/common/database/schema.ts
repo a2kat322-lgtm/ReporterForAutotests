@@ -26,7 +26,7 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true, prec
 export const now = () => new Date()
 
 /**
- * A workspace isolates phases, reports, catalog entries and runs for one
+ * A workspace isolates periods, reports, catalog entries and runs for one
  * project. Its name is the `projectName` the automation system posts.
  */
 export const workspaces = pgTable(
@@ -41,8 +41,8 @@ export const workspaces = pgTable(
   (table) => [index('Workspace_createdAt_idx').on(table.createdAt)],
 )
 
-export const phases = pgTable(
-  'Phase',
+export const periods = pgTable(
+  'Period',
   {
     id: bigserial('id', { mode: 'bigint' }).primaryKey(),
     workspaceId: bigint('workspaceId', { mode: 'bigint' })
@@ -57,8 +57,8 @@ export const phases = pgTable(
     updatedAt: timestamptz('updatedAt').notNull().$onUpdate(() => new Date()),
   },
   (table) => [
-    index('Phase_createdAt_idx').on(table.createdAt),
-    index('Phase_workspaceId_idx').on(table.workspaceId),
+    index('Period_createdAt_idx').on(table.createdAt),
+    index('Period_workspaceId_idx').on(table.workspaceId),
   ],
 )
 
@@ -66,9 +66,9 @@ export const reports = pgTable(
   'Report',
   {
     id: bigserial('id', { mode: 'bigint' }).primaryKey(),
-    phaseId: bigint('phaseId', { mode: 'bigint' })
+    periodId: bigint('periodId', { mode: 'bigint' })
       .notNull()
-      .references(() => phases.id, { onDelete: 'cascade' }),
+      .references(() => periods.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 200 }).notNull(),
     startDate: date('startDate', { mode: 'date' }).notNull(),
     endDate: date('endDate', { mode: 'date' }).notNull(),
@@ -77,9 +77,9 @@ export const reports = pgTable(
     author: varchar('author', { length: 120 }).notNull().default('You'),
   },
   (table) => [
-    uniqueIndex('Report_phaseId_name_key').on(table.phaseId, table.name),
-    index('Report_phaseId_createdAt_idx').on(table.phaseId, table.createdAt),
-    index('Report_phaseId_startDate_endDate_idx').on(table.phaseId, table.startDate, table.endDate),
+    uniqueIndex('Report_periodId_name_key').on(table.periodId, table.name),
+    index('Report_periodId_createdAt_idx').on(table.periodId, table.createdAt),
+    index('Report_periodId_startDate_endDate_idx').on(table.periodId, table.startDate, table.endDate),
   ],
 )
 
@@ -201,7 +201,7 @@ export const allureLaunches = pgTable(
 )
 
 export type Workspace = typeof workspaces.$inferSelect
-export type Phase = typeof phases.$inferSelect
+export type Period = typeof periods.$inferSelect
 export type Report = typeof reports.$inferSelect
 export type AutomatedTest = typeof automatedTests.$inferSelect
 export type AutomatedTestEnvironment = typeof automatedTestEnvironments.$inferSelect
@@ -210,7 +210,7 @@ export type TestResultDetail = typeof testResultDetails.$inferSelect
 export type AllureLaunch = typeof allureLaunches.$inferSelect
 
 export type NewWorkspace = typeof workspaces.$inferInsert
-export type NewPhase = typeof phases.$inferInsert
+export type NewPeriod = typeof periods.$inferInsert
 export type NewReport = typeof reports.$inferInsert
 export type NewAutomatedTest = typeof automatedTests.$inferInsert
 export type NewAutomatedTestEnvironment = typeof automatedTestEnvironments.$inferInsert

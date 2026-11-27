@@ -33,7 +33,7 @@ export function isForeignKeyViolation(error: unknown): boolean {
   return readError(error)?.code === '23503'
 }
 
-/** Constraint name of a `pg` error, e.g. `Report_phaseId_name_key`. */
+/** Constraint name of a `pg` error, e.g. `Report_periodId_name_key`. */
 export function violatedConstraint(error: unknown): string | undefined {
   return readError(error)?.constraint
 }

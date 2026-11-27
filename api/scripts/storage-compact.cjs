@@ -16,7 +16,7 @@
  *   - on a multi-GB table the command can take minutes; progress is not
  *     incremental, `VACUUM FULL` is one statement;
  *   - only `TestResultDetail` and `TestResult` are rewritten. The catalog,
- *     phases, reports and the tiny `AllureLaunch` table are left alone;
+ *     periods, reports and the tiny `AllureLaunch` table are left alone;
  *   - `pg_repack` is an online alternative; it needs the extension installed on
  *     the server and is intentionally not part of this script.
  *

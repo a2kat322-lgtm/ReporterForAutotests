@@ -5,7 +5,7 @@ import { CELL_META } from '../constants'
 
 const { Text } = Typography
 
-export default function PhaseMatrix({ matrix }) {
+export default function PeriodMatrix({ matrix }) {
   const [suite, setSuite] = useState(null)
   const [query, setQuery] = useState('')
   // По умолчанию все наборы свёрнуты: храним множество РАЗВЁРНУТЫХ наборов.
@@ -50,8 +50,8 @@ export default function PhaseMatrix({ matrix }) {
   }
 
   return (
-    <div className="phase-matrix">
-      <div className="phase-matrix-toolbar">
+    <div className="period-matrix">
+      <div className="period-matrix-toolbar">
         <Space wrap>
           <Select
             allowClear
@@ -76,17 +76,17 @@ export default function PhaseMatrix({ matrix }) {
         <Text type="secondary">Показано <strong>{rows.length}</strong> из {matrix.rows.length}</Text>
       </div>
       {rows.length ? (
-        <div className="phase-matrix-scroll">
+        <div className="period-matrix-scroll">
           <div
-            className="phase-matrix-grid"
+            className="period-matrix-grid"
             role="grid"
             aria-label="Матрица статусов тестов по отчётам"
             style={{ gridTemplateColumns: `minmax(240px, 280px) repeat(${columns.length}, 44px)` }}
           >
-            <div className="phase-matrix-corner">ТЕСТ</div>
+            <div className="period-matrix-corner">ТЕСТ</div>
             {columns.map((column) => (
               <div
-                className="phase-matrix-head"
+                className="period-matrix-head"
                 key={`head-${column.reportId}`}
                 title={`${column.name} · ${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}`}
               >
@@ -99,7 +99,7 @@ export default function PhaseMatrix({ matrix }) {
                 <Fragment key={group.suiteName}>
                   <button
                     type="button"
-                    className="phase-matrix-suite"
+                    className="period-matrix-suite"
                     style={{ gridColumn: '1 / -1' }}
                     onClick={() => toggleSuite(group.suiteName)}
                     aria-expanded={!isCollapsed}
@@ -109,7 +109,7 @@ export default function PhaseMatrix({ matrix }) {
                   </button>
                   {!isCollapsed && group.items.map((row) => (
                     <Fragment key={row.path}>
-                      <div className="phase-matrix-test" title={row.path}>
+                      <div className="period-matrix-test" title={row.path}>
                         <Text ellipsis={{ tooltip: row.path }}>{row.name}</Text>
                         <span>
                           <Text type="secondary">{row.suiteName}</Text>
@@ -121,7 +121,7 @@ export default function PhaseMatrix({ matrix }) {
                         const column = columns[index]
                         return (
                           <div
-                            className={`phase-matrix-status ${meta.className}`}
+                            className={`period-matrix-status ${meta.className}`}
                             key={`${row.path}-${column.reportId}`}
                             title={`${column.name} (${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}): ${meta.label}`}
                             aria-label={`${column.name}: ${meta.label}`}
@@ -138,9 +138,9 @@ export default function PhaseMatrix({ matrix }) {
           </div>
         </div>
       ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет тестов по выбранным фильтрам" />}
-      <div className="phase-matrix-legend">
+      <div className="period-matrix-legend">
         {Object.entries(CELL_META).map(([key, meta]) => (
-          <span key={key}><i className={`phase-matrix-status ${meta.className}`}>{meta.symbol}</i>{meta.label}</span>
+          <span key={key}><i className={`period-matrix-status ${meta.className}`}>{meta.symbol}</i>{meta.label}</span>
         ))}
       </div>
     </div>

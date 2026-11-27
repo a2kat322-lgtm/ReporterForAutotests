@@ -6,7 +6,7 @@
 ## Что это за проект
 
 Reporter for autotests — приём результатов автотестов (JUnit 4/5, TestNG, Allure-архивы),
-отчёты по фазам/прогонам и аналитика.
+отчёты по периодам/прогонам и аналитика.
 
 | Область | Стек |
 | --- | --- |
@@ -103,7 +103,7 @@ pwsh -File scripts/send-test-runs.ps1 -DryRun   # если менялся при
   в `Dashboard.getData`, рендер в `Dashboard`. Тяжёлые страницы подключаются лениво через barrel-файлы
   (`pages/ReportDashboard.jsx` → `pages/report-dashboard/`).
 - Переиспользуйте `PageHeading`, `StatusTag`, `ReportTables`, `formatDate`, `formatDateOnly`, `formatDuration`.
-  `formatDate` — для моментов времени (локальная зона), `formatDateOnly` — для календарных дат отчётов и фаз.
+  `formatDate` — для моментов времени (локальная зона), `formatDateOnly` — для календарных дат отчётов и периодов.
 - Графики — собственные SVG-компоненты в `src/components/charts/`. `@ant-design/charts` удалён —
   не возвращайте его в зависимости.
 - Тема: тёмная по умолчанию, светлая через `data-theme="light"`. Новые CSS-переменные добавляются
@@ -125,10 +125,10 @@ pwsh -File scripts/send-test-runs.ps1 -DryRun   # если менялся при
 
 | Симптом | Причина |
 | --- | --- |
-| `400` при создании фазы/отчёта/теста | `null` в `workspaceId`, дата не `YYYY-MM-DD`, окно отчёта вне периода фазы, лишнее поле в теле |
+| `400` при создании периода/отчёта/теста | `null` в `workspaceId`, дата не `YYYY-MM-DD`, окно отчёта вне периода, лишнее поле в теле |
 | `429 Too Many Requests` | сработал throttle; для массовых прогонов — `POST /results` |
 | Harvest отдаёт `500` | не передан `environment` (CHECK-ограничение на пустую строку) |
-| `500` на дубликате имени отчёта | `UNIQUE(phaseId, name)`, `P2002` не перехвачен — проверяйте имя заранее |
+| `500` на дубликате имени отчёта | `UNIQUE(periodId, name)`, `P2002` не перехвачен — проверяйте имя заранее |
 | Тест есть в каталоге, но не в отчёте | нет членства в окружении, чужой `circuit`, запуск вне окна, `visible = false` |
 | Время в отчёте «съезжает» | окно считается по `APP_TIME_ZONE` (по умолчанию `Europe/Moscow`), браузер показывает локальное время; сверьте `APP_TIME_ZONE` и `VITE_APP_TIME_ZONE` |
 | «Backend is unavailable…» | не запущены API/PostgreSQL, неверный `VITE_API_URL` или CORS `CORS_ORIGIN` |

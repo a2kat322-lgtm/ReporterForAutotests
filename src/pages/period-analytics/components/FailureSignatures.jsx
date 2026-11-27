@@ -5,7 +5,7 @@ const { Text } = Typography
 
 export default function FailureSignatures({ failures }) {
   if (!failures.totalFailures) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В фазе нет упавших запусков" />
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В периоде нет упавших запусков" />
   }
 
   const columns = [
@@ -13,7 +13,7 @@ export default function FailureSignatures({ failures }) {
       title: 'ПОДПИСЬ ОШИБКИ',
       dataIndex: 'signature',
       render: (signature, row) => (
-        <div className="phase-failure-signature">
+        <div className="period-failure-signature">
           <Text ellipsis={{ tooltip: row.message }}>{signature}</Text>
           <Text type="secondary" ellipsis={{ tooltip: row.message }}>{row.message}</Text>
         </div>

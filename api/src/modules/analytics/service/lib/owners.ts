@@ -1,5 +1,5 @@
 import { AutomatedTest } from '../../../../common/database/schema'
-import { AnalyticsStatus, PhaseOwnerRow, StatusCounts } from '../../dto/analytics.types'
+import { AnalyticsStatus, PeriodOwnerRow, StatusCounts } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { emptyCounts, isFailure, ratio } from './analytics.utils'
 
@@ -15,7 +15,7 @@ export function buildOwners(
   catalog: AutomatedTest[],
   latest: ReportEntry | null,
   flakyPaths: Set<string>,
-): PhaseOwnerRow[] {
+): PeriodOwnerRow[] {
   const accumulators = new Map<string, OwnerAccumulator>()
 
   for (const test of catalog) {

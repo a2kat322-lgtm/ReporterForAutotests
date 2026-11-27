@@ -1,9 +1,9 @@
 import { AutomatedTest } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
-import { PhaseLifecycle } from '../../dto/analytics.types'
+import { PeriodLifecycle } from '../../dto/analytics.types'
 import { isFailure } from './analytics.utils'
 
-export function buildLifecycle(catalog: AutomatedTest[], runs: RunSummary[]): PhaseLifecycle {
+export function buildLifecycle(catalog: AutomatedTest[], runs: RunSummary[]): PeriodLifecycle {
   const runsByPath = new Map<string, RunSummary[]>()
   for (const run of runs) {
     const bucket = runsByPath.get(run.path)
@@ -11,7 +11,7 @@ export function buildLifecycle(catalog: AutomatedTest[], runs: RunSummary[]): Ph
     else runsByPath.set(run.path, [run])
   }
 
-  const lifecycle: PhaseLifecycle = {
+  const lifecycle: PeriodLifecycle = {
     stableGreen: 0,
     stableRed: 0,
     recovered: 0,

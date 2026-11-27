@@ -6,7 +6,7 @@
 ## Общие соглашения
 
 - **Идентификаторы** в БД — `BIGINT`, в JSON — числа (`BigInt` сериализуется через `toJSON`).
-- **Даты без времени** (`Phase.startedAt/endedAt`, `Report.startDate/endDate`) — в запросах
+- **Даты без времени** (`Period.startedAt/endedAt`, `Report.startDate/endDate`) — в запросах
   `YYYY-MM-DD`, в ответах они приходят как ISO 8601 с `00:00:00.000Z`.
 - **Часовой пояс календарных дат** — `APP_TIME_ZONE` (IANA, по умолчанию `Europe/Moscow`). Окна отчётов,
   сводка, аналитика и harvest считают сутки в этом поясе; запуски остаются абсолютными моментами.
@@ -30,16 +30,16 @@
 | `POST` | `/workspaces` | создать проект | `201` |
 | `GET` | `/workspaces/:workspaceId` | проект по ID | `200` |
 | `DELETE` | `/workspaces/:workspaceId` | удалить проект (каскадно) | `200` |
-| `GET` | `/phases` | фазы (опц. `?workspaceId=`) | `200` |
-| `POST` | `/phases` | создать фазу | `201` |
-| `GET` | `/phases/:phaseId` | фаза по ID | `200` |
-| `PATCH` | `/phases/:phaseId` | изменить настройки фазы | `200` |
-| `DELETE` | `/phases/:phaseId` | удалить фазу и её отчёты | `200` |
-| `GET` | `/phases/:phaseId/reports` | отчёты фазы | `200` |
-| `GET` | `/phases/:phaseId/reports/results-summary` | сводка статусов по отчётам | `200` |
-| `GET` | `/phases/:phaseId/analytics` | аналитика фазы: KPI, сравнение, матрица, гигиена | `200` |
-| `POST` | `/phases/:phaseId/reports` | создать отчёт | `201` |
-| `GET` | `/reports/:reportId` | отчёт с фазой | `200` |
+| `GET` | `/periods` | периоды (опц. `?workspaceId=`) | `200` |
+| `POST` | `/periods` | создать период | `201` |
+| `GET` | `/periods/:periodId` | период по ID | `200` |
+| `PATCH` | `/periods/:periodId` | изменить настройки периода | `200` |
+| `DELETE` | `/periods/:periodId` | удалить период и его отчёты | `200` |
+| `GET` | `/periods/:periodId/reports` | отчёты периода | `200` |
+| `GET` | `/periods/:periodId/reports/results-summary` | сводка статусов по отчётам | `200` |
+| `GET` | `/periods/:periodId/analytics` | аналитика периода: KPI, сравнение, матрица, гигиена | `200` |
+| `POST` | `/periods/:periodId/reports` | создать отчёт | `201` |
+| `GET` | `/reports/:reportId` | отчёт с периодом | `200` |
 | `PATCH` | `/reports/:reportId` | изменить настройки отчёта | `200` |
 | `GET` | `/reports/:reportId/results` | результаты отчёта | `200` |
 | `PATCH` | `/reports/results/:resultId/feedback` | обратная связь по падению | `200` |
@@ -103,7 +103,7 @@ curl -X POST http://localhost:3001/api/workspaces \
 
 ### `DELETE /workspaces/:workspaceId`
 
-Удаляет проект **каскадно**: фазы, отчёты, каталог, окружения, запуски, их детализацию
+Удаляет проект **каскадно**: периоды, отчёты, каталог, окружения, запуски, их детализацию
 (`TestResultDetail`) и историю загрузок (`AllureLaunch`). Приложение делает один `DELETE`, всё
 остальное удаляет PostgreSQL по `ON DELETE CASCADE`; `db:verify` проверяет эти ограничения.
 
@@ -121,9 +121,9 @@ curl -X POST http://localhost:3001/api/workspaces \
 
 ---
 
-## Phases
+## Periods
 
-Модель фазы:
+Модель периода:
 
 ```json
 {
@@ -138,14 +138,14 @@ curl -X POST http://localhost:3001/api/workspaces \
 }
 ```
 
-### `GET /phases`
+### `GET /periods`
 
 Query: `workspaceId?` — фильтр по проекту. Сортировка `createdAt DESC`.
 
-### `POST /phases`
+### `POST /periods`
 
 ```bash
-curl -X POST http://localhost:3001/api/phases \
+curl -X POST http://localhost:3001/api/periods \
   -H "Content-Type: application/json" \
   -d '{"workspaceId":1,"name":"Release 2.5.0","environment":"Stage","startedAt":"2026-10-01","endedAt":"2026-10-10"}'
 ```
@@ -157,21 +157,21 @@ curl -X POST http://localhost:3001/api/phases \
 | `environment` | string | 1–100, приводится к нижнему регистру |
 | `startedAt`, `endedAt` | string | строго `YYYY-MM-DD`; `endedAt >= startedAt` |
 
-Ответ `201` — фаза. Ошибки: `400` (валидация, даты), `500` при несуществующем `workspaceId`
+Ответ `201` — период. Ошибки: `400` (валидация, даты), `500` при несуществующем `workspaceId`
 (нарушение FK).
 
-### `GET /phases/:phaseId` · `DELETE /phases/:phaseId`
+### `GET /periods/:periodId` · `DELETE /periods/:periodId`
 
-`GET` → фаза или `404`. `DELETE` → `{ "deleted": true, "id": 1 }`; каскадно удаляются отчёты,
-**но не запуски** (они не привязаны к фазе).
+`GET` → период или `404`. `DELETE` → `{ "deleted": true, "id": 1 }`; каскадно удаляются отчёты,
+**но не запуски** (они не привязаны к периоду).
 
-### `PATCH /phases/:phaseId`
+### `PATCH /periods/:periodId`
 
-Частичное обновление настроек фазы: любое подмножество полей `name`, `environment`, `startedAt`,
-`endedAt`; `workspaceId` не меняется. Ответ `200` — обновлённая фаза.
+Частичное обновление настроек периода: любое подмножество полей `name`, `environment`, `startedAt`,
+`endedAt`; `workspaceId` не меняется. Ответ `200` — обновлённый период.
 
 ```bash
-curl -X PATCH http://localhost:3001/api/phases/1 \
+curl -X PATCH http://localhost:3001/api/periods/1 \
   -H "Content-Type: application/json" \
   -d '{"name":"Release 2.5.1","endedAt":"2026-10-12"}'
 ```
@@ -183,21 +183,21 @@ curl -X PATCH http://localhost:3001/api/phases/1 \
 | `startedAt`, `endedAt` | string | строго `YYYY-MM-DD`; итоговый период с учётом сохранённых значений: `endedAt >= startedAt` |
 
 Ошибки: `400` — валидация или конец раньше начала; `400` — новый период не включает окно
-существующих отчётов фазы (`Phase dates must include the date range of all its reports`) — сначала
-поправьте отчёты; `404` — фазы нет. Изменение `environment` сразу меняет окружение, по которому
-отчёты фазы выбирают каталог и запуски.
+существующих отчётов периода (`Period dates must include the date range of all its reports`) — сначала
+поправьте отчёты; `404` — периода нет. Изменение `environment` сразу меняет окружение, по которому
+отчёты периода выбирают каталог и запуски.
 
 ---
 
 ## Reports
 
-### `GET /phases/:phaseId/reports`
+### `GET /periods/:periodId/reports`
 
-Все отчёты фазы, `createdAt DESC`. Предварительно проверяется существование фазы (`404`).
+Все отчёты периода, `createdAt DESC`. Предварительно проверяется существование периода (`404`).
 
-### `GET /phases/:phaseId/reports/results-summary`
+### `GET /periods/:periodId/reports/results-summary`
 
-Сводка по каждому отчёту фазы: для видимых тестов каталога окружения фазы выбирается запуск по тому же
+Сводка по каждому отчёту периода: для видимых тестов каталога окружения периода выбирается запуск по тому же
 правилу, что и в отчёте (последний успешный, иначе последний), но в окне конкретного отчёта.
 Отсутствие запуска → `no_run`.
 
@@ -211,42 +211,42 @@ curl -X PATCH http://localhost:3001/api/phases/1 \
 ]
 ```
 
-Если у фазы нет отчётов — `[]`. Если каталог для окружения пуст — `total: 0` и все счётчики `0`.
+Если у периода нет отчётов — `[]`. Если каталог для окружения пуст — `total: 0` и все счётчики `0`.
 
-### `POST /phases/:phaseId/reports`
+### `POST /periods/:periodId/reports`
 
 ```bash
-curl -X POST http://localhost:3001/api/phases/1/reports \
+curl -X POST http://localhost:3001/api/periods/1/reports \
   -H "Content-Type: application/json" \
   -d '{"name":"Smoke tests","startDate":"2025-04-21","endDate":"2025-04-21"}'
 ```
 
 | Поле | Тип | Правила |
 | --- | --- | --- |
-| `name` | string | непустое; уникально в пределах фазы (БД `UNIQUE(phaseId, name)`) |
-| `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `phase.startedAt…endedAt`; сутки — в `APP_TIME_ZONE` |
+| `name` | string | непустое; уникально в пределах периода (БД `UNIQUE(periodId, name)`) |
+| `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `period.startedAt…endedAt`; сутки — в `APP_TIME_ZONE` |
 
-Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — фазы нет; `409` — имя уже занято
-в этой фазе (нарушение `UNIQUE(phaseId, name)`).
+Ошибки: `400` — даты вне периода или конец раньше начала; `404` — периода нет; `409` — имя уже занято
+в этом периоде (нарушение `UNIQUE(periodId, name)`).
 
 Окно отчёта — включительно: от `00:00:00.000` первого дня до `23:59:59.999` последнего дня
 **в `APP_TIME_ZONE`**. Запуск попадает в отчёт, если пересекается с этим окном.
 
 ### `GET /reports/:reportId`
 
-Отчёт вместе с фазой (поле `phase` рядом с отчётом):
+Отчёт вместе с периодом (поле `period` рядом с отчётом):
 
 ```json
 {
   "id": 2,
-  "phaseId": 1,
+  "periodId": 1,
   "name": "Smoke tests",
   "startDate": "2025-04-21T00:00:00.000Z",
   "endDate": "2025-04-21T00:00:00.000Z",
   "createdAt": "2025-04-21T10:42:00.000Z",
   "updatedAt": "2025-04-21T10:42:00.000Z",
   "author": "You",
-  "phase": { "id": 1, "name": "Release 2.4.0", "environment": "stage", "...": "..." }
+  "period": { "id": 1, "name": "Release 2.4.0", "environment": "stage", "...": "..." }
 }
 ```
 
@@ -263,11 +263,11 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 
 | Поле | Тип | Правила |
 | --- | --- | --- |
-| `name` | string | непустое; уникально в пределах фазы (БД `UNIQUE(phaseId, name)`) |
-| `startDate`, `endDate` | string | `YYYY-MM-DD`; итоговое окно: `endDate >= startDate` и внутри `phase.startedAt…endedAt` |
+| `name` | string | непустое; уникально в пределах периода (БД `UNIQUE(periodId, name)`) |
+| `startDate`, `endDate` | string | `YYYY-MM-DD`; итоговое окно: `endDate >= startDate` и внутри `period.startedAt…endedAt` |
 
-Ошибки: `400` — даты вне фазы или конец раньше начала; `404` — отчёта нет; `409` — имя уже занято
-в этой фазе. Запуски не меняются: новый период просто меняет выборку, которую показывает отчёт.
+Ошибки: `400` — даты вне периода или конец раньше начала; `404` — отчёта нет; `409` — имя уже занято
+в этом периоде. Запуски не меняются: новое окно просто меняет выборку, которую показывает отчёт.
 
 ### `GET /reports/:reportId/results`
 
@@ -307,7 +307,7 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 
 Правила выборки:
 
-1. Только каталог фазы и её workspace, отфильтрованный по `environment` фазы (через
+1. Только каталог периода и его workspace, отфильтрованный по `environment` периода (через
    `AutomatedTestEnvironment`).
 2. Скрытые (`visible = false`) тесты исключаются вместе с их запусками.
 3. Запуски берутся с пересечением интервала с **инклюзивным** окном отчёта
@@ -345,14 +345,14 @@ curl -X PATCH http://localhost:3001/api/reports/results/42/feedback \
 
 ## Analytics
 
-### `GET /phases/:phaseId/analytics`
+### `GET /periods/:periodId/analytics`
 
-Read-only агрегат по всей фазе: KPI, сравнение отчётов, матрица «тест × отчёт», владельцы, наборы,
-подписи ошибок и гигиена данных. Один запрос — одна фаза; пагинации нет. `404` — фазы нет.
+Read-only агрегат по всему периоду: KPI, сравнение отчётов, матрица «тест × отчёт», владельцы, наборы,
+подписи ошибок и гигиена данных. Один запрос — один период; пагинации нет. `404` — периода нет.
 
 ```json
 {
-  "phase": { "id": 1, "name": "Release 2.4.0", "environment": "stage", "...": "..." },
+  "period": { "id": 1, "name": "Release 2.4.0", "environment": "stage", "...": "..." },
   "kpi": {
     "reports": 4, "catalog": 8, "executed": 7, "passedOnce": 6,
     "neverPassed": 2, "alwaysFailed": 1, "flaky": 2,
@@ -400,17 +400,17 @@ Read-only агрегат по всей фазе: KPI, сравнение отч�
 
 Правила расчёта:
 
-1. Каталог — видимые тесты окружения фазы (`AutomatedTestEnvironment`), тот же, что в отчётах.
-2. Запуски — все `TestResult` workspace за период `phase.startedAt…endedAt` (границы суток —
-   в `APP_TIME_ZONE`); для KPI и матрицы учитываются только `circuit = phase.environment`.
+1. Каталог — видимые тесты окружения периода (`AutomatedTestEnvironment`), тот же, что в отчётах.
+2. Запуски — все `TestResult` workspace за период `period.startedAt…endedAt` (границы суток —
+   в `APP_TIME_ZONE`); для KPI и матрицы учитываются только `circuit = period.environment`.
    `hygiene` видит и чужие окружения.
 3. Статус отчёта — по тому же правилу, что `GET /reports/:id/results`: последний запуск, но
    `passed` побеждает. Поэтому `reports[].counts` сходится с `results-summary`.
 4. `passRate` — `passed / catalog` (накопительный, как в сводке); `effectivePassRate` —
    `passed / executed`; `coverage` — `executed / catalog`.
-5. `flaky` — у пути в фазе есть и `passed`, и `failed/broken`. `newFailures` — регресс
+5. `flaky` — у пути в периоде есть и `passed`, и `failed/broken`. `newFailures` — регресс
    (`passed` в предыдущем отчёте → `failed/broken` в этом), `fixed` — обратный переход.
-6. `alwaysFailed` — все запуски пути в фазе `failed/broken`; `neverPassed` — путь ни разу не
+6. `alwaysFailed` — все запуски пути в периоде `failed/broken`; `neverPassed` — путь ни разу не
    показан как `passed` ни в одном отчёте.
 7. `p90` — ближайший ранг по длительностям выбранных запусков (`durationMs > 0`).
 8. Матрица: `cells[i]` соответствует `columns[i]`, коды `p/f/b/s/n` — passed/failed/broken/
@@ -424,7 +424,7 @@ Read-only агрегат по всей фазе: KPI, сравнение отч�
     раньше были падения), `regressed` (последний failed/broken, раньше был passed),
     `neverRun` (нет запусков), `other` (например, только skipped).
 12. `failureAging.totalCurrentFailures` — пути, у которых последний запуск failed/broken;
-    `buckets` — возраст текущей красной серии от последнего pass до конца фазы.
+    `buckets` — возраст текущей красной серии от последнего pass до конца периода.
 13. `failureAging.mttrMedianMs` — медиана «первое падение → первый следующий pass»;
     `mttrCount` — сколько путей дали такой интервал.
 
@@ -480,7 +480,7 @@ ZIP (`Content-Type: application/zip`), multipart не нужен.
 
 | Query | Обязателен | Смысл |
 | --- | --- | --- |
-| `environment` | да | записывается в `circuit`; должен совпадать с окружением фазы |
+| `environment` | да | записывается в `circuit`; должен совпадать с окружением периода |
 | `workspaceId` | одно из двух | проект по ID |
 | `projectName` | одно из двух | проект по имени (создаётся при отсутствии) |
 | `launchId` | нет | идентификатор прогона; по умолчанию случайный UUID |
@@ -732,7 +732,7 @@ curl -X POST http://localhost:3001/api/storage/purge \
   Обход идёт пакетами по 2 000 строк, ответ возвращается после завершения.
 - `scope = "runs"` — удаляются строки `TestResult` (детализация каскадом) и строки `AllureLaunch`,
   у которых не осталось ни одного запуска; при `beforeDate` удаляются только прогоны,
-  у которых `startedAt` раньше этой даты. Каталог, фазы и отчёты не затрагиваются.
+  у которых `startedAt` раньше этой даты. Каталог, периоды и отчёты не затрагиваются.
 - Файлы вложений на диске очистка не трогает: их удаляет TTL (`ATTACHMENT_TTL_HOURS`).
 - Освободившееся место PostgreSQL переиспользует, но файл таблицы сам не уменьшается
   (для возврата места ОС нужен `VACUUM FULL` или `pg_repack`). Для этого есть
@@ -902,13 +902,13 @@ curl -X POST "http://localhost:3001/api/tests/harvest?startDate=2026-10-01&endDa
 curl -X POST http://localhost:3001/api/import \
   -H "Content-Type: application/json" \
   -H "X-Import-Confirmation: yes" \
-  -d '{"phases":[],"reports":[],"results":[]}'
+  -d '{"periods":[],"reports":[],"results":[]}'
 ```
 
 Ответ `201`:
 
 ```json
-{ "imported": true, "phases": 2, "reports": 3, "results": 10, "skippedResults": 4 }
+{ "imported": true, "periods": 2, "reports": 3, "results": 10, "skippedResults": 4 }
 ```
 
 Ошибки: `400` — импорт выключен, нет подтверждения, отсутствуют массивы, невалидные ссылки/даты.

@@ -121,10 +121,10 @@ async function checkDatabase() {
         .filter((row) => row.confdeltype === 'c')
         .map((row) => row.child.replace(/"/g, '')),
     )
-    const workspaceChildren = ['Phase', 'AutomatedTest', 'TestResult', 'AllureLaunch']
+    const workspaceChildren = ['Period', 'AutomatedTest', 'TestResult', 'AllureLaunch']
     const missingWorkspaceCascades = workspaceChildren.filter((table) => !cascadedTables.has(table))
     check(
-      'каскад Workspace → фазы, каталог, запуски, история загрузок',
+      'каскад Workspace → периоды, каталог, запуски, история загрузок',
       missingWorkspaceCascades.length === 0,
       missingWorkspaceCascades.join(', ') || undefined,
     )
@@ -132,14 +132,14 @@ async function checkDatabase() {
     const childCascades = await query(`
       SELECT conname, confdeltype FROM pg_constraint
       WHERE contype = 'f' AND conname IN (
-        'Report_phaseId_fkey',
+        'Report_periodId_fkey',
         'AutomatedTestEnvironment_automatedTestId_fkey'
       )
     `)
     const childCascadeByName = new Map(childCascades.map((row) => [row.conname, row.confdeltype]))
     check(
-      'каскад Report → Phase и AutomatedTestEnvironment → AutomatedTest',
-      childCascadeByName.get('Report_phaseId_fkey') === 'c'
+      'каскад Report → Period и AutomatedTestEnvironment → AutomatedTest',
+      childCascadeByName.get('Report_periodId_fkey') === 'c'
         && childCascadeByName.get('AutomatedTestEnvironment_automatedTestId_fkey') === 'c',
     )
 
