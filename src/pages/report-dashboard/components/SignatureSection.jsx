@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card, Empty, Table, Tag, Typography } from 'antd'
+import { Card, Empty, Table, Tag, Typography } from 'antd'
+import TableMore from '../../../components/TableMore'
 import ErrorPareto from './ErrorPareto'
 import StatusBadge from './StatusBadge'
 import { showRate } from '../utils'
 
 const { Text } = Typography
 
-// Six signature rows fit next to the (now shorter) Pareto chart; the rest of the
-// list is opened by the toggle under the table.
-const VISIBLE_ROWS = 6
+// Столько строк помещается в прокрутку 520 px рядом с графиком Парето; если
+// подписей больше, появляется переключатель «Показать все».
+const SCROLL_ROWS = 10
 
 function SignatureTests({ tests }) {
   const columns = [
@@ -40,19 +41,13 @@ function SignatureTests({ tests }) {
 
 export default function SignatureSection({ signatures, failedTotal, emptyText = 'В отчёте нет падений' }) {
   const [expandedKeys, setExpandedKeys] = useState([])
-  const [showAll, setShowAll] = useState(false)
+  // Режим отображения: по умолчанию список прокручивается, «Показать все» снимает высоту.
+  const [expanded, setExpanded] = useState(false)
   const tableRef = useRef(null)
-  const expanded = expandedKeys.length > 0
-  const collapsed = !showAll && signatures.length > VISIBLE_ROWS
-  const visibleRows = collapsed ? signatures.slice(0, VISIBLE_ROWS) : signatures
 
-  // A click on a Pareto column opens the same drill-down the table row does; a
-  // signature beyond the six visible rows first has to be revealed.
+  // A click on a Pareto column opens the same drill-down the table row does.
   const selectSignature = (signature) => {
     setExpandedKeys((keys) => (keys.length === 1 && keys[0] === signature ? [] : [signature]))
-    if (!showAll && signatures.findIndex((row) => row.signature === signature) >= VISIBLE_ROWS) {
-      setShowAll(true)
-    }
   }
 
   useEffect(() => {
@@ -93,9 +88,10 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
               size="small"
               tableLayout="fixed"
               columns={columns}
-              dataSource={visibleRows}
+              dataSource={signatures}
               pagination={false}
-              scroll={showAll && !expanded ? { y: 520 } : undefined}
+              // Открытый drill-down не должен терять высоту под своей областью прокрутки.
+              scroll={expanded || expandedKeys.length ? undefined : { y: 520 }}
               expandable={{
                 expandedRowKeys: expandedKeys,
                 onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
@@ -105,12 +101,12 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
               }}
             />
           </div>
-          {signatures.length > VISIBLE_ROWS && (
-            <div className="signature-more">
-              <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => setShowAll((value) => !value)}>
-                {showAll ? 'Свернуть' : `Показать все сообщения (${signatures.length})`}
-              </Button>
-            </div>
+          {signatures.length > SCROLL_ROWS && (
+            <TableMore
+              expanded={expanded}
+              onToggle={() => setExpanded((value) => !value)}
+              showLabel={`Показать все (${signatures.length})`}
+            />
           )}
         </>
       ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />}

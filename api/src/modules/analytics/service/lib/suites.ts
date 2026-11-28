@@ -1,7 +1,7 @@
 import { AutomatedTest } from '../../../../common/database/schema'
-import { AnalyticsStatus, PeriodSuiteRow, StatusCounts } from '../../dto/analytics.types'
+import { PeriodSuiteRow, StatusCounts } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
-import { durationOf, emptyCounts, percentile, ratio } from './analytics.utils'
+import { bestResult, durationOf, emptyCounts, percentile, ratio } from './analytics.utils'
 
 interface SuiteAccumulator {
   suiteName: string
@@ -10,22 +10,25 @@ interface SuiteAccumulator {
   durations: number[]
 }
 
-export function buildSuites(catalog: AutomatedTest[], latest: ReportEntry | null): PeriodSuiteRow[] {
+export function buildSuites(catalog: AutomatedTest[], entries: ReportEntry[]): PeriodSuiteRow[] {
+  const latest = entries.length ? entries[entries.length - 1] : null
   const accumulators = new Map<string, SuiteAccumulator>()
 
   for (const test of catalog) {
-    const run = latest?.selected.get(test.resultPath) ?? null
-    const status = (run?.status ?? 'no_run') as AnalyticsStatus
-    const suiteName = run?.suiteName?.trim() || test.defaultSuiteName?.trim() || 'Без набора'
+    // Имя набора берём из последнего отчёта (как в матрице), статус — лучший за период.
+    const latestRun = latest?.selected.get(test.resultPath) ?? null
+    const suiteName = latestRun?.suiteName?.trim() || test.defaultSuiteName?.trim() || 'Без набора'
+    const best = bestResult(entries, test.resultPath)
+
     const current = accumulators.get(suiteName) ?? {
       suiteName,
       counts: emptyCounts(),
       total: 0,
       durations: [],
     }
-    current.counts[status] += 1
+    current.counts[best.status] += 1
     current.total += 1
-    const duration = durationOf(run)
+    const duration = durationOf(best.run)
     if (duration != null) current.durations.push(duration)
     accumulators.set(suiteName, current)
   }
@@ -34,6 +37,7 @@ export function buildSuites(catalog: AutomatedTest[], latest: ReportEntry | null
     .map((row) => ({
       suiteName: row.suiteName,
       total: row.total,
+      passed: row.counts.passed,
       failed: row.counts.failed,
       broken: row.counts.broken,
       no_run: row.counts.no_run,

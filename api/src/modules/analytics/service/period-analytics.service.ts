@@ -8,7 +8,7 @@ import { TestsRepository } from '../../tests/repository/tests.repository'
 import { PeriodAnalytics } from '../dto/analytics.types'
 import { compareReports } from './lib/analytics.utils'
 import { buildEntries, fillStatus } from './lib/entries'
-import { buildReportRows, collectFlakyPaths } from './lib/report-rows'
+import { buildReportRows, collectFailurePaths, collectFlakyPaths } from './lib/report-rows'
 import { buildKpi } from './lib/kpi'
 import { buildOwners } from './lib/owners'
 import { buildSuites } from './lib/suites'
@@ -65,15 +65,15 @@ export class PeriodAnalyticsService {
 
     const reportRows = buildReportRows(entries, visibleCatalog, environmentRuns)
     const flakyPaths = collectFlakyPaths(environmentRuns, visiblePaths)
-    const latestEntry = entries.length ? entries[entries.length - 1] : null
+    const failurePaths = collectFailurePaths(environmentRuns, visiblePaths)
 
     return {
       period,
       kpi: buildKpi(reportRows, visibleCatalog, environmentRuns, flakyPaths, entries),
       reports: reportRows,
-      matrix: buildMatrix(entries, visibleCatalog),
-      owners: buildOwners(visibleCatalog, latestEntry, flakyPaths),
-      suites: buildSuites(visibleCatalog, latestEntry),
+      matrix: buildMatrix(entries, visibleCatalog, failurePaths, flakyPaths),
+      owners: buildOwners(visibleCatalog, entries, flakyPaths),
+      suites: buildSuites(visibleCatalog, entries),
       failures: buildFailures(environmentRuns),
       lifecycle: buildLifecycle(visibleCatalog, environmentRuns),
       failureAging: buildFailureAging(visibleCatalog, environmentRuns, dayEnd(period.endedAt)),

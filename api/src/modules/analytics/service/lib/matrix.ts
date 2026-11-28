@@ -3,7 +3,12 @@ import { MatrixRow, PeriodMatrix } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { statusCode } from './analytics.utils'
 
-export function buildMatrix(entries: ReportEntry[], catalog: AutomatedTest[]): PeriodMatrix {
+export function buildMatrix(
+  entries: ReportEntry[],
+  catalog: AutomatedTest[],
+  failurePaths: Set<string>,
+  flakyPaths: Set<string>,
+): PeriodMatrix {
   const latest = entries.length ? entries[entries.length - 1] : null
   const columns = entries.map((entry) => ({
     reportId: Number(entry.report.id),
@@ -20,6 +25,8 @@ export function buildMatrix(entries: ReportEntry[], catalog: AutomatedTest[]): P
       suiteName: latestRun?.suiteName?.trim() || test.defaultSuiteName?.trim() || 'Без набора',
       owner: latestRun?.owner?.trim() || test.defaultOwner?.trim() || null,
       cells: entries.map((entry) => statusCode(entry.statusByPath.get(test.resultPath) ?? 'no_run')),
+      failed: failurePaths.has(test.resultPath),
+      flaky: flakyPaths.has(test.resultPath),
     }
   })
 

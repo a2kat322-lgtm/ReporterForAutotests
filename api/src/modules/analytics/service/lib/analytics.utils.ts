@@ -1,6 +1,7 @@
 import { Report } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
 import { AnalyticsStatus, StatusCounts } from '../../dto/analytics.types'
+import type { ReportEntry } from './entries'
 
 const URL_PATTERN = /https?:\/\/\S+/g
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g
@@ -39,6 +40,41 @@ export function percentile(values: number[], rank: number): number | null {
 
 export function statusCode(status: AnalyticsStatus): string {
   return status === 'no_run' ? 'n' : status.charAt(0)
+}
+
+export interface BestResult {
+  status: AnalyticsStatus
+  run: RunSummary | null
+}
+
+/**
+ * Best outcome of a test across the whole period, by the report-view statuses:
+ * one pass beats any failure, and a failure beats broken/skipped/no-run. Suites
+ * and owners accumulate this, so a test that ever passed counts as successful
+ * even if the latest report shows a failure.
+ */
+const STATUS_RANK: Record<AnalyticsStatus, number> = {
+  passed: 4,
+  failed: 3,
+  broken: 2,
+  skipped: 1,
+  no_run: 0,
+}
+
+/**
+ * Looks up the best status of `path` over all reports and the run that produced
+ * it. Ties keep the newer report, so durations and failure reasons come from the
+ * latest run with that outcome rather than an old one.
+ */
+export function bestResult(entries: ReportEntry[], path: string): BestResult {
+  let best: BestResult = { status: 'no_run', run: null }
+  for (const entry of entries) {
+    const status = (entry.statusByPath.get(path) ?? 'no_run') as AnalyticsStatus
+    if (STATUS_RANK[status] >= STATUS_RANK[best.status]) {
+      best = { status, run: entry.selected.get(path) ?? null }
+    }
+  }
+  return best
 }
 
 /** Collapses variable fragments (ids, line numbers, timings) into a stable error fingerprint. */

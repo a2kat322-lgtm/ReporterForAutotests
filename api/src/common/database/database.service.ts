@@ -2,8 +2,17 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { SQL } from 'drizzle-orm'
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { Pool } from 'pg'
+import { Pool, types } from 'pg'
 import * as schema from './schema'
+
+/**
+ * `DATE` columns are calendar days (`Period.startedAt`, `Report.startDate`).
+ * `pg` parses them as midnight in the *process* time zone, while
+ * `dayStart`/`dayEnd` read the UTC parts to recover the calendar day: on a host
+ * east of UTC every report window would silently shift one day back. Parse them
+ * as UTC midnight so analytics does not depend on the server zone.
+ */
+types.setTypeParser(types.builtins.DATE, (value) => new Date(`${value}T00:00:00.000Z`))
 
 /**
  * One PostgreSQL pool and one Drizzle client for the whole API.

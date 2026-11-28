@@ -1,15 +1,18 @@
+import { useState } from 'react'
 import { Card, Table, Typography } from 'antd'
+import TableMore from '../../../components/TableMore'
 import { formatDuration } from '../../../utils/format'
 import StatusBadge from './StatusBadge'
 
 const { Text } = Typography
 
-// Five rows at a time; the rest of the ranking is reachable by scrolling inside
-// the table instead of growing the whole card.
+// Пять строк помещается в область прокрутки; «Показать все» снимает высоту
+// и разворачивает рейтинг на странице.
 const VISIBLE_ROWS = 5
 const ROW_HEIGHT = 79
 
 export default function SlowTests({ tests }) {
+  const [expanded, setExpanded] = useState(false)
   const columns = [
     {
       title: 'ТЕСТ',
@@ -36,8 +39,15 @@ export default function SlowTests({ tests }) {
         pagination={false}
         size="small"
         locale={{ emptyText: 'Нет данных о времени' }}
-        scroll={{ y: VISIBLE_ROWS * ROW_HEIGHT }}
+        scroll={expanded ? undefined : { y: VISIBLE_ROWS * ROW_HEIGHT }}
       />
+      {tests.length > VISIBLE_ROWS && (
+        <TableMore
+          expanded={expanded}
+          onToggle={() => setExpanded((value) => !value)}
+          showLabel={`Показать все (${tests.length})`}
+        />
+      )}
     </Card>
   )
 }

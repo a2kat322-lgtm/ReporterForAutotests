@@ -392,10 +392,10 @@ Read-only агрегат по всему периоду: KPI, сравнение
   ],
   "matrix": {
     "columns": [{ "reportId": 1, "name": "Smoke 01.10", "startDate": "...", "endDate": "..." }],
-    "rows": [{ "path": "com.acme.CheckoutTest", "name": "checkout", "suiteName": "Checkout", "owner": "alex.kim", "cells": ["p", "f", "p"] }]
+    "rows": [{ "path": "com.acme.CheckoutTest", "name": "checkout", "suiteName": "Checkout", "owner": "alex.kim", "cells": ["p", "f", "p"], "failed": true, "flaky": true }]
   },
   "owners": [{ "owner": "alex.kim", "total": 3, "passed": 2, "failed": 1, "broken": 0, "skipped": 0, "no_run": 0, "passRate": 0.67, "analysisRate": 0.8, "flaky": 1 }],
-  "suites": [{ "suiteName": "Auth", "total": 2, "failed": 1, "broken": 0, "no_run": 0, "passRate": 0.5, "p90": 4100 }],
+  "suites": [{ "suiteName": "Auth", "total": 2, "passed": 1, "failed": 1, "broken": 0, "no_run": 0, "passRate": 0.5, "p90": 4100 }],
   "failures": {
     "totalFailures": 9,
     "signatures": [{ "signature": "expected: <n> but was: <n> at <location>", "message": "...", "count": 4, "share": 0.44 }],
@@ -437,7 +437,10 @@ Read-only агрегат по всему периоду: KPI, сравнение
    показан как `passed` ни в одном отчёте.
 7. `p90` — ближайший ранг по длительностям выбранных запусков (`durationMs > 0`).
 8. Матрица: `cells[i]` соответствует `columns[i]`, коды `p/f/b/s/n` — passed/failed/broken/
-   skipped/no_run.
+   skipped/no_run. Ячейка — выбранный запуск отчёта (поздний, но прошедший запуск побеждает),
+   поэтому `failed`/`flaky` строки считаются по всем запускам периода, как KPI: `failed` —
+   есть хотя бы один `failed/broken`, `flaky` — есть и `passed`, и `failed/broken`. Флаги шире
+   ячеек: падение может быть скрыто прошедшим запуском того же отчёта.
 9. `failures.signatures` — топ-10 по нормализованному сообщению (нижний регистр; удалены
    timestamp, UUID, hex, `file:line`, числа и URL), `share` — доля от всех упавших запусков.
 10. `hygiene.overlappingReportPairs` — число пар отчётов с пересекающимися окнами дат;
@@ -450,6 +453,13 @@ Read-only агрегат по всему периоду: KPI, сравнение
     `buckets` — возраст текущей красной серии от последнего pass до конца периода.
 13. `failureAging.mttrMedianMs` — медиана «первое падение → первый следующий pass»;
     `mttrCount` — сколько путей дали такой интервал.
+14. `suites` и `owners` — аккумулированный лучший результат теста по всем отчётам: статус
+    теста — лучший из выбранных статусов отчётов (`passed` > `failed` > `broken` > `skipped` >
+    `no_run`). Поэтому `passed` (PASS/SUCCESS в UI) — тесты, прошедшие хотя бы раз,
+    `passRate = passed / total`, `p90` — по запуску с этим лучшим статусом (при равенстве
+    берётся более новый отчёт). Имя набора и владелец — из последнего отчёта;
+    `analysisRate` у владельцев — доля падений (по лучшему статусу), у которых заполнена
+    причина.
 
 ---
 

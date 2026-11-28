@@ -4,9 +4,9 @@ import { formatDuration } from '../../../utils/format'
 
 const { Text } = Typography
 
-// Long suite lists used to stretch the card; five rows fit one screen, the rest
-// is revealed by the toggle in the card header.
-const VISIBLE_ROWS = 5
+// Длинный список полос прокручивается по умолчанию; «Показать все» снимает
+// ограничение высоты и разворачивает его на странице.
+const SCROLL_ROWS = 6
 
 /**
  * One bar per suite: its length is the summed duration of every timed test in
@@ -18,8 +18,6 @@ export default function SuiteDurationTotals({ suites, scopeLabel = 'отчёта
     [suites],
   )
   const [expanded, setExpanded] = useState(false)
-  const collapsed = !expanded && rows.length > VISIBLE_ROWS
-  const visibleRows = collapsed ? rows.slice(0, VISIBLE_ROWS) : rows
   const total = rows.reduce((sum, row) => sum + row.durationMs, 0)
   const max = rows.length ? rows[0].durationMs : 0
 
@@ -30,17 +28,27 @@ export default function SuiteDurationTotals({ suites, scopeLabel = 'отчёта
       extra={(
         <Space size={10} align="center">
           <Text type="secondary">{rows.length ? `всего ${formatDuration(total)}` : 'нет данных'}</Text>
-          {rows.length > VISIBLE_ROWS && (
-            <Button type="link" size="small" style={{ padding: 0, height: 'auto' }} onClick={() => setExpanded((value) => !value)}>
-              {expanded ? 'Свернуть' : `Все ${rows.length}`}
+          {rows.length > SCROLL_ROWS && (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto' }}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? 'Свернуть в прокрутку' : `Показать все (${rows.length})`}
             </Button>
           )}
         </Space>
       )}
     >
       {rows.length ? (
-        <div className="suite-totals" role="img" aria-label="Суммарная длительность тестов по наборам">
-          {visibleRows.map((row) => {
+        <div
+          className={`suite-totals${expanded ? '' : ' suite-totals-scroll'}`}
+          role="img"
+          aria-label="Суммарная длительность тестов по наборам"
+        >
+          {rows.map((row) => {
             const share = total ? Math.round((row.durationMs / total) * 100) : 0
             return (
               <div className="suite-totals-row" key={row.name}>

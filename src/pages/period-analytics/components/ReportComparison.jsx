@@ -1,9 +1,14 @@
+import { useState } from 'react'
 import { Table, Tag, Typography } from 'antd'
 import { formatDateOnly, formatDuration } from '../../../utils/format'
 import { STATUS_COLORS } from '../constants'
-import { pct } from '../utils'
+import { pct, TABLE_PREVIEW_ROWS } from '../utils'
+import TableMore from '../../../components/TableMore'
 
 const { Text } = Typography
+
+// The API returns reports in chronological order; the table shows the newest first,
+// so "the last reports" are the top rows of the reversed list.
 
 // Static column set: rebuilt columns make antd Table re-render every row.
 const columns = [
@@ -37,24 +42,40 @@ const columns = [
 const scroll = { x: 1120 }
 
 export default function ReportComparison({ reports, period, navigate }) {
+  const [showAll, setShowAll] = useState(false)
+  const collapsible = reports.length > TABLE_PREVIEW_ROWS
+  // Самый новый отчёт — сверху, самый ранний — внизу.
+  const newestFirst = [...reports].reverse()
+  const rows = collapsible && !showAll ? newestFirst.slice(0, TABLE_PREVIEW_ROWS) : newestFirst
+
   return (
-    <Table
-      className="period-comparison-table"
-      rowKey="reportId"
-      size="small"
-      columns={columns}
-      dataSource={reports}
-      pagination={false}
-      scroll={scroll}
-      onRow={(row) => ({
-        onClick: () => navigate({
-          page: 'analytics',
-          periodId: period.id,
-          reportId: row.reportId,
-          period,
-          report: { id: row.reportId, name: row.name, startDate: row.startDate, endDate: row.endDate },
-        }),
-      })}
-    />
+    <>
+      <Table
+        className="period-comparison-table"
+        rowKey="reportId"
+        size="small"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
+        scroll={scroll}
+        onRow={(row) => ({
+          onClick: () => navigate({
+            page: 'analytics',
+            periodId: period.id,
+            reportId: row.reportId,
+            period,
+            report: { id: row.reportId, name: row.name, startDate: row.startDate, endDate: row.endDate },
+          }),
+        })}
+      />
+      {collapsible && (
+        <TableMore
+          expanded={showAll}
+          onToggle={() => setShowAll((value) => !value)}
+          showLabel={`Показать все отчёты (${reports.length})`}
+          hideLabel={`Свернуть до последних ${TABLE_PREVIEW_ROWS}`}
+        />
+      )}
+    </>
   )
 }

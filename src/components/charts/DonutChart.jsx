@@ -1,9 +1,24 @@
 import { EmptyChart } from './ChartPrimitives'
 import { PALETTE, WIDTH, truncate } from './chartUtils'
 
-export function DonutChart({ rows, labelKey = 'label', valueKey = 'value', colors = PALETTE, height = 260, centerLabel = 'Всего' }) {
+/**
+ * A row may carry its own `color` (`colorKey`): the color is bound to the value,
+ * not to the row position, so dropping zero rows can never move a palette color
+ * onto another label. The `colors` array is the fallback for callers without it.
+ */
+export function DonutChart({
+  rows,
+  labelKey = 'label',
+  valueKey = 'value',
+  colorKey = 'color',
+  colors = PALETTE,
+  height = 260,
+  centerLabel = 'Всего',
+}) {
   const total = rows.reduce((sum, row) => sum + (Number(row[valueKey]) || 0), 0)
   if (!rows.length || !total) return <EmptyChart label="Нет данных" />
+
+  const colorOf = (row, index) => row[colorKey] || colors[index % colors.length]
 
   const cx = 152
   const cy = height / 2
@@ -26,7 +41,7 @@ export function DonutChart({ rows, labelKey = 'label', valueKey = 'value', color
                 cy={cy}
                 r={radius}
                 fill="none"
-                stroke={colors[index % colors.length]}
+                stroke={colorOf(row, index)}
                 strokeWidth={stroke}
                 pathLength="100"
                 strokeDasharray={`${percent} ${100 - percent}`}
@@ -48,7 +63,7 @@ export function DonutChart({ rows, labelKey = 'label', valueKey = 'value', color
           const y = 28 + index * 30
           return (
             <g key={`legend-${row[labelKey]}`}>
-              <circle cx={310} cy={y} r="4" fill={colors[index % colors.length]} />
+              <circle cx={310} cy={y} r="4" fill={colorOf(row, index)} />
               <text x={322} y={y + 4} className="chart-axis">{truncate(row[labelKey], 26)}</text>
               <text x={WIDTH - 18} y={y + 4} textAnchor="end" className="chart-value">{value} · {percent}%</text>
             </g>

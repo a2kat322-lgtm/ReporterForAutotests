@@ -51,6 +51,8 @@ export interface PeriodOwnerRow extends StatusCounts {
 export interface PeriodSuiteRow {
   suiteName: string
   total: number
+  /** Tests that passed at least once in the period (accumulated best result). */
+  passed: number
   failed: number
   broken: number
   no_run: number
@@ -91,6 +93,14 @@ export interface MatrixRow {
   owner: string | null
   /** One of p/f/b/s/n, aligned with `columns`. */
   cells: string[]
+  /**
+   * Any failed/broken run of this test in the period — the same rule as the KPI.
+   * It is wider than `cells`: the "earlier pass wins" rule can hide a failure
+   * behind a passing run of the same report window.
+   */
+  failed: boolean
+  /** Both a passed and a failed/broken run in the period (KPI `flaky`). */
+  flaky: boolean
 }
 
 export interface PeriodMatrix {

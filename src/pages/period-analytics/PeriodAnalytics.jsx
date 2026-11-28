@@ -13,6 +13,7 @@ import ReportComparison from './components/ReportComparison'
 import PeriodMatrix from './components/PeriodMatrix'
 import OwnerTable from './components/OwnerTable'
 import SuiteTable from './components/SuiteTable'
+import NeverPassedTable from './components/NeverPassedTable'
 
 const { Title, Text } = Typography
 
@@ -81,8 +82,17 @@ export default function PeriodAnalytics({ data, period, navigate, reload }) {
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-        <Col xs={24}><Card title="Владельцы" className="analytics-card" extra={<Text type="secondary">по последнему отчёту</Text>}><OwnerTable owners={owners} /></Card></Col>
-        <Col xs={24}><Card title="Наборы" className="analytics-card" extra={<Text type="secondary">по последнему отчёту</Text>}><SuiteTable suites={suites} /></Card></Col>
+        <Col xs={24}><Card title="Наборы" className="analytics-card" extra={<Text type="secondary">лучший результат по всем отчётам</Text>}><SuiteTable suites={suites} /></Card></Col>
+        <Col xs={24}>
+          <Card
+            title="Ни разу не прошедшие"
+            className="analytics-card"
+            extra={<Text type="secondary">{kpi.neverPassed} из {kpi.catalog} тестов</Text>}
+          >
+            <NeverPassedTable matrix={matrix} />
+          </Card>
+        </Col>
+        <Col xs={24}><Card title="Владельцы" className="analytics-card" extra={<Text type="secondary">лучший результат по всем отчётам</Text>}><OwnerTable owners={owners} /></Card></Col>
       </Row>
     </>
   )
