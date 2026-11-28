@@ -1,11 +1,11 @@
 import { Card, Empty, Progress, Typography } from 'antd'
+import { dateOnly, timeOfDay } from '../utils/format'
 
 const segments = [
   { key: 'passed', label: 'Passed', color: '#4ade80' },
   { key: 'failed', label: 'Failed', color: '#fb7185' },
   { key: 'broken', label: 'Broken', color: '#fbbf24' },
   { key: 'skipped', label: 'Skipped', color: '#9ca0af' },
-  { key: 'no_run', label: 'No run', color: '#525565' },
 ]
 
 const { Text } = Typography
@@ -15,8 +15,10 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
 
   const summaryById = new Map(summaries.map((item) => [String(item.reportId), item]))
   const orderedReports = [...reports].sort((a, b) => {
-    const dateOrder = new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
-    if (dateOrder !== 0) return dateOrder
+    const startOrder = `${dateOnly(a.startDate)}T${timeOfDay(a.startTime)}`.localeCompare(
+      `${dateOnly(b.startDate)}T${timeOfDay(b.startTime)}`,
+    )
+    if (startOrder !== 0) return startOrder
     const createdOrder = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     if (createdOrder !== 0) return createdOrder
     return Number(a.id) - Number(b.id)

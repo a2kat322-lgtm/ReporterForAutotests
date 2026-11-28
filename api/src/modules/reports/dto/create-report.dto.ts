@@ -1,6 +1,6 @@
 import { IsDateString, IsString, Matches, MinLength } from 'class-validator'
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const DATE_OR_DATE_TIME = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?$/
 
 export class CreateReportDto {
   @IsString()
@@ -8,10 +8,10 @@ export class CreateReportDto {
   name: string
 
   @IsDateString()
-  @Matches(DATE_ONLY, { message: 'startDate must be a YYYY-MM-DD date' })
+  @Matches(DATE_OR_DATE_TIME, { message: 'startDate must be a YYYY-MM-DD or YYYY-MM-DDTHH:mm date' })
   startDate: string
 
   @IsDateString()
-  @Matches(DATE_ONLY, { message: 'endDate must be a YYYY-MM-DD date' })
+  @Matches(DATE_OR_DATE_TIME, { message: 'endDate must be a YYYY-MM-DD or YYYY-MM-DDTHH:mm date' })
   endDate: string
 }

@@ -10,8 +10,10 @@ import { UpdateReportDto } from '../dto/update-report.dto'
 import { UpdateResultFeedbackDto } from '../dto/update-result-feedback.dto'
 import { UpdateResultsFeedbackDto } from '../dto/update-results-feedback.dto'
 import { ReportsRepository } from '../repository/reports.repository'
-import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
+import { RangeBoundary, parseRangeBoundary, rangeEnd, rangeStart } from '../../../common/dates/day-range'
 import { toRow } from './report-view.utils'
+
+const INVALID_WINDOW = 'Start and end must be YYYY-MM-DD or YYYY-MM-DDTHH:mm dates'
 
 @Injectable()
 export class ReportsService {
@@ -38,8 +40,12 @@ export class ReportsService {
     const reports = await this.reportsRepository.findByPeriodId(periodId)
     if (!reports.length) return []
 
-    const periodStart = dayStart(new Date(Math.min(...reports.map((report) => report.startDate.getTime()))))
-    const periodEnd = dayEnd(new Date(Math.max(...reports.map((report) => report.endDate.getTime()))))
+    const periodStart = new Date(
+      Math.min(...reports.map((report) => rangeStart(report.startDate, report.startTime).getTime())),
+    )
+    const periodEnd = new Date(
+      Math.max(...reports.map((report) => rangeEnd(report.endDate, report.endTime).getTime())),
+    )
     const environment = period.environment.trim()
     const [catalog, runs] = await Promise.all([
       this.testsRepository.findForEnvironment(environment, period.workspaceId),
@@ -48,9 +54,10 @@ export class ReportsService {
     const visibleCatalog = catalog.filter((test) => test.visible)
 
     const passedAcrossReports = new Set<string>()
+    const executedAcrossReports = new Set<string>()
     const reportSummaries = reports.map((report) => {
-      const start = dayStart(report.startDate)
-      const end = dayEnd(report.endDate)
+      const start = rangeStart(report.startDate, report.startTime)
+      const end = rangeEnd(report.endDate, report.endTime)
       const latestRunByPath = new Map<string, RunSummary>()
       for (const run of runs) {
         if (run.startDate > end || run.endDate < start) continue
@@ -59,33 +66,45 @@ export class ReportsService {
           latestRunByPath.set(run.path, run)
         }
       }
+      // Only tests that actually ran in this report's window are counted: the
+      // report no longer pads itself with catalog entries that never executed.
       const counts = { passed: 0, failed: 0, broken: 0, skipped: 0, no_run: 0 }
+      let total = 0
       for (const test of visibleCatalog) {
-        const status = latestRunByPath.get(test.resultPath)?.status ?? 'no_run'
-        if (counts[status] !== undefined) counts[status] += 1
-        if (status === 'passed') passedAcrossReports.add(test.resultPath)
+        const run = latestRunByPath.get(test.resultPath)
+        if (!run) continue
+        if (counts[run.status] !== undefined) counts[run.status] += 1
+        total += 1
+        executedAcrossReports.add(test.resultPath)
+        if (run.status === 'passed') passedAcrossReports.add(test.resultPath)
       }
-      return { reportId: report.id, counts, total: visibleCatalog.length }
+      return { reportId: report.id, counts, total }
     })
 
     return {
       reportSummaries,
-      cumulative: { passed: passedAcrossReports.size, total: visibleCatalog.length },
+      cumulative: { passed: passedAcrossReports.size, total: executedAcrossReports.size },
     }
   }
 
   async createForPeriod(periodId: bigint, dto: CreateReportDto) {
     const period = await this.periodsService.findById(periodId)
-    const startDate = parseDateOnly(dto.startDate)
-    const endDate = parseDateOnly(dto.endDate)
-    if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
+    const start = parseRangeBoundary(dto.startDate)
+    const end = parseRangeBoundary(dto.endDate)
+    if (!start || !end) throw new BadRequestException(INVALID_WINDOW)
+    const startInstant = rangeStart(start.date, start.time)
+    const endInstant = rangeEnd(end.date, end.time)
+    if (endInstant < startInstant) {
       throw new BadRequestException('End date cannot be before start date')
     }
-    if (startDate < period.startedAt || endDate > period.endedAt) {
+    if (
+      startInstant < rangeStart(period.startedAt, period.startedAtTime)
+      || endInstant > rangeEnd(period.endedAt, period.endedAtTime)
+    ) {
       throw new BadRequestException('Report dates must be within the period date range')
     }
     try {
-      return await this.reportsRepository.createForPeriod(periodId, dto, startDate, endDate)
+      return await this.reportsRepository.createForPeriod(periodId, dto, start, end)
     } catch (error) {
       throw this.toHttpError(error)
     }
@@ -94,16 +113,26 @@ export class ReportsService {
   /** Partial update: omitted fields keep their stored values. */
   async update(id: bigint, dto: UpdateReportDto) {
     const report = await this.findById(id)
-    const startDate = dto.startDate ? parseDateOnly(dto.startDate) : report.startDate
-    const endDate = dto.endDate ? parseDateOnly(dto.endDate) : report.endDate
-    if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
+    const start: RangeBoundary | null = dto.startDate
+      ? parseRangeBoundary(dto.startDate)
+      : { date: report.startDate, time: report.startTime }
+    const end: RangeBoundary | null = dto.endDate
+      ? parseRangeBoundary(dto.endDate)
+      : { date: report.endDate, time: report.endTime }
+    if (!start || !end) throw new BadRequestException(INVALID_WINDOW)
+    const startInstant = rangeStart(start.date, start.time)
+    const endInstant = rangeEnd(end.date, end.time)
+    if (endInstant < startInstant) {
       throw new BadRequestException('End date cannot be before start date')
     }
-    if (startDate < report.period.startedAt || endDate > report.period.endedAt) {
+    if (
+      startInstant < rangeStart(report.period.startedAt, report.period.startedAtTime)
+      || endInstant > rangeEnd(report.period.endedAt, report.period.endedAtTime)
+    ) {
       throw new BadRequestException('Report dates must be within the period date range')
     }
     try {
-      return await this.reportsRepository.update(id, { name: dto.name ?? report.name, startDate, endDate })
+      return await this.reportsRepository.update(id, { name: dto.name ?? report.name, start, end })
     } catch (error) {
       throw this.toHttpError(error)
     }
@@ -158,18 +187,18 @@ export class ReportsService {
   }
 
   /**
-   * The report view: every visible catalog test plus runs overlapping the
-   * report's inclusive date range. Catalog tests without a matching run are
-   * returned with status `no_run`; runs appear only for paths explicitly
-   * registered in the catalog. Runs and catalog entries are scoped to the
-   * period's environment; catalog membership comes from explicit Harvest.
+   * The report view: only visible catalog tests that have a run in the report's
+   * inclusive window. The catalog is not padded with tests that never executed
+   * in the window, so every row is backed by at least one run.
    */
   async findResults(id: bigint): Promise<ReportResultRow[]> {
     const report = await this.findById(id)
     const environment = report.period.environment.trim()
+    const start = rangeStart(report.startDate, report.startTime)
+    const end = rangeEnd(report.endDate, report.endTime)
     const [catalog, runs] = await Promise.all([
-      this.testsRepository.findForEnvironment(environment, report.period.workspaceId),
-      this.resultsRepository.findRunsCoveringWindow(report.period.workspaceId, dayStart(report.startDate), dayEnd(report.endDate), environment),
+      this.testsRepository.findForEnvironment(environment, report.period.workspaceId, start, end),
+      this.resultsRepository.findRunsCoveringWindow(report.period.workspaceId, start, end, environment),
     ])
 
     const latestRunByPath = new Map<string, RunSummary>()

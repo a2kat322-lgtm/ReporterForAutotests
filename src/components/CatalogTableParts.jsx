@@ -45,7 +45,7 @@ const staticColumns = [
 ]
 
 export const caseEmptyText = <Empty description="В этом наборе нет тестов" />
-export const catalogEmptyText = <Empty description="Каталог пуст — импортируйте JSON-файл или соберите из сохранённых запусков" />
+export const catalogEmptyText = <Empty description="Каталог пуст" />
 
 export function getCaseColumns({ togglingId, deletingId, onToggleVisible, onRemove }) {
   return [
@@ -73,7 +73,7 @@ export function getCaseColumns({ togglingId, deletingId, onToggleVisible, onRemo
       render: (_, test) => (
         <Popconfirm
           title="Удалить из каталога?"
-          description="Сохранённые результаты запусков остаются; тест просто перестаёт отображаться как «No run»."
+          description="Сохранённые результаты запусков остаются; тест удаляется из каталога."
           okText="Удалить"
           okButtonProps={{ danger: true, loading: deletingId === test.id }}
           cancelText="Отмена"

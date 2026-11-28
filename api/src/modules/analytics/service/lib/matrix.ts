@@ -14,7 +14,9 @@ export function buildMatrix(
     reportId: Number(entry.report.id),
     name: entry.report.name,
     startDate: entry.report.startDate,
+    startTime: entry.report.startTime,
     endDate: entry.report.endDate,
+    endTime: entry.report.endTime,
   }))
 
   const rows: MatrixRow[] = catalog.map((test) => {

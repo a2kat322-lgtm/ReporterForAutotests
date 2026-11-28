@@ -5,11 +5,11 @@ import ReportModal from '../components/ReportModal'
 import ReportsSummaryChart from '../components/ReportsSummaryChart'
 import PageHeading from '../components/PageHeading'
 import { APP_TIME_ZONE } from '../constants'
-import { formatDate, formatDateOnly } from '../utils/format'
+import { formatBoundary, formatDate } from '../utils/format'
 import { createReport, deleteReport, updateReport } from '../services/dataService'
 
-// The catalog modal (plus its table, upload and file parser) is only reachable
-// from the "Каталог тестов" button, so it must not sit in the entry chunk.
+// The catalog modal (plus its table) is only reachable from the "Каталог тестов"
+// button, so it must not sit in the entry chunk.
 const TestCatalogModal = lazy(() => import('../components/TestCatalogModal'))
 
 const { Text } = Typography
@@ -76,7 +76,7 @@ export default function ReportsPage({ data, period, navigate, reload }) {
       render: (name, report) => (
         <div className="report-cell">
           <div className="report-icon"><FileTextOutlined /></div>
-          <div><Text strong>{name}</Text><Text type="secondary" className="period-id">{formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)}</Text><Text type="secondary" className="period-id">{report.id}</Text></div>
+          <div><Text strong>{name}</Text><Text type="secondary" className="period-id">{formatBoundary(report.startDate, report.startTime)} — {formatBoundary(report.endDate, report.endTime)}</Text><Text type="secondary" className="period-id">{report.id}</Text></div>
         </div>
       ),
     },
@@ -97,7 +97,6 @@ export default function ReportsPage({ data, period, navigate, reload }) {
           >
             <Button type="text" danger icon={<DeleteOutlined />} aria-label={`Удалить отчёт ${report.name}`} />
           </Popconfirm>
-          <Button type="text" icon={<RightOutlined />} aria-label={`Открыть отчёт ${report.name}`} />
         </span>
       ),
     },
@@ -107,7 +106,7 @@ export default function ReportsPage({ data, period, navigate, reload }) {
     <>
       <div className="back-link" onClick={() => navigate({ page: 'periods' })}><ArrowLeftOutlined /> Назад к периодам</div>
       <PageHeading
-        eyebrow={`${period.environment.toUpperCase()} · ${formatDateOnly(period.startedAt)} — ${formatDateOnly(period.endedAt)} · дни в ${APP_TIME_ZONE}`}
+        eyebrow={`${period.environment.toUpperCase()} · ${formatBoundary(period.startedAt, period.startedAtTime)} — ${formatBoundary(period.endedAt, period.endedAtTime)} · время в ${APP_TIME_ZONE}`}
         title={period.name}
         description="Отчёты и автоматические запуски тестов для этого тестового периода."
         action={
@@ -136,7 +135,7 @@ export default function ReportsPage({ data, period, navigate, reload }) {
       <ReportModal open={modalOpen} onCancel={() => setModalOpen(false)} onSubmit={save} report={editingReport} />
       {catalogMounted && (
         <Suspense fallback={null}>
-          <TestCatalogModal open={catalogOpen} onClose={() => setCatalogOpen(false)} environment={period.environment} workspaceId={period.workspaceId} />
+          <TestCatalogModal open={catalogOpen} onClose={() => { setCatalogOpen(false); reload() }} period={period} />
         </Suspense>
       )}
     </>

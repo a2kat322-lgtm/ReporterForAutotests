@@ -4,7 +4,7 @@ import { DeleteOutlined, EditOutlined, FolderOpenOutlined, PlusOutlined, RightOu
 import PeriodModal from '../components/PeriodModal'
 import PageHeading from '../components/PageHeading'
 import { APP_TIME_ZONE, envColors } from '../constants'
-import { dateOnly, formatDateOnly, todayInZone } from '../utils/format'
+import { dateOnly, formatBoundary, todayInZone } from '../utils/format'
 import { createPeriod, deletePeriod, updatePeriod } from '../services/dataService'
 
 const { Text } = Typography
@@ -98,7 +98,7 @@ export default function PeriodsPage({ data, navigate, reload, workspaceId }) {
     { title: 'ОКРУЖЕНИЕ', dataIndex: 'environment', render: (value) => <Tag color={envColors[value]}>{value}</Tag> },
     {
       title: 'ПЕРИОД ТЕСТИРОВАНИЯ',
-      render: (_, period) => <Text>{formatDateOnly(period.startedAt)} <span className="period-arrow">→</span> {formatDateOnly(period.endedAt)}</Text>,
+      render: (_, period) => <Text>{formatBoundary(period.startedAt, period.startedAtTime)} <span className="period-arrow">→</span> {formatBoundary(period.endedAt, period.endedAtTime)}</Text>,
     },
     { title: 'РЕЗУЛЬТАТЫ', render: () => <Text type="secondary">Откройте период для просмотра отчётов</Text> },
     {
@@ -141,7 +141,7 @@ export default function PeriodsPage({ data, navigate, reload, workspaceId }) {
         description="Организуйте запуски тестов по релизу, окружению или любому циклу тестирования."
       />
       <div className="toolbar">
-        <Text type="secondary"><strong className="toolbar-count">{visiblePeriods.length}</strong> из {data.periods.length} периодов · дни считаются в {APP_TIME_ZONE}</Text>
+        <Text type="secondary"><strong className="toolbar-count">{visiblePeriods.length}</strong> из {data.periods.length} периодов · время считается в {APP_TIME_ZONE}</Text>
       </div>
       <Card className="table-card" styles={{ body: cardBody }}>
         <Table

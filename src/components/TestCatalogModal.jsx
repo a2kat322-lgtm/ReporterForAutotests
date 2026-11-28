@@ -1,102 +1,75 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { App, Button, Form, Modal, Space, Tooltip, Typography, Upload } from 'antd'
-import { FileAddOutlined, ImportOutlined, UploadOutlined } from '@ant-design/icons'
-import { createAutomatedTest, createAutomatedTestsBulk, deleteAutomatedTest, getAutomatedTests, harvestAutomatedTests, updateAutomatedTestsVisibility } from '../services/dataService'
-import { parseTestsFile } from '../utils/testFileParser'
-import HarvestModal from './HarvestModal'
+import { App, Button, Modal, Space, Typography } from 'antd'
+import { createAutomatedTest, deleteAutomatedTest, getAutomatedTests, harvestAutomatedTests, updateAutomatedTestsVisibility } from '../services/dataService'
+import { boundaryApiValue, formatBoundary } from '../utils/format'
 import { getCaseColumns, getSuiteColumns, toDtoPayload } from './CatalogTableParts'
 import CatalogTable from './catalog/CatalogTable'
 import { groupCatalog } from './catalog/catalogUtils'
 
 const { Text, Paragraph } = Typography
 
-export default function TestCatalogModal({ open, onClose, environment, workspaceId }) {
-  const [form] = Form.useForm()
+export default function TestCatalogModal({ open, onClose, period }) {
+  const environment = period?.environment
+  const workspaceId = period?.workspaceId
+  // Harvest takes the same period window the reports use, including its
+  // optional time of day, so the catalog cannot drift from the period dates.
+  const startBoundary = boundaryApiValue(period?.startedAt, period?.startedAtTime)
+  const endBoundary = boundaryApiValue(period?.endedAt, period?.endedAtTime)
   const [catalog, setCatalog] = useState([])
   const [loading, setLoading] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [harvesting, setHarvesting] = useState(false)
-  const [harvestOpen, setHarvestOpen] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncResult, setSyncResult] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [togglingId, setTogglingId] = useState(null)
   const [bulkUpdating, setBulkUpdating] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState([])
-  const [preview, setPreview] = useState(null) // { tests, skipped, filename }
   const { message } = App.useApp()
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      setCatalog(await getAutomatedTests(environment, workspaceId))
+      setCatalog(await getAutomatedTests(environment, workspaceId, startBoundary, endBoundary))
     } catch (error) {
       message.error(error.message || 'Не удалось загрузить каталог тестов')
     } finally {
       setLoading(false)
     }
-  }, [environment, message, workspaceId])
+  }, [endBoundary, environment, message, startBoundary, workspaceId])
+
+  /**
+   * Automatic Harvest: register every path whose run overlaps the period window,
+   * so the catalog fills itself on open instead of waiting for a manual date range.
+   * A failed sync is not fatal — the already registered catalog still loads.
+   */
+  const sync = useCallback(async () => {
+    if (!startBoundary || !endBoundary) {
+      await refresh()
+      return
+    }
+    setSyncing(true)
+    setSyncResult(null)
+    try {
+      setSyncResult(await harvestAutomatedTests(startBoundary, endBoundary, environment, workspaceId))
+    } catch (error) {
+      // Reopening the modal within the throttle window is expected; the catalog
+      // below is still valid, so only real failures are reported.
+      if (!/too many requests/i.test(error.message || '')) {
+        message.warning(`Автосбор каталога не удался: ${error.message || 'неизвестная ошибка'}`)
+      }
+    } finally {
+      setSyncing(false)
+      await refresh()
+    }
+  }, [endBoundary, environment, message, refresh, startBoundary, workspaceId])
 
   useEffect(() => {
-    if (open) refresh()
-  }, [open, refresh])
+    if (open) sync()
+  }, [open, sync])
 
   useEffect(() => {
     const catalogIds = new Set(catalog.map((test) => test.id))
     setSelectedRowKeys((keys) => keys.filter((key) => catalogIds.has(key)))
   }, [catalog])
-
-  const harvest = async () => {
-    let period
-    try {
-      period = await form.validateFields(['harvestPeriod'])
-    } catch {
-      return
-    }
-    const [startDate, endDate] = period.harvestPeriod
-    setHarvesting(true)
-    try {
-      const result = await harvestAutomatedTests(startDate.format('YYYY-MM-DD'), endDate.format('YYYY-MM-DD'), environment, workspaceId)
-      message.success(`Собрано из запусков: добавлено ${result.created}, уже в каталоге ${result.skipped}`)
-      setHarvestOpen(false)
-      form.resetFields(['harvestPeriod'])
-      refresh()
-    } catch (error) {
-      message.error(error.message || 'Сбор не удался')
-    } finally {
-      setHarvesting(false)
-    }
-  }
-
-  const handleFile = async (file) => {
-    setImporting(true)
-    try {
-      const text = await file.text()
-      const parsed = parseTestsFile(file.name, text)
-      if (parsed.tests.length === 0) {
-        message.warning(`В файле ${file.name} тесты не найдены`)
-        return
-      }
-      setPreview({ ...parsed, filename: file.name })
-    } catch (error) {
-      message.error(`Не удалось прочитать ${file.name}: ${error.message}`)
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  const confirmImport = async () => {
-    if (!preview) return
-    setImporting(true)
-    try {
-      const result = await createAutomatedTestsBulk(preview.tests.map((test) => ({ ...test, workspaceId })))
-      message.success(`Импортировано тестов: ${result.created}${result.updated ? `, обновлено ${result.updated}` : ''}`)
-      setPreview(null)
-      refresh()
-    } catch (error) {
-      message.error(error.message || 'Импорт не удался')
-    } finally {
-      setImporting(false)
-    }
-  }
 
   const remove = useCallback(async (test) => {
     setDeletingId(test.id)
@@ -171,6 +144,14 @@ export default function TestCatalogModal({ open, onClose, environment, workspace
     [bulkUpdating, suiteIsVisible, toggleSuiteVisibility],
   )
 
+  const syncNote = syncing
+    ? 'Собираем каталог из запусков периода…'
+    : !syncResult
+      ? ''
+      : syncResult.paths
+        ? `Автосбор из запусков: добавлено ${syncResult.created}, уже в каталоге ${syncResult.skipped}.`
+        : 'В окне периода запусков не найдено.'
+
   return (
     <Modal
       className="test-catalog-modal"
@@ -182,36 +163,14 @@ export default function TestCatalogModal({ open, onClose, environment, workspace
       destroyOnHidden
     >
       <Paragraph type="secondary">
-        Тесты каталога появляются в каждом отчёте со статусом <Text code>No run</Text>, пока автоматизация
-        не отправит запуск для их <Text code>resultPath</Text> через <Text code>POST /api/results</Text>.
-        Запуски сопоставляются с отчётами по окну дат и окружению периода: здесь и в отчётах этого периода
-        отображаются только те тесты, чьи запуски были отправлены с совпадающим <Text code>Circuit</Text> (<Text code>{environment}</Text>).
+        Каталог собирается автоматически из запусков, чей интервал пересекает окно периода{' '}
+        <Text code>{formatBoundary(period?.startedAt, period?.startedAtTime)} — {formatBoundary(period?.endedAt, period?.endedAtTime)}</Text>,
+        и чей <Text code>Circuit</Text> совпадает с окружением периода (<Text code>{environment}</Text>).
+        Показываются только тесты, у которых в этом окне есть запуск; в отчёт попадают только тесты,
+        запускавшиеся в окне отчёта.
       </Paragraph>
 
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Upload accept=".json" showUploadList={false} beforeUpload={(file) => { handleFile(file); return false }}>
-          <Button icon={<UploadOutlined />} loading={importing && !preview}>Импортировать JSON</Button>
-        </Upload>
-        <Tooltip title="Зарегистрировать уникальные пути тестов из сохранённых запусков">
-          <Button icon={<ImportOutlined />} onClick={() => setHarvestOpen(true)}>Собрать из запусков</Button>
-        </Tooltip>
-      </Space>
-
-      <HarvestModal
-        open={harvestOpen}
-        form={form}
-        environment={environment}
-        onClose={() => setHarvestOpen(false)}
-        onHarvest={harvest}
-        harvesting={harvesting}
-      />
-
-      <div className="form-hint" style={{ marginBottom: 12 }}>
-        Контракт файла <Text code>.json</Text>: массив из{' '}
-        <Text code>{'{ resultPath, defaultCaseName, fullResponsibility?, defaultSuiteName?, defaultOwner?, tags?, visible? }'}</Text>.
-        Записи, у которых <Text code>resultPath</Text> уже существует, обновляются, а не дублируются.
-        Тесты с выключенным флагом <Text code>ПОКАЗ В ОТЧЁТЕ</Text> скрыты из просмотра отчётов.
-      </div>
+      {syncNote ? <div className="form-hint" style={{ marginBottom: 12 }}>{syncNote}</div> : null}
 
       <Space style={{ marginBottom: 12 }} wrap>
         <Text type="secondary">Выбрано: <strong>{selectedRowKeys.length}</strong></Text>
@@ -220,19 +179,8 @@ export default function TestCatalogModal({ open, onClose, environment, workspace
         {selectedRowKeys.length ? <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>Снять выбор</Button> : null}
       </Space>
 
-      {preview ? (
-        <Space style={{ marginBottom: 12 }} wrap>
-          <Text>
-            <FileAddOutlined /> Разобрано <strong>{preview.tests.length}</strong> тестов из{' '}
-            <Text code>{preview.filename}</Text>{preview.skipped ? ` (пропущено строк: ${preview.skipped})` : ''}
-          </Text>
-          <Button type="primary" loading={importing} onClick={confirmImport}>Импортировать в каталог</Button>
-          <Button onClick={() => setPreview(null)}>Отмена</Button>
-        </Space>
-      ) : null}
-
       <CatalogTable
-        loading={loading}
+        loading={loading || syncing}
         groupedCatalog={groupedCatalog}
         suiteColumns={suiteColumns}
         caseColumns={caseColumns}

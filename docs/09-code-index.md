@@ -33,12 +33,11 @@
 | `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
 | `styles.css` | 540 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
-| `services/dataService.js` | 231 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `updateResultsFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
-| `utils/format.js` | 36 | форматирование | `formatDate`, `formatDuration`, `formatBytes`, `formatCount` |
+| `services/dataService.js` | 229 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `updateResultsFeedback`, `getAutomatedTests`, `createAutomatedTest`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
+| `utils/format.js` | 122 | форматирование | `formatDate`, `formatDateOnly`, `dateOnly`, `timeOfDay`, `formatBoundary`, `boundaryMoment`, `boundaryValue`, `boundaryApiValue`, `todayInZone`, `formatDuration`, `formatBytes`, `formatCount` |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
 | `utils/clipboard.js` | 29 | копирование в буфер обмена | `copyText` (Clipboard API + fallback `execCommand`) |
 | `utils/reportView.js` | 94 | сводка результатов | `buildResultsSummary` (кольцо и причины падения по всему отчёту, без фильтров), `needsAnalysis` (`failed`/`broken` без причины), `groupFailuresBySignature` (id запусков по сигнатуре ошибки), `buildReportView` (фильтры, статусы, группировка по наборам) |
-| `utils/testFileParser.js` | 79 | парсер JSON-каталога | `parseTestsFile`; внутренние `cleanString`, `cleanTags`, `normalizeEntry` |
 | `pages/Dashboard.jsx` | 87 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PeriodAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics`, `SettingsPage` |
 | `pages/SettingsPage.jsx` | 50 | настройки | `default SettingsPage`; тумблер «Allure style таблицы» и `StorageCard` (размеры хранилища, очистка) |
 | `pages/PeriodsPage.jsx` | 160 | список периодов | `default PeriodsPage`; создание/редактирование через `PeriodModal`, `openCreate`/`openEdit` |
@@ -51,7 +50,7 @@
 | `pages/ReportDashboard.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/report-dashboard/` |
 | `pages/report-dashboard/` | 21 файл, ~670 | аналитика отчёта | `ReportDashboard.jsx` (композиция страницы), `metrics.js` (`buildReportMetrics`), `constants.js`, `utils.js`; `components/*` — секции (`OwnerSection`, `AnalysisSection`, `SlowTests`) и таблицы/графики |
 | `pages/PeriodAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/period-analytics/` |
-| `pages/period-analytics/` | 15 файлов, ~520 | аналитика периода | `PeriodAnalytics.jsx`, `constants.js`, `utils.js`; `components/*` — графики, `PeriodMatrix`, `ReportComparison`, таблицы ошибок/владельцев/наборов, `Hygiene` |
+| `pages/period-analytics/` | 15 файлов, ~740 | аналитика периода | `PeriodAnalytics.jsx`, `constants.js`, `utils.js`; `components/*` — графики, `PeriodMatrix`, `ReportComparison`, таблицы ошибок/владельцев/наборов |
 | `components/charts/` | 10 файлов, ~560 | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart`; общие `chartUtils.js` и `ChartPrimitives.jsx` |
 | `components/MetricCard.jsx` | 11 | плитка KPI | общая для аналитики отчёта и периода |
 | `components/Shell.jsx` | 148 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
@@ -64,8 +63,7 @@
 | `components/ReportsSummaryChart.jsx` | 77 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы |
 | `components/CatalogTableParts.jsx` | 109 | колонки каталога | `toDtoPayload`, `getCaseColumns`, `getSuiteColumns`, `caseEmptyText`, `catalogEmptyText` |
 | `components/catalog/` | 2 файла, ~64 | таблица каталога | `CatalogTable.jsx` (раскрывающиеся наборы), `catalogUtils.js` (`groupCatalog`, `compareCatalogNames`) |
-| `components/TestCatalogModal.jsx` | 212 | модальное окно каталога | `default TestCatalogModal`; состояние, импорт, Harvest, видимость |
-| `components/HarvestModal.jsx` | 44 | окно Harvest | `default HarvestModal` |
+| `components/TestCatalogModal.jsx` | 192 | модальное окно каталога | `default TestCatalogModal`; автосбор по окну периода, только тесты с запусками в периоде, видимость |
 | `components/PeriodModal.jsx` | 75 | создание и редактирование периода | `default PeriodModal`; `period` включает режим редактирования |
 | `components/ReportModal.jsx` | 70 | создание и редактирование отчёта | `default ReportModal`; `report` включает режим редактирования |
 
@@ -76,7 +74,6 @@ main.jsx → App.jsx → Dashboard.jsx
                          ├─ Shell.jsx (sidebar/header/theme)
                          ├─ PeriodsPage → PeriodModal
                          ├─ ReportsPage → ReportModal, TestCatalogModal
-                         │                   ├─ HarvestModal
                          │                   └─ CatalogTableParts + catalog/CatalogTable
                          │                   └─ ReportsSummaryChart
                          ├─ ReportPage → ResultsExplorer → ResultsChart, ReportTables → RunDetails
@@ -99,7 +96,7 @@ pass rate и покрытие, длительности, нормализова�
 уникальные тесты и повторы по цепочке `attempts`; `no_run`, флаки и stale green к одному архиву не
 применяются. `PeriodAnalytics` получает
 готовый серверный агрегат `GET /periods/:id/analytics`: KPI, тренд, сравнение отчётов, матрицу,
-ошибки, владельцев, наборы, гигиену; клиент только фильтрует и сортирует. Подробный каталог
+ошибки, владельцев, наборы; клиент только фильтрует и сортирует. Подробный каталог
 метрик — в [11-analytics.md](11-analytics.md).
 
 ---
@@ -121,7 +118,7 @@ pass rate и покрытие, длительности, нормализова�
 | `common/database/enums.ts` | 21 | enum-значения и типы | `TestStatus`, `RunOrigin`, `TEST_STATUSES`, `RUN_ORIGINS` |
 | `common/database/errors.ts` | 30 | ошибки БД → HTTP-сигналы | `RecordNotFoundError`, `isUniqueViolation`, `isForeignKeyViolation` |
 | `common/database/utils.ts` | 4 | хелперы | `withoutUndefined` |
-| `common/dates/day-range.ts` | 180 | границы дня в `APP_TIME_ZONE`, разбор дат | `parseDateOnly`, `parseDateTime`, `dateInZone`, `dayStart`, `dayEnd`, `appTimeZone` |
+| `common/dates/day-range.ts` | 245 | границы дня и окна в `APP_TIME_ZONE`, разбор дат и времени | `parseDateOnly`, `parseDateTime`, `parseRangeBoundary`, `dateInZone`, `dayStart`, `dayEnd`, `rangeStart`, `rangeEnd`, `appTimeZone` |
 | `common/pipes/parse-bigint.pipe.ts` | 13 | валидация числового path-параметра | `ParseBigIntPipe` |
 
 ### Модули
@@ -131,16 +128,16 @@ pass rate и покрытие, длительности, нормализова�
 | `workspaces` | 5: `workspaces.module.ts`, `controller`, `service`, `repository`, `dto/create-workspace.dto.ts` | `findAll`, `findById`, `create`, `findOrCreateByName`, `canonicalName`, `delete` (каскад + `deletedRuns`/`deletedDetails` из `deleteWithResultCounts`) |
 | `periods` | 6: `periods.module.ts`, `controller`, `service`, `repository`, `dto/create-period.dto.ts`, `dto/update-period.dto.ts` | `findAll(workspaceId)`, `findById`, `create`, `update` (частичное, проверяет окна отчётов), `ensureExists`, `delete` |
 | `reports` | 9: `reports.module.ts`, `controller/period-reports`, `controller/reports`, `service/reports`, `service/report-view.utils`, `repository/reports`, `dto/create-report`, `dto/update-report`, `dto/update-result-feedback` | `findByPeriodId`, `findResultsByPeriodId`, `createForPeriod`, `update`, `findResults`, `updateResultFeedback`, `delete`; `toRow` собирает run-агрегаты (флаки, stale green, ретраи) |
-| `results` | 5: `results.module.ts`, `controller`, `service`, `repository`, `dto/run-payload.ts`, `dto/run-summary.ts` | `normalize`, `ingestRun`; `create`, `findById`, `updateFeedback`, `findRunsCoveringWindow`, `countRunsCoveringWindow`, `findMessagesByIds`, `findFailureMessages`, `findDistinctPaths`, `findLatestRunPerPath`, `circuitFilter`; типы `RunPayload`, `NormalizedRun`, `RunSummary`, `ReportResultRow` |
+| `results` | 5: `results.module.ts`, `controller`, `service`, `repository`, `dto/run-payload.ts`, `dto/run-summary.ts` | `normalize`, `ingestRun`; `create`, `findById`, `updateFeedback`, `findRunsCoveringWindow`, `findMessagesByIds`, `findFailureMessages`, `findDistinctPaths`, `findLatestRunPerPath`, `circuitFilter`; типы `RunPayload`, `NormalizedRun`, `RunSummary`, `ReportResultRow` |
 | `launches` | 5: `launches.module.ts`, `controller/launches`, `service/launches`, `repository/launches`, `dto/launch.dto.ts` | `findAll(workspaceId)`, `findOne(launchId)`; `findAll`, `findById`, `statusCounts` (один счётчик на `path`, последняя попытка), `findRuns`, `recordImport`; `findOne` сворачивает ретраи в одну строку с `attempts`; типы `LaunchSummary`, `LaunchDetail`, `LaunchRunRow`, `LaunchAttempt`, `LaunchImportRecord`, enum `RunOrigin` |
 | `storage` | 6: `storage.module.ts`, `controller/storage`, `service/storage`, `repository/storage`, `dto/purge-storage.dto.ts`, `dto/storage-usage.ts` | `usage(workspaceId, beforeDate)`, `purge(dto)`, `startCompaction`, `getCompactionStatus`, `runCompaction` (фон); репозиторий: `usage`, `databaseUsage`, `clearDetails`, `deleteRuns`, `compactTables`; типы `StorageUsage`, `StorageDatabaseUsage`, `StorageCompactionStatus`, `PurgeStorageResult`, `PurgeScope` |
-| `tests` | 7: `tests.module.ts`, `controller`, `service`, `repository`, `dto/create-automated-test`, `dto/bulk-automated-tests`, `dto/update-visibility` | `findForEnvironment`, `create`, `createBulk`, `updateVisibility`, `harvestFromResults`, `delete`; `harvestBatch`, `findByResultPath`, `update`, `addEnvironment` (не используется) |
-| `analytics` | 15: `analytics.module.ts`, `controller/period-analytics`, `dto/analytics.types.ts`, `service/period-analytics.service.ts` (оркестратор), `service/lib/*` (11 файлов) | `getPeriodAnalytics`; билдеры `buildEntries`, `fillStatus`, `buildReportRows`, `buildKpi`, `buildOwners`, `buildSuites`, `buildFailures`, `buildLifecycle`, `buildFailureAging`, `buildMatrix`, `buildHygiene`; утилиты `normalizeMessage`, `percentile`, `ratio`, `isFailure` |
+| `tests` | 6: `tests.module.ts`, `controller`, `service`, `repository`, `dto/create-automated-test`, `dto/update-visibility` | `findForEnvironment`, `create`, `updateVisibility`, `harvestFromResults`, `delete`; `harvestBatch`, `findByResultPath`, `update`, `addEnvironment` (не используется) |
+| `analytics` | 14: `analytics.module.ts`, `controller/period-analytics`, `dto/analytics.types.ts`, `service/period-analytics.service.ts` (оркестратор), `service/lib/*` (10 файлов) | `getPeriodAnalytics`; билдеры `buildEntries`, `fillStatus`, `buildReportRows`, `buildKpi`, `buildOwners`, `buildSuites`, `buildFailures`, `buildLifecycle`, `buildFailureAging`, `buildMatrix`; утилиты `normalizeMessage`, `percentile`, `ratio`, `isFailure` |
 | `import` | 4: `import.module.ts`, `controller`, `service`, `repository` | `importLegacy`, `executeImport`; интерфейсы `LegacyPeriod`, `LegacyReport`, `LegacyResult`, `LegacyImportPayload` |
 | `allure` | 8: `allure.module.ts`, `controller/allure`, `controller/attachment`, `service/allure-import.service.ts`, `service/allure-parser.ts`, `service/zip-reader.ts`, `service/attachment-storage.service.ts`, `repository/allure.repository.ts` | `importArchive`, `pickCandidate` (слияние с запуском формы), `toEnrichment`, `storeSteps`, `storeAttachments`, `findFile`; `parseAllureArchive`, `readZip`; `save`, `resolve`, `contentType`, `removeExpired` (`@Cron`); `findUnlinkedRuns`, `enrich` |
 
 `analytics/service/lib/` разбит по доменам: `entries.ts`, `report-rows.ts`, `kpi.ts`, `owners.ts`,
-`suites.ts`, `failures.ts`, `lifecycle.ts`, `failure-aging.ts`, `matrix.ts`, `hygiene.ts` и общие
+`suites.ts`, `failures.ts`, `lifecycle.ts`, `failure-aging.ts`, `matrix.ts` и общие
 `analytics.utils.ts`. `PeriodAnalyticsService` только загружает данные и собирает результат.
 
 ### Карта эндпоинтов
@@ -177,19 +174,17 @@ pass rate и покрытие, длительности, нормализова�
 | `POST /storage/compact` | `StorageController::startCompaction` | `StorageService.startCompaction` (фон → `runCompaction`) |
 | `GET /tests` | `TestsController::findAll` | `TestsService.findForEnvironment` |
 | `POST /tests` | `TestsController::create` | `TestsService.create` |
-| `POST /tests/bulk` | `TestsController::createBulk` | `TestsService.createBulk` |
 | `POST /tests/visibility` | `TestsController::updateVisibility` | `TestsService.updateVisibility` |
-| `POST /tests/harvest` | `TestsController::harvest` | `TestsService.harvestFromResults` |
+| `POST /tests/harvest` | `TestsController::harvest` | `TestsService.harvestFromResults` (вызывается UI автоматически) |
 | `DELETE /tests/:testId` | `TestsController::delete` | `TestsService.delete` |
 | `POST /import` | `ImportController::importLegacy` | `ImportService.importLegacy` |
 
 `results-summary` возвращает `{ reportSummaries: [{ reportId, counts, total }], cumulative: { passed, total } }`.
-Счётчики считаются по видимому каталогу окружения периода и правилу «последний запуск, но `passed`
-побеждает», тому же, что и в представлении отчёта.
+Счётчики включают только тесты, запускавшиеся в окне отчёта, по правилу «последний запуск, но
+`passed` побеждает».
 
-`analytics` возвращает `{ period, kpi, reports, matrix, owners, suites, failures, hygiene }`.
-Матрица компактна: ячейки — коды `p/f/b/s/n`; `hygiene` включает запуски вне каталога, дубли,
-чужой `circuit` и пересечения окон отчётов.
+`analytics` возвращает `{ period, kpi, reports, matrix, owners, suites, failures, lifecycle, failureAging }`.
+Матрица компактна: ячейки — коды `p/f/b/s/n`.
 
 ### Межмодульные зависимости
 
@@ -211,7 +206,7 @@ TestsService     → ResultsRepository (findDistinctPaths, findLatestRunPerPath)
 AnalyticsService → PeriodsService (findById)
                  → ReportsRepository (findByPeriodId)
                  → TestsRepository (findForEnvironment)
-                 → ResultsRepository (findRunsCoveringWindow, countRunsCoveringWindow, findFailureMessages)
+                 → ResultsRepository (findRunsCoveringWindow, findFailureMessages)
 ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз в час; и при старте)
 ```
 

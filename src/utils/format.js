@@ -26,6 +26,52 @@ export function dateOnly(value) {
   return value ? dayjs.utc(value).format('YYYY-MM-DD') : ''
 }
 
+/** `HH:mm` of a period/report window boundary; empty when the boundary is a whole day. */
+export function timeOfDay(value) {
+  return value ? String(value).slice(0, 5) : ''
+}
+
+/**
+ * Window boundary (`Period.startedAt`, `Report.startDate`, ...): the calendar
+ * day plus its optional time of day.
+ */
+export function formatBoundary(value, time) {
+  const clock = timeOfDay(time)
+  return clock ? `${formatDateOnly(value)}, ${clock}` : formatDateOnly(value)
+}
+
+/**
+ * Range-picker value of a window boundary. The picker edits the wall clock of
+ * `APP_TIME_ZONE` directly, so no zone conversion is applied; a whole-day end
+ * is shown as 23:59 — the picker's default end of day.
+ */
+export function boundaryMoment(value, time, endOfDay = false) {
+  const date = dateOnly(value)
+  if (!date) return null
+  return dayjs(`${date}T${timeOfDay(time) || (endOfDay ? '23:59' : '00:00')}`)
+}
+
+/**
+ * API value of a picked boundary: `YYYY-MM-DD` while the time is the whole-day
+ * default (00:00 for a start, 23:59 for an end), otherwise `YYYY-MM-DDTHH:mm`.
+ */
+export function boundaryValue(moment, defaultValue) {
+  const time = moment.format('HH:mm')
+  return time === defaultValue ? moment.format('YYYY-MM-DD') : moment.format('YYYY-MM-DDTHH:mm')
+}
+
+/**
+ * API value of a stored window boundary: `YYYY-MM-DD` while the boundary is a
+ * whole day, otherwise `YYYY-MM-DDTHH:mm`. Used to hand a period window to the
+ * harvest endpoint without converting the wall clock.
+ */
+export function boundaryApiValue(value, time) {
+  const date = dateOnly(value)
+  if (!date) return ''
+  const clock = timeOfDay(time)
+  return clock ? `${date}T${clock}` : date
+}
+
 /** Today's calendar date in the application time zone. */
 export function todayInZone(timeZone = APP_TIME_ZONE) {
   try {

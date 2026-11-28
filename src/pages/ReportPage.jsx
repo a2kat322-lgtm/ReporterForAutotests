@@ -5,7 +5,7 @@ import ResultsExplorer from '../components/ResultsExplorer'
 import AllureUploadModal from '../components/AllureUploadModal'
 import ResultDetailsDrawer from '../components/ResultDetailsDrawer'
 import { APP_TIME_ZONE, envColors } from '../constants'
-import { formatDateOnly } from '../utils/format'
+import { formatBoundary } from '../utils/format'
 
 const { Title, Text } = Typography
 
@@ -18,7 +18,7 @@ export default function ReportPage({ data, period, report, navigate, reload }) {
       <div className="back-link" onClick={() => navigate({ page: 'reports', periodId: period.id, period })}><ArrowLeftOutlined /> Назад к {period.name}</div>
       <div className="report-header">
         <div>
-          <Text className="eyebrow">ОТЧЁТ · {formatDateOnly(report.startDate)} — {formatDateOnly(report.endDate)} · дни в {APP_TIME_ZONE}</Text>
+          <Text className="eyebrow">ОТЧЁТ · {formatBoundary(report.startDate, report.startTime)} — {formatBoundary(report.endDate, report.endTime)} · время в {APP_TIME_ZONE}</Text>
           <Title level={1}>{report.name}</Title>
           <Space>
             <Tag color={envColors[period.environment]}>{period.environment}</Tag>

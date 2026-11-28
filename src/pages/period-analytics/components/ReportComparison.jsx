@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Table, Tag, Typography } from 'antd'
-import { formatDateOnly, formatDuration } from '../../../utils/format'
+import { formatBoundary, formatDuration } from '../../../utils/format'
 import { STATUS_COLORS } from '../constants'
 import { pct, TABLE_PREVIEW_ROWS } from '../utils'
 import TableMore from '../../../components/TableMore'
@@ -20,7 +20,7 @@ const columns = [
     render: (_, row) => (
       <div className="period-report-cell">
         <Text strong>{row.name}</Text>
-        <Text type="secondary">{formatDateOnly(row.startDate)} — {formatDateOnly(row.endDate)}</Text>
+        <Text type="secondary">{formatBoundary(row.startDate, row.startTime)} — {formatBoundary(row.endDate, row.endTime)}</Text>
       </div>
     ),
   },
@@ -64,7 +64,14 @@ export default function ReportComparison({ reports, period, navigate }) {
             periodId: period.id,
             reportId: row.reportId,
             period,
-            report: { id: row.reportId, name: row.name, startDate: row.startDate, endDate: row.endDate },
+            report: {
+              id: row.reportId,
+              name: row.name,
+              startDate: row.startDate,
+              startTime: row.startTime,
+              endDate: row.endDate,
+              endTime: row.endTime,
+            },
           }),
         })}
       />

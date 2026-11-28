@@ -157,20 +157,18 @@ export async function updateResultsFeedback(resultIds, values) {
   return request('/reports/results/feedback', { method: 'PATCH', body: JSON.stringify({ resultIds, ...values }) })
 }
 
-export function getAutomatedTests(environment, workspaceId) {
+export function getAutomatedTests(environment, workspaceId, startDate, endDate) {
   const params = new URLSearchParams()
   if (environment) params.set('environment', environment)
   if (workspaceId != null) params.set('workspaceId', workspaceId)
+  if (startDate) params.set('startDate', startDate)
+  if (endDate) params.set('endDate', endDate)
   const query = params.toString()
   return request(`/tests${query ? `?${query}` : ''}`)
 }
 
 export async function createAutomatedTest(values) {
   return request('/tests', { method: 'POST', body: JSON.stringify(values) })
-}
-
-export async function createAutomatedTestsBulk(tests) {
-  return request('/tests/bulk', { method: 'POST', body: JSON.stringify({ tests }) })
 }
 
 export async function updateAutomatedTestsVisibility(resultPaths, visible, workspaceId) {

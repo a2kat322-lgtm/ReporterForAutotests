@@ -15,7 +15,6 @@ const statusOptions = [
   { value: 'failed', label: 'Failed' },
   { value: 'broken', label: 'Broken' },
   { value: 'skipped', label: 'Skipped' },
-  { value: 'no_run', label: 'No run' },
 ]
 
 /**

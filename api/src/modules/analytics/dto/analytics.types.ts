@@ -27,7 +27,11 @@ export interface ReportComparisonRow {
   reportId: number
   name: string
   startDate: Date
+  /** `HH:mm` time of day of the window start; `null` = whole day. */
+  startTime: string | null
   endDate: Date
+  /** `HH:mm` time of day of the window end; `null` = whole day. */
+  endTime: string | null
   counts: StatusCounts
   total: number
   passRate: number
@@ -83,7 +87,11 @@ export interface MatrixColumn {
   reportId: number
   name: string
   startDate: Date
+  /** `HH:mm` time of day of the window start; `null` = whole day. */
+  startTime: string | null
   endDate: Date
+  /** `HH:mm` time of day of the window end; `null` = whole day. */
+  endTime: string | null
 }
 
 export interface MatrixRow {
@@ -106,21 +114,6 @@ export interface MatrixRow {
 export interface PeriodMatrix {
   columns: MatrixColumn[]
   rows: MatrixRow[]
-}
-
-export interface PeriodHygiene {
-  totalRuns: number
-  environmentRuns: number
-  uncataloguedRuns: number
-  uncataloguedPaths: number
-  duplicateRuns: number
-  duplicateGroups: number
-  wrongCircuitRuns: number
-  overlappingReportPairs: number
-  overlappingReports: number
-  missingOwnerRuns: number
-  missingMessageRuns: number
-  runsByDay: Array<{ date: string; count: number }>
 }
 
 export interface PeriodLifecycle {
@@ -156,5 +149,4 @@ export interface PeriodAnalytics {
   failures: PeriodFailures
   lifecycle: PeriodLifecycle
   failureAging: PeriodFailureAging
-  hygiene: PeriodHygiene
 }

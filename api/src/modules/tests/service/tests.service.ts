@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { RecordNotFoundError } from '../../../common/database/errors'
-import { AutomatedTest } from '../../../common/database/schema'
-import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
+import { parseRangeBoundary, rangeEnd, rangeStart } from '../../../common/dates/day-range'
 import { CreateAutomatedTestDto } from '../dto/create-automated-test.dto'
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto'
 import { TestsRepository } from '../repository/tests.repository'
 import { ResultsRepository } from '../../results/repository/results.repository'
+
+const INVALID_WINDOW = 'Start and end must be YYYY-MM-DD or YYYY-MM-DDTHH:mm dates'
 
 @Injectable()
 export class TestsService {
@@ -21,15 +22,37 @@ export class TestsService {
   /**
    * Catalog scoped to one workspace (and optionally one environment): a test belongs
    * to a period's environment when it is explicitly assigned to it via
-   * `AutomatedTestEnvironment` (Harvest). Blank environment falls back to the workspace catalog.
+   * `AutomatedTestEnvironment` (catalog harvest). Blank environment falls back to the workspace catalog.
+   *
+   * A `startDate`/`endDate` pair narrows the catalog to tests whose runs overlap
+   * that window, which is what the period's catalog dialog shows by default.
    */
-  async findForEnvironment(environment?: string, workspaceId?: bigint) {
+  async findForEnvironment(
+    environment?: string,
+    workspaceId?: bigint,
+    startDateValue?: string,
+    endDateValue?: string,
+  ) {
     const normalized = environment?.trim()
     if (!normalized) return this.testsRepository.findAll(workspaceId)
-    return this.testsRepository.findForEnvironment(normalized, workspaceId)
+    if (Boolean(startDateValue) !== Boolean(endDateValue)) {
+      throw new BadRequestException('Both startDate and endDate are required')
+    }
+    if (!startDateValue || !endDateValue) {
+      return this.testsRepository.findForEnvironment(normalized, workspaceId)
+    }
+    const start = parseRangeBoundary(startDateValue)
+    const end = parseRangeBoundary(endDateValue)
+    if (!start || !end) throw new BadRequestException(INVALID_WINDOW)
+    const windowStart = rangeStart(start.date, start.time)
+    const windowEnd = rangeEnd(end.date, end.time)
+    if (windowEnd < windowStart) {
+      throw new BadRequestException('A valid date range is required; endDate cannot be before startDate')
+    }
+    return this.testsRepository.findForEnvironment(normalized, workspaceId, windowStart, windowEnd)
   }
 
-  /** Idempotent upsert keyed by (workspaceId, resultPath): re-importing a file updates entries. */
+  /** Idempotent upsert keyed by (workspaceId, resultPath): posting a known path updates its entry. */
   async create(dto: CreateAutomatedTestDto, source = 'manual') {
     const resultPath = dto.resultPath.trim()
     if (!resultPath) throw new NotFoundException('resultPath is required')
@@ -43,17 +66,6 @@ export class TestsService {
     return { test, created: true }
   }
 
-  async createBulk(dtos: CreateAutomatedTestDto[], source = 'file') {
-    let created = 0
-    let updated = 0
-    for (const dto of dtos) {
-      const result = await this.create(dto, source)
-      if (result.created) created += 1
-      else updated += 1
-    }
-    return { created, updated, total: dtos.length }
-  }
-
   updateVisibility(dto: UpdateVisibilityDto) {
     const resultPaths = [...new Set(dto.resultPaths.map((path) => path.trim()).filter(Boolean))]
     if (!resultPaths.length) throw new BadRequestException('At least one resultPath is required')
@@ -63,8 +75,11 @@ export class TestsService {
 
   /**
    * Registers catalog entries for distinct paths seen within the selected period.
-   * When `environment` is supplied, only runs whose circuit matches it are considered,
-   * so harvested tests stay scoped to the environment of the period that opened the catalog.
+   * The period window may carry a time of day (`YYYY-MM-DDTHH:mm`); a run counts
+   * when its own interval overlaps that window, so the catalog follows the same
+   * date rule as the report. When `environment` is supplied, only runs whose
+   * circuit matches it are considered, so harvested tests stay scoped to the
+   * environment of the period that opened the catalog.
    */
   async harvestFromResults(startDateValue?: string, endDateValue?: string, environment?: string, workspaceIdValue?: string) {
     if (Boolean(startDateValue) !== Boolean(endDateValue)) {
@@ -82,13 +97,14 @@ export class TestsService {
     let periodStart: Date
     let periodEnd: Date
     if (startDateValue && endDateValue) {
-      const startDate = parseDateOnly(startDateValue)
-      const endDate = parseDateOnly(endDateValue)
-      if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf()) || endDate < startDate) {
+      const start = parseRangeBoundary(startDateValue)
+      const end = parseRangeBoundary(endDateValue)
+      if (!start || !end) throw new BadRequestException(INVALID_WINDOW)
+      periodStart = rangeStart(start.date, start.time)
+      periodEnd = rangeEnd(end.date, end.time)
+      if (periodEnd < periodStart) {
         throw new BadRequestException('A valid date range is required; endDate cannot be before startDate')
       }
-      periodStart = dayStart(startDate)
-      periodEnd = dayEnd(endDate)
     } else {
       // Preserve existing API behavior when no period is supplied.
       periodStart = new Date(0)

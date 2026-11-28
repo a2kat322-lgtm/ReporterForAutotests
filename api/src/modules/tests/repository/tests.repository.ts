@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { and, asc, count, eq, exists, inArray } from 'drizzle-orm'
+import { and, asc, eq, exists, gte, inArray, lte, sql } from 'drizzle-orm'
 import { DatabaseService } from '../../../common/database/database.service'
 import { RecordNotFoundError } from '../../../common/database/errors'
 import {
@@ -7,6 +7,7 @@ import {
   AutomatedTestUpdate,
   automatedTestEnvironments,
   automatedTests,
+  testResults,
 } from '../../../common/database/schema'
 import { CreateAutomatedTestDto } from '../dto/create-automated-test.dto'
 
@@ -22,8 +23,17 @@ export class TestsRepository {
       .orderBy(asc(automatedTests.createdAt))
   }
 
-  /** Catalog entries scoped by workspace, then by environments explicitly assigned during Harvest. */
-  findForEnvironment(environment: string, workspaceId?: bigint): Promise<AutomatedTest[]> {
+  /**
+   * Catalog entries scoped by workspace and environment. With a window, only
+   * tests that have a run of that environment overlapping the window are
+   * returned — the same date rule the report uses for its rows.
+   */
+  findForEnvironment(
+    environment: string,
+    workspaceId?: bigint,
+    windowStart?: Date,
+    windowEnd?: Date,
+  ): Promise<AutomatedTest[]> {
     const canonical = environment.trim().toLowerCase()
     return this.database.db
       .select()
@@ -33,7 +43,7 @@ export class TestsRepository {
           workspaceId == null ? undefined : eq(automatedTests.workspaceId, workspaceId),
           exists(
             this.database.db
-              .select({ one: count() })
+              .select({ one: sql`1` })
               .from(automatedTestEnvironments)
               .where(
                 and(
@@ -42,6 +52,22 @@ export class TestsRepository {
                 ),
               ),
           ),
+          windowStart && windowEnd
+            ? exists(
+                this.database.db
+                  .select({ one: sql`1` })
+                  .from(testResults)
+                  .where(
+                    and(
+                      eq(testResults.workspaceId, automatedTests.workspaceId),
+                      eq(testResults.path, automatedTests.resultPath),
+                      eq(testResults.circuit, canonical),
+                      lte(testResults.startDate, windowEnd),
+                      gte(testResults.endDate, windowStart),
+                    ),
+                  ),
+              )
+            : undefined,
         ),
       )
       .orderBy(asc(automatedTests.createdAt))

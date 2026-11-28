@@ -1,6 +1,6 @@
 import { AutomatedTest, Report } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
-import { dayEnd, dayStart } from '../../../../common/dates/day-range'
+import { rangeEnd, rangeStart } from '../../../../common/dates/day-range'
 import { AnalyticsStatus, StatusCounts } from '../../dto/analytics.types'
 import { emptyCounts } from './analytics.utils'
 
@@ -16,8 +16,8 @@ export interface ReportEntry {
 /** Replicates the report-view rule: the latest run wins unless an earlier run passed. */
 export function buildEntries(reports: Report[], runs: RunSummary[]): ReportEntry[] {
   return reports.map((report) => {
-    const start = dayStart(report.startDate)
-    const end = dayEnd(report.endDate)
+    const start = rangeStart(report.startDate, report.startTime)
+    const end = rangeEnd(report.endDate, report.endTime)
     const selected = new Map<string, RunSummary>()
     for (const run of runs) {
       if (run.startDate > end || run.endDate < start) continue

@@ -68,7 +68,7 @@ api/src/
 ├── config/app.config.ts        типизированная конфигурация из env
 ├── common/
 │   ├── database/               DatabaseModule (global) + DatabaseService + schema.ts
-│   ├── dates/                  dayStart / dayEnd / parseDateOnly / dateInZone (дни в APP_TIME_ZONE)
+│   ├── dates/                  dayStart/dayEnd, rangeStart/rangeEnd, parseDateOnly/parseRangeBoundary (в APP_TIME_ZONE)
 │   └── pipes/                  ParseBigIntPipe
 └── modules/
     ├── workspaces/  controller → service → repository → Drizzle
@@ -126,7 +126,7 @@ flowchart TD
 - `WorkspacesModule` экспортирует `WorkspacesService` — его использует приём запусков
   (автосоздание workspace).
 - `ResultsModule` экспортирует `ResultsService` и `ResultsRepository` — репозиторий нужен отчётам
-  (выборка запусков по окну) и каталогу (Harvest).
+  (выборка запусков по окну) и автосбору каталога.
 - `TestsModule` экспортирует `TestsService` и `TestsRepository` — каталог нужен отчётам.
 - `ReportsModule` импортирует `PeriodsModule` (проверка существования периода и того, что отчёты лежат в его окне).
 
@@ -150,10 +150,10 @@ sequenceDiagram
     RS-->>S: JSON (BigInt → number)
     S->>C: GET /api/reports/2/results
     C->>RS: findResults(2)
-    RS->>DB: catalog by workspace+environment
+    RS->>DB: catalog by workspace+environment with a run in [start, end]
     RS->>DB: runs overlapping [start, end] (GiST)
     DB-->>RS: catalog + runs
-    RS->>RS: latestRunByPath + toRow (no_run)
+    RS->>RS: latestRunByPath + toRow
     RS-->>S: ReportResultRow[]
     S-->>D: { periods: [period], reports: [report], results }
     D-->>U: ReportPage
@@ -204,7 +204,7 @@ sequenceDiagram
 | Решение | Причина | Следствие |
 | --- | --- | --- |
 | Отчёт = окно дат, запуски не привязаны к отчёту | отчёт можно создать/удалить, не трогая данные; один запуск виден в нескольких отчётах | выборка по пересечению интервалов, GiST-индекс |
-| Каталог как фильтр отчёта | в отчёт попадают только известные тесты, в том числе `no_run` | нужен Harvest/импорт; запуски без каталога невидимы в отчёте |
+| Каталог как фильтр отчёта | в отчёт попадают только известные тесты, которые запускались в окне отчёта | каталог периода строится по запускам периода; отчёт дополнительно фильтрует его по своему окну; запуски без каталога невидимы |
 | `resultPath` — бизнес-ключ, а не ID | стабильная связь запусков и каталога при переимпорте | upsert, уникальность в рамках workspace |
 | Workspace-скоупинг | несколько проектов в одной БД, изоляция данных | все выборки фильтруются по `workspaceId`; удаление workspace каскадно |
 | Канонизация строк в БД (`lower`, `btrim`) | избежать расхождений при сравнении окружений и путей | CHECK-ограничения, индексы по точному равенству |

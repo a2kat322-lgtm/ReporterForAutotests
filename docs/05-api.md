@@ -7,7 +7,10 @@
 
 - **Идентификаторы** в БД — `BIGINT`, в JSON — числа (`BigInt` сериализуется через `toJSON`).
 - **Даты без времени** (`Period.startedAt/endedAt`, `Report.startDate/endDate`) — в запросах
-  `YYYY-MM-DD`, в ответах они приходят как ISO 8601 с `00:00:00.000Z`.
+  `YYYY-MM-DD` (сутки целиком) или `YYYY-MM-DDTHH:mm` (граница с точностью до минуты); в ответах
+  календарный день приходит как ISO 8601 с `00:00:00.000Z`, а время суток — отдельными полями
+  `startedAtTime`/`endedAtTime` (период) и `startTime`/`endTime` (отчёт): `HH:mm:ss` или `null`
+  (значит «сутки целиком»).
 - **Часовой пояс календарных дат** — `APP_TIME_ZONE` (IANA, по умолчанию `Europe/Moscow`). Окна отчётов,
   сводка, аналитика и harvest считают сутки в этом поясе; запуски остаются абсолютными моментами.
   Веб-интерфейс показывает тот же пояс из `VITE_APP_TIME_ZONE` — значения должны совпадать.
@@ -37,7 +40,7 @@
 | `DELETE` | `/periods/:periodId` | удалить период и его отчёты | `200` |
 | `GET` | `/periods/:periodId/reports` | отчёты периода | `200` |
 | `GET` | `/periods/:periodId/reports/results-summary` | сводка статусов по отчётам | `200` |
-| `GET` | `/periods/:periodId/analytics` | аналитика периода: KPI, сравнение, матрица, гигиена | `200` |
+| `GET` | `/periods/:periodId/analytics` | аналитика периода: KPI, сравнение, матрица | `200` |
 | `POST` | `/periods/:periodId/reports` | создать отчёт | `201` |
 | `GET` | `/reports/:reportId` | отчёт с периодом | `200` |
 | `PATCH` | `/reports/:reportId` | изменить настройки отчёта | `200` |
@@ -57,7 +60,6 @@
 | `POST` | `/storage/compact` | запустить сжатие таблиц результатов | `202` |
 | `GET` | `/tests` | каталог тестов | `200` |
 | `POST` | `/tests` | создать/обновить тест каталога | `201` |
-| `POST` | `/tests/bulk` | пакетный upsert каталога | `200` |
 | `POST` | `/tests/visibility` | показать/скрыть тесты | `200` |
 | `POST` | `/tests/harvest` | собрать каталог из запусков | `200` |
 | `DELETE` | `/tests/:testId` | удалить тест из каталога | `200` |
@@ -134,7 +136,9 @@ curl -X POST http://localhost:3001/api/workspaces \
   "name": "Release 2.4.0",
   "environment": "stage",
   "startedAt": "2025-04-18T00:00:00.000Z",
+  "startedAtTime": "09:15:00",
   "endedAt": "2025-04-21T00:00:00.000Z",
+  "endedAtTime": "18:45:00",
   "createdAt": "2026-10-17T09:00:00.000Z",
   "updatedAt": "2026-10-17T09:00:00.000Z"
 }
@@ -157,7 +161,7 @@ curl -X POST http://localhost:3001/api/periods \
 | `workspaceId` | number | целое, существует в БД |
 | `name` | string | 1–200 |
 | `environment` | string | 1–100, приводится к нижнему регистру |
-| `startedAt`, `endedAt` | string | строго `YYYY-MM-DD`; `endedAt >= startedAt` |
+| `startedAt`, `endedAt` | string | `YYYY-MM-DD` (сутки целиком) или `YYYY-MM-DDTHH:mm`; `endedAt >= startedAt` |
 
 Ответ `201` — период. Ошибки: `400` (валидация, даты), `500` при несуществующем `workspaceId`
 (нарушение FK).
@@ -182,7 +186,7 @@ curl -X PATCH http://localhost:3001/api/periods/1 \
 | --- | --- | --- |
 | `name` | string | 1–200 |
 | `environment` | string | 1–100, приводится к нижнему регистру |
-| `startedAt`, `endedAt` | string | строго `YYYY-MM-DD`; итоговый период с учётом сохранённых значений: `endedAt >= startedAt` |
+| `startedAt`, `endedAt` | string | `YYYY-MM-DD` или `YYYY-MM-DDTHH:mm`; итоговый период с учётом сохранённых значений: `endedAt >= startedAt` |
 
 Ошибки: `400` — валидация или конец раньше начала; `400` — новый период не включает окно
 существующих отчётов периода (`Period dates must include the date range of all its reports`) — сначала
@@ -201,14 +205,14 @@ curl -X PATCH http://localhost:3001/api/periods/1 \
 
 Сводка по каждому отчёту периода: для видимых тестов каталога окружения периода выбирается запуск по тому же
 правилу, что и в отчёте (последний успешный, иначе последний), но в окне конкретного отчёта.
-Отсутствие запуска → `no_run`.
+Тесты, которые в этом окне не запускались, в счётчики и `total` не попадают.
 
 ```json
 [
   {
     "reportId": 2,
-    "counts": { "passed": 3, "failed": 1, "broken": 0, "skipped": 1, "no_run": 2 },
-    "total": 7
+    "counts": { "passed": 3, "failed": 1, "broken": 0, "skipped": 1, "no_run": 0 },
+    "total": 5
   }
 ]
 ```
@@ -226,13 +230,14 @@ curl -X POST http://localhost:3001/api/periods/1/reports \
 | Поле | Тип | Правила |
 | --- | --- | --- |
 | `name` | string | непустое; уникально в пределах периода (БД `UNIQUE(periodId, name)`) |
-| `startDate`, `endDate` | string | `YYYY-MM-DD`, `endDate >= startDate`, окно внутри `period.startedAt…endedAt`; сутки — в `APP_TIME_ZONE` |
+| `startDate`, `endDate` | string | `YYYY-MM-DD` (сутки целиком) или `YYYY-MM-DDTHH:mm`, `endDate >= startDate`, окно внутри `period.startedAt…endedAt`; сутки и время — в `APP_TIME_ZONE` |
 
 Ошибки: `400` — даты вне периода или конец раньше начала; `404` — периода нет; `409` — имя уже занято
 в этом периоде (нарушение `UNIQUE(periodId, name)`).
 
-Окно отчёта — включительно: от `00:00:00.000` первого дня до `23:59:59.999` последнего дня
-**в `APP_TIME_ZONE`**. Запуск попадает в отчёт, если пересекается с этим окном.
+Окно отчёта — включительно. Без времени: от `00:00:00.000` первого дня до `23:59:59.999` последнего
+дня **в `APP_TIME_ZONE`**; с временем граница берётся точно (например, `2025-04-21T10:00` — с 10:00
+этого дня). Запуск попадает в отчёт, если пересекается с окном.
 
 ### `GET /reports/:reportId`
 
@@ -244,7 +249,9 @@ curl -X POST http://localhost:3001/api/periods/1/reports \
   "periodId": 1,
   "name": "Smoke tests",
   "startDate": "2025-04-21T00:00:00.000Z",
+  "startTime": "10:00:00",
   "endDate": "2025-04-21T00:00:00.000Z",
+  "endTime": null,
   "createdAt": "2025-04-21T10:42:00.000Z",
   "updatedAt": "2025-04-21T10:42:00.000Z",
   "author": "You",
@@ -266,7 +273,7 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 | Поле | Тип | Правила |
 | --- | --- | --- |
 | `name` | string | непустое; уникально в пределах периода (БД `UNIQUE(periodId, name)`) |
-| `startDate`, `endDate` | string | `YYYY-MM-DD`; итоговое окно: `endDate >= startDate` и внутри `period.startedAt…endedAt` |
+| `startDate`, `endDate` | string | `YYYY-MM-DD` или `YYYY-MM-DDTHH:mm`; итоговое окно: `endDate >= startDate` и внутри `period.startedAt…endedAt` |
 
 Ошибки: `400` — даты вне периода или конец раньше начала; `404` — отчёта нет; `409` — имя уже занято
 в этом периоде. Запуски не меняются: новое окно просто меняет выборку, которую показывает отчёт.
@@ -286,7 +293,7 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 | `circuit` | string \| null | окружение запуска |
 | `message` | string \| null | сообщение об ошибке |
 | `failureReason`, `failureComment` | string \| null | обратная связь |
-| `status` | enum | `passed \| failed \| broken \| skipped \| no_run` |
+| `status` | enum | статус запуска: `passed \| failed \| broken \| skipped` (строк с `no_run` в отчёте нет) |
 | `startDate`, `endDate` | ISO \| null | окно запуска |
 | `durationMs` | number \| null | `end - start`, не меньше 0 |
 | `tags` | string[] | теги запуска или каталога |
@@ -310,12 +317,12 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 Правила выборки:
 
 1. Только каталог периода и его workspace, отфильтрованный по `environment` периода (через
-   `AutomatedTestEnvironment`).
+   `AutomatedTestEnvironment`) и по наличию запуска в окне отчёта.
 2. Скрытые (`visible = false`) тесты исключаются вместе с их запусками.
 3. Запуски берутся с пересечением интервала с **инклюзивным** окном отчёта
    (`00:00:00.000` первого дня … `23:59:59.999` последнего).
 4. Для пути выбирается последний успешный запуск; если успешных нет — последний запуск.
-5. Нет запуска → строка со статусом `no_run` и `null`-полями запуска.
+5. Каждая строка отчёта опирается на реальный запуск; тест без запуска в окне не возвращается.
 
 Поля `runCount`…`latestFailureReason` считаются по **всем** запускам пути в окне, поэтому
 позволяют отличить `status` отчёта (правило «passed побеждает») от фактического последнего
@@ -372,7 +379,7 @@ curl -X PATCH http://localhost:3001/api/reports/results/feedback \
 ### `GET /periods/:periodId/analytics`
 
 Read-only агрегат по всему периоду: KPI, сравнение отчётов, матрица «тест × отчёт», владельцы, наборы,
-подписи ошибок и гигиена данных. Один запрос — один период; пагинации нет. `404` — периода нет.
+подписи ошибок. Один запрос — один период; пагинации нет. `404` — периода нет.
 
 ```json
 {
@@ -385,14 +392,15 @@ Read-only агрегат по всему периоду: KPI, сравнение
   "reports": [
     {
       "reportId": 1, "name": "Smoke 01.10",
-      "startDate": "2026-10-01T00:00:00.000Z", "endDate": "2026-10-03T00:00:00.000Z",
+      "startDate": "2026-10-01T00:00:00.000Z", "startTime": "10:00:00",
+      "endDate": "2026-10-03T00:00:00.000Z", "endTime": null,
       "counts": { "passed": 6, "failed": 1, "broken": 0, "skipped": 0, "no_run": 1 },
       "total": 8, "passRate": 0.75, "effectivePassRate": 0.86, "coverage": 0.88,
       "p90": 3900, "flaky": 1, "newFailures": 0, "fixed": 0, "analysisRate": 0.8
     }
   ],
   "matrix": {
-    "columns": [{ "reportId": 1, "name": "Smoke 01.10", "startDate": "...", "endDate": "..." }],
+    "columns": [{ "reportId": 1, "name": "Smoke 01.10", "startDate": "...", "startTime": "10:00:00", "endDate": "...", "endTime": null }],
     "rows": [{ "path": "com.acme.CheckoutTest", "name": "checkout", "suiteName": "Checkout", "owner": "alex.kim", "cells": ["p", "f", "p"], "failed": true, "flaky": true }]
   },
   "owners": [{ "owner": "alex.kim", "total": 3, "passed": 2, "failed": 1, "broken": 0, "skipped": 0, "no_run": 0, "passRate": 0.67, "analysisRate": 0.8, "flaky": 1 }],
@@ -411,23 +419,19 @@ Read-only агрегат по всему периоду: KPI, сравнение
     "buckets": [{ "label": "<1д", "count": 0 }, { "label": "1–3д", "count": 1 }, { "label": "3–7д", "count": 1 }, { "label": ">7д", "count": 1 }],
     "mttrMedianMs": 172800000,
     "mttrCount": 4
-  },
-  "hygiene": {
-    "totalRuns": 47, "environmentRuns": 42, "uncataloguedRuns": 12, "uncataloguedPaths": 3,
-    "duplicateRuns": 2, "duplicateGroups": 2, "wrongCircuitRuns": 5,
-    "overlappingReportPairs": 1, "overlappingReports": 2,
-    "missingOwnerRuns": 6, "missingMessageRuns": 1,
-    "runsByDay": [{ "date": "2026-10-01", "count": 4 }]
   }
 }
 ```
 
 Правила расчёта:
 
-1. Каталог — видимые тесты окружения периода (`AutomatedTestEnvironment`), тот же, что в отчётах.
-2. Запуски — все `TestResult` workspace за период `period.startedAt…endedAt` (границы суток —
-   в `APP_TIME_ZONE`); для KPI и матрицы учитываются только `circuit = period.environment`.
-   `hygiene` видит и чужие окружения.
+1. Каталог — видимые тесты окружения периода, у которых есть запуск в окне периода. Отчёт
+   дополнительно оставляет только те из них, у которых есть запуск в своём окне. Поэтому `no_run`
+   встречается в аналитике периода (тест периода не запускался в конкретном отчёте), но не в
+   строках отчёта.
+2. Запуски — все `TestResult` workspace за период `period.startedAt…endedAt` (границы окна —
+   в `APP_TIME_ZONE`: без времени сутки целиком, с временем — точная минута); для KPI и матрицы
+   учитываются только `circuit = period.environment`.
 3. Статус отчёта — по тому же правилу, что `GET /reports/:id/results`: последний запуск, но
    `passed` побеждает. Поэтому `reports[].counts` сходится с `results-summary`.
 4. `passRate` — `passed / catalog` (накопительный, как в сводке); `effectivePassRate` —
@@ -444,15 +448,13 @@ Read-only агрегат по всему периоду: KPI, сравнение
    ячеек: падение может быть скрыто прошедшим запуском того же отчёта.
 9. `failures.signatures` — топ-10 по нормализованному сообщению (нижний регистр; удалены
    timestamp, UUID, hex, `file:line`, числа и URL), `share` — доля от всех упавших запусков.
-10. `hygiene.overlappingReportPairs` — число пар отчётов с пересекающимися окнами дат;
-    `duplicateRuns` — лишние запуски в группах `(path, startDate)`.
-11. `lifecycle` — взаимоисключающие категории по всем запускам пути:
+10. `lifecycle` — взаимоисключающие категории по всем запускам пути:
     `stableGreen` (все passed), `stableRed` (все failed/broken), `recovered` (последний passed,
     раньше были падения), `regressed` (последний failed/broken, раньше был passed),
     `neverRun` (нет запусков), `other` (например, только skipped).
-12. `failureAging.totalCurrentFailures` — пути, у которых последний запуск failed/broken;
+11. `failureAging.totalCurrentFailures` — пути, у которых последний запуск failed/broken;
     `buckets` — возраст текущей красной серии от последнего pass до конца периода.
-13. `failureAging.mttrMedianMs` — медиана «первое падение → первый следующий pass»;
+12. `failureAging.mttrMedianMs` — медиана «первое падение → первый следующий pass»;
     `mttrCount` — сколько путей дали такой интервал.
 14. `suites` и `owners` — аккумулированный лучший результат теста по всем отчётам: статус
     теста — лучший из выбранных статусов отчётов (`passed` > `failed` > `broken` > `skipped` >
@@ -854,11 +856,14 @@ heap, TOAST и индексы, возвращая диску место, кот�
 
 ### `GET /tests`
 
-Query: `environment?`, `workspaceId?`.
+Query: `environment?`, `workspaceId?`, `startDate?`, `endDate?`.
 
 - без `environment` — весь каталог (с учётом workspace);
 - с `environment` — только тесты, у которых есть членство в этом окружении
   (`lower(trim(environment))`);
+- с `startDate`/`endDate` (пара) — дополнительно только те тесты, у которых есть запуск
+  с `circuit = environment`, интервал которого пересекает окно; границы — `YYYY-MM-DD`
+  (сутки) или `YYYY-MM-DDTHH:mm` (`APP_TIME_ZONE`);
 - сортировка `createdAt ASC`.
 
 ### `POST /tests`
@@ -883,17 +888,8 @@ Upsert по `(workspaceId, resultPath)`: если запись есть — об
 
 - `source` при создании — `manual`;
 - при обновлении `visible: undefined` сохраняет текущее значение;
-- **окружение не назначается** — новый тест не попадёт в отчёт, пока не выполнен Harvest для нужного
-  окружения.
-
-### `POST /tests/bulk`
-
-```json
-{ "tests": [ { "workspaceId": 1, "resultPath": "...", "defaultCaseName": "..." } ] }
-```
-
-Максимум 2000 записей. Ответ `200`: `{ "created": 3, "updated": 2, "total": 5 }`. Обрабатывается
-последовательно (без общей транзакции): частичный сбой оставит уже применённые upsert'ы.
+- **окружение не назначается** — новый тест не попадёт в отчёт, пока каталог окружения не собран
+  автосбором (открытие «Каталога тестов» периода).
 
 ### `POST /tests/visibility`
 
@@ -905,18 +901,20 @@ Upsert по `(workspaceId, resultPath)`: если запись есть — об
 
 ### `POST /tests/harvest`
 
-Query: `startDate`, `endDate` (обе даты или ни одной), `environment?`, `workspaceId` (обязателен).
+Query: `startDate`, `endDate` (обе границы или ни одной), `environment?`, `workspaceId` (обязателен).
+Граница — `YYYY-MM-DD` (целые сутки) или `YYYY-MM-DDTHH:mm` (время в `APP_TIME_ZONE`).
 
 ```bash
-curl -X POST "http://localhost:3001/api/tests/harvest?startDate=2026-10-01&endDate=2026-10-17&environment=stage&workspaceId=1"
+curl -X POST "http://localhost:3001/api/tests/harvest?startDate=2026-10-01T09:00&endDate=2026-10-17T18:00&environment=stage&workspaceId=1"
 ```
 
-- находит уникальные `path` в запусках, пересекающихся с периодом (границы суток — в
-  `APP_TIME_ZONE`; при наличии `environment` — только с совпадающим `circuit`);
+- находит уникальные `path` в запусках, чей интервал `startDate…endDate` пересекается с окном
+  (при наличии `environment` — только с совпадающим `circuit`);
 - создаёт отсутствующие записи каталога (`source = 'harvested'`) и назначает им окружение;
 - существующие записи не изменяет, но добавляет членство в окружении.
 
-Ответ `200`: `{ "created": 4, "skipped": 6, "paths": 10 }`, где `skipped = paths - created`.
+Веб-интерфейс вызывает эндпоинт автоматически при открытии «Каталога тестов» периода, подставляя
+его окно дат. Ответ `200`: `{ "created": 4, "skipped": 6, "paths": 10 }`, где `skipped = paths - created`.
 
 Ограничения: `1 запрос / 10 с`, `10 / мин`.
 

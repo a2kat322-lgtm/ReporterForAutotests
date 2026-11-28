@@ -91,12 +91,16 @@ Query-параметры `workspaceId` парсятся вручную чере�
 Бизнес-правила и оркестрация: проверка дат, канонизация строк, преобразование ошибок БД в HTTP,
 вычисления отчёта. Примеры:
 
-- `PeriodsService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
+- `PeriodsService.create` собирает границы окна (`parseRangeBoundary` + `rangeStart`/`rangeEnd`),
+  проверяет `endedAt >= startedAt` с учётом необязательного времени и нормализует `environment`
+  в нижний регистр.
 - `WorkspacesService.create` обрезает имя (`trim`) и сохраняет регистр; поиск и проверка дубликата
   идут без учёта регистра (`findByName` сравнивает `lower(name)`), дубликат — `409`.
 - `PeriodsService.update` — частичное обновление: берёт сохранённые значения для пропущенных полей,
-  проверяет итоговый период и запрещает сокращать его за пределы окон существующих отчётов.
-- `ReportsService.createForPeriod` проверяет, что окно отчёта лежит внутри периода.
+  проверяет итоговый период и запрещает сокращать его за пределы точных окон существующих отчётов
+  (границы сравниваются как моменты времени, не как даты).
+- `ReportsService.createForPeriod` проверяет, что окно отчёта лежит внутри периода; границы —
+  моменты времени, собранные из даты и необязательного `HH:mm`.
 - `ReportsService.update` повторяет те же проверки для нового окна отчёта; `P2002` по
   `UNIQUE(periodId, name)` транслируется в `409`, `P2025` — в `404`.
 - `ReportsService.updateResultsFeedback` пишет причину/комментарий одной группы ошибки одним
@@ -118,14 +122,13 @@ DTO — классы `class-validator`; глобальный pipe включён
 | DTO | Где | Поля |
 | --- | --- | --- |
 | `CreateWorkspaceDto` | workspaces | `name`: 1–200, regex `^[\p{L}\p{Nd}][\p{L}\p{Nd} ._\-]*$` (буквы любого алфавита, регистр сохраняется) |
-| `CreatePeriodDto` | periods | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` |
+| `CreatePeriodDto` | periods | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` или `YYYY-MM-DDTHH:mm` |
 | `UpdatePeriodDto` | periods | те же поля, кроме `workspaceId`, все опциональные (частичное обновление) |
-| `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` |
+| `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` или `YYYY-MM-DDTHH:mm` |
 | `UpdateReportDto` | reports | `name?`, `startDate?/endDate?` — любое подмножество DTO создания |
 | `UpdateResultFeedbackDto` | reports | `failureReason?: ≤120`, `failureComment?: ≤5000` |
 | `UpdateResultsFeedbackDto` | reports | `resultIds: int[1..2000]`, `failureReason?: ≤120`, `failureComment?: ≤5000` |
 | `CreateAutomatedTestDto` | tests | `workspaceId: int`, `resultPath ≤300`, `fullResponsibility ≤200`, `defaultSuiteName ≤200`, `defaultCaseName ≤300`, `defaultOwner ≤120`, `tags ≤100`, `visible?: boolean` |
-| `BulkAutomatedTestsDto` | tests | `tests: CreateAutomatedTestDto[]`, макс. 2000 |
 | `UpdateVisibilityDto` | tests | `workspaceId: int`, `resultPaths: string[1..2000]`, `visible: boolean` |
 
 Булевы поля принимают строки: `visible` конвертируется трансформером (`"false"`, `"0"`, `"n"` → `false`).
@@ -200,21 +203,22 @@ ORDER BY "startDate" DESC
 | Потребитель | Запрос | Что читает |
 | --- | --- | --- |
 | Строка отчёта | `findMessagesByIds` | сообщение только выбранного и последнего запуска пути (≤2 на путь) |
-| Аналитика периода | `findFailureMessages` | сообщения только `failed`/`broken` в окне (подписи ошибок и счётчик `missingMessageRuns`) |
+| Аналитика периода | `findFailureMessages` | сообщения только `failed`/`broken` в окне (подписи ошибок) |
 | Детали запуска | `findById` | вся `TestResultDetail` для одной строки |
-| Счётчик `hygiene.totalRuns`/`wrongCircuitRuns` | `countRunsCoveringWindow` | `count(*)`, строки других контуров не грузятся |
 
 ### Сборка строк отчёта
 
 `ReportsService.findResults`:
 
 1. Загружает отчёт с периодом.
-2. Параллельно: каталог для окружения (`findForEnvironment`) и запуски за окно.
+2. Параллельно: каталог окружения с запуском в окне отчёта (`findForEnvironment` с границами)
+   и запуски за это окно.
 3. Складывает запуски в `Map<path, run>` по правилу: первый (самый поздний) запуск, но если текущий
    не `passed`, а новый `passed` — заменяет. Итог: **последний успешный запуск в окне**, иначе
    последний запуск.
 4. Для каждой видимой записи каталога строит `ReportResultRow` (`toRow`): значения запуска имеют
-   приоритет над значениями каталога; `durationMs = max(0, end - start)`; нет запуска → `no_run`.
+   приоритет над значениями каталога; `durationMs = max(0, end - start)`. Тест без запуска в окне
+   в каталог-выборку не попадает, поэтому строк с `no_run` в отчёте нет.
 
 ### История запусков
 
@@ -234,12 +238,18 @@ ORDER BY "startDate" DESC
 
 ### Каталог и окружения
 
-- `findForEnvironment(env, workspaceId)` фильтрует по `environments.some.environment = lower(env)`.
+- `findForEnvironment(env, workspaceId, windowStart?, windowEnd?)` фильтрует по членству в
+  окружении (`lower(env)`) и, если передано окно, — по наличию запуска этого окружения,
+  пересекающегося с окном. Для обоих условий используется `EXISTS(SELECT 1 ...)`, а не
+  `EXISTS(SELECT count(*))`: агрегат возвращает строку даже при нуле совпадений, и `EXISTS`
+  всегда был бы истинным.
 - `harvestBatch` в одной транзакции: находит существующие пути, вставляет новые
   (`skipDuplicates`), затем добавляет членства в `AutomatedTestEnvironment` (`skipDuplicates`).
+  Вызывается автоматически из `TestCatalogModal` с окном периода, из импорта архива и вручную
+  через `POST /tests/harvest`.
 - `TestsService.create` (ручное создание/импорт) **не добавляет окружение**: параметр `environment`
   в `TestsRepository.create` есть, но сервис его не передаёт. Тест появится в отчётах только после
-  Harvest для нужного окружения или прямой записи в `AutomatedTestEnvironment`.
+  автосбора каталога для нужного окружения или прямой записи в `AutomatedTestEnvironment`.
 - `updateVisibility` обновляет `visible` по списку `resultPath` в рамках workspace.
 
 ### Legacy-импорт
@@ -269,7 +279,7 @@ ORDER BY "startDate" DESC
   проблемы нет — там `ParseBigIntPipe`.
 - **Harvest без `environment`**: сервис передаёт пустую строку в `harvestBatch`, а CHECK-ограничение
   `AutomatedTestEnvironment_environment_lowercase_check` запрещает `''` → транзакция падает с `500`.
-  Передавайте `environment` (фронтенд так и делает).
+  Передавайте `environment` (фронтенд передаёт `period.environment`).
 - **Пустой `resultPath`**: `CreateAutomatedTestDto` не требует `MinLength`, поэтому пустая строка
   проходит валидацию и превращается в `404` («resultPath is required») в сервисе — семантически
   это `400`.

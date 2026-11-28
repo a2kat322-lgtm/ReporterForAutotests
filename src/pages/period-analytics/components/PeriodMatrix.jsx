@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Empty, Input, Select, Space, Tag, Typography } from 'antd'
-import { formatDateOnly } from '../../../utils/format'
+import { formatBoundary } from '../../../utils/format'
 import { CELL_META } from '../constants'
 
 const { Text } = Typography
@@ -182,7 +182,7 @@ export default function PeriodMatrix({ matrix }) {
               <div
                 className="period-matrix-head"
                 key={`head-${column.reportId}`}
-                title={`${column.name} · ${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}`}
+                title={`${column.name} · ${formatBoundary(column.startDate, column.startTime)} — ${formatBoundary(column.endDate, column.endTime)}`}
               >
                 <span>{column.name}</span>
               </div>
@@ -234,7 +234,7 @@ export default function PeriodMatrix({ matrix }) {
                             <div
                               className={`period-matrix-status ${meta.className}`}
                               key={`${row.path}-${column.reportId}`}
-                              title={`${column.name} (${formatDateOnly(column.startDate)} — ${formatDateOnly(column.endDate)}): ${meta.label}`}
+                              title={`${column.name} (${formatBoundary(column.startDate, column.startTime)} — ${formatBoundary(column.endDate, column.endTime)}): ${meta.label}`}
                               aria-label={`${column.name}: ${meta.label}`}
                             >
                               {meta.symbol}

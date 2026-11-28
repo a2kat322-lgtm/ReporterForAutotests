@@ -117,17 +117,6 @@ export class ResultsRepository {
     return rows
   }
 
-  /** Number of runs of every circuit overlapping the period (used for hygiene counters). */
-  async countRunsCoveringWindow(workspaceId: bigint, periodStart: Date, periodEnd: Date) {
-    const rows = await this.database.rows<{ count: bigint }>(sql`
-      SELECT count(*)::bigint AS "count"
-      FROM "TestResult"
-      WHERE "workspaceId" = ${workspaceId}
-        AND tstzrange("startDate", "endDate", '[]') && tstzrange(${periodStart}, ${periodEnd}, '[]')
-    `)
-    return Number(rows[0]?.count ?? 0)
-  }
-
   /**
    * Failure text for a known set of runs. Report rows need the message of the
    * selected and of the latest run only, so this is a small lookup by primary

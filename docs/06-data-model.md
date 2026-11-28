@@ -60,7 +60,9 @@ erDiagram
 | `name` | `VARCHAR(200)` | NOT NULL |
 | `environment` | `TEXT` | NOT NULL; CHECK `environment = lower(btrim(environment))` |
 | `startedAt` | `DATE` | NOT NULL |
+| `startedAtTime` | `TIME` | NULL; `HH:mm:ss` в `APP_TIME_ZONE`; `NULL` — сутки целиком |
 | `endedAt` | `DATE` | NOT NULL |
+| `endedAtTime` | `TIME` | NULL; `HH:mm:ss` в `APP_TIME_ZONE`; `NULL` — сутки целиком |
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
 
@@ -69,9 +71,11 @@ erDiagram
 `20261018000000_baseline` (исторически оно появилось в
 `20261020000000_canonicalize_environment_and_paths`).
 
-`startedAt`/`endedAt` — календарные даты без часового пояса. Границы суток для отчётов,
-аналитики и Harvest вычисляются в `APP_TIME_ZONE` (IANA, по умолчанию `Europe/Moscow`);
-в БД зона не хранится, это настройка приложения.
+`startedAt`/`endedAt` — календарные даты без часового пояса. Необязательные
+`startedAtTime`/`endedAtTime` уточняют границу до минуты; `NULL` означает «сутки целиком».
+Границы окна для отчётов, аналитики и автосбора каталога вычисляются в `APP_TIME_ZONE`
+(IANA, по умолчанию `Europe/Moscow`): начало — `00:00:00.000` дня или указанное время,
+конец — `23:59:59.999` дня или указанное время. В БД зона не хранится, это настройка приложения.
 
 ### `Report`
 
@@ -81,7 +85,9 @@ erDiagram
 | `periodId` | `BIGINT` | NOT NULL, FK → `Period.id`, `ON DELETE CASCADE` |
 | `name` | `VARCHAR(200)` | NOT NULL; UNIQUE в паре с `periodId` |
 | `startDate` | `DATE` | NOT NULL |
+| `startTime` | `TIME` | NULL; `HH:mm:ss` в `APP_TIME_ZONE`; `NULL` — сутки целиком |
 | `endDate` | `DATE` | NOT NULL |
+| `endTime` | `TIME` | NULL; `HH:mm:ss` в `APP_TIME_ZONE`; `NULL` — сутки целиком |
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
 | `author` | `VARCHAR(120)` | NOT NULL, default `'You'` |
@@ -89,7 +95,8 @@ erDiagram
 Индексы: `Report_periodId_name_key` (unique), `Report_periodId_createdAt_idx`,
 `Report_periodId_startDate_endDate_idx`.
 
-Бизнес-правило «окно отчёта внутри периода» проверяется в сервисе, а не в БД.
+Бизнес-правило «окно отчёта внутри периода» проверяется в сервисе, а не в БД: сравниваются
+точные границы окон, собранные из даты и необязательного времени.
 
 ### `AutomatedTest`
 
@@ -104,7 +111,7 @@ erDiagram
 | `defaultOwner` | `VARCHAR(120)` | NULL |
 | `tags` | `JSONB` | NOT NULL, default `'[]'` |
 | `visible` | `BOOLEAN` | NOT NULL, default `true` |
-| `source` | `VARCHAR(30)` | NOT NULL, default `'manual'` (`manual`, `file`, `harvested`) |
+| `source` | `VARCHAR(30)` | NOT NULL, default `'manual'` (`manual`, `harvested`; у старых записей может быть `file`) |
 | `createdAt` / `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL |
 
 Индексы: `AutomatedTest_workspaceId_resultPath_key` (unique).
@@ -260,10 +267,12 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 ## Алгоритм сопоставления отчёта и запусков
 
 Вход: `report` (с периодом), `environment = trim(report.period.environment)`, окно
-`[dayStart(report.startDate), dayEnd(report.endDate)]`, где границы суток считаются в
-`APP_TIME_ZONE`, а `dayEnd` — последняя миллисекунда дня (`23:59:59.999`).
+`[rangeStart(report.startDate, report.startTime), rangeEnd(report.endDate, report.endTime)]`, где
+границы считаются в `APP_TIME_ZONE`: без времени — от `00:00:00.000` до `23:59:59.999`, с временем —
+точная минута.
 
-1. Каталог: `AutomatedTest` этого workspace, у которого есть членство в `environment`.
+1. Каталог: `AutomatedTest` этого workspace, у которого есть членство в `environment` и есть запуск
+   с `circuit = environment`, пересекающийся с окном отчёта.
 2. Запуски: `TestResult` этого workspace, у которых `tstzrange(startDate, endDate, '[]')`
    пересекается с окном, и `circuit = environment` (точное совпадение, оба в нижнем регистре).
    Сортировка `startDate DESC`.
@@ -271,12 +280,12 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 4. Для каждого `path` выбирается одна строка:
    - самый поздний запуск;
    - если он не `passed`, но в окне есть более ранний `passed` — показывается последний `passed`.
-5. Строка отчёта собирается из каталога и запуска: значения запуска приоритетны; отсутствие
-   запуска → `status = 'no_run'`, `startDate/endDate/durationMs = null`.
+5. Строка отчёта собирается из каталога и запуска: значения запуска приоритетны. Тест без запуска
+   в окне в выборку не попадает, поэтому `no_run` в строках отчёта не встречается.
 6. `durationMs = max(0, endDate - startDate)`.
 
 Это же правило используется в `results-summary` для подсчёта статусов по каждому отчёту периода
-(без построения строк).
+(без построения строк): тест, не запускавшийся в окне отчёта, не добавляет строку.
 
 > Из-за правила 4 отчет может показать `passed`, хотя последний прогон упал. Это осознанное
 > решение (коммит «Prefer earliest passing run over later failures in report view»), но комментарий
@@ -340,6 +349,10 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 Миграция `20261126210000_rename_phase_to_period` переименовывает `Phase` → `Period`,
 `Report.phaseId` → `periodId` и связанные индексы/ограничения; данные сохраняются.
 
+Миграция `20261128163000_period_report_window_time` добавляет необязательные `TIME`-колонки
+`Period.startedAtTime`, `Period.endedAtTime`, `Report.startTime`, `Report.endTime`; существующие
+строки не меняются — `NULL` сохраняет прежнее значение «сутки целиком».
+
 ### Порядок миграций
 
 Применение — лексикографически по имени файла: `scripts/migrate.cjs` читает
@@ -365,7 +378,7 @@ Workspace = 0, Period = 0, Report = 0, AutomatedTest = 0, TestResult = 0
 - запуск без `projectName` или legacy-импорт создают workspace `default` по требованию.
 
 Для наполнения стенда используйте `scripts/send-test-runs.ps1` (отправляет запуски) и создайте
-период/отчёт в интерфейсе; каталог наполняется через Harvest.
+период/отчёт в интерфейсе; каталог наполняется автосбором при открытии.
 
 ## Работа со схемой
 

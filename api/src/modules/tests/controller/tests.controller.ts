@@ -1,6 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common'
 import { Throttle } from '@nestjs/throttler'
-import { BulkAutomatedTestsDto } from '../dto/bulk-automated-tests.dto'
 import { CreateAutomatedTestDto } from '../dto/create-automated-test.dto'
 import { UpdateVisibilityDto } from '../dto/update-visibility.dto'
 import { ParseBigIntPipe } from '../../../common/pipes/parse-bigint.pipe'
@@ -15,16 +14,19 @@ export class TestsController {
   findAll(
     @Query('environment') environment?: string,
     @Query('workspaceId') workspaceId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
   ) {
-    return this.testsService.findForEnvironment(environment, workspaceId ? BigInt(workspaceId) : undefined)
+    return this.testsService.findForEnvironment(
+      environment,
+      workspaceId ? BigInt(workspaceId) : undefined,
+      startDate,
+      endDate,
+    )
   }
 
   @Post()
   create(@Body() dto: CreateAutomatedTestDto) { return this.testsService.create(dto) }
-
-  @Post('bulk')
-  @HttpCode(200)
-  createBulk(@Body() dto: BulkAutomatedTestsDto) { return this.testsService.createBulk(dto.tests) }
 
   @Post('visibility')
   @HttpCode(200)

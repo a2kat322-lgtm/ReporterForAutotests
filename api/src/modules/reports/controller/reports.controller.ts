@@ -17,7 +17,7 @@ export class ReportsController {
     return this.reportsService.update(reportId, dto)
   }
 
-  /** Merged view: catalog tests + runs covering the report date; `no_run` for unrun tests. */
+  /** Merged view: visible catalog tests that ran in the report window. */
   @Get(':reportId/results')
   findResults(@Param('reportId', ParseBigIntPipe) reportId: bigint) { return this.reportsService.findResults(reportId) }
 

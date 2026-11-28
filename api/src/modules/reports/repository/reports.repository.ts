@@ -3,6 +3,7 @@ import { desc, eq, SQL } from 'drizzle-orm'
 import { DatabaseService } from '../../../common/database/database.service'
 import { RecordNotFoundError } from '../../../common/database/errors'
 import { Period, periods, Report, reports } from '../../../common/database/schema'
+import { RangeBoundary } from '../../../common/dates/day-range'
 import { CreateReportDto } from '../dto/create-report.dto'
 
 export type ReportWithPeriod = Report & { period: Period }
@@ -35,13 +36,15 @@ export class ReportsRepository {
     return this.findWithPeriod(eq(reports.id, id))
   }
 
-  async createForPeriod(periodId: bigint, dto: CreateReportDto, startDate: Date, endDate: Date) {
+  async createForPeriod(periodId: bigint, dto: CreateReportDto, start: RangeBoundary, end: RangeBoundary) {
     const rows = await this.database.db
       .insert(reports)
       .values({
         name: dto.name,
-        startDate,
-        endDate,
+        startDate: start.date,
+        startTime: start.time,
+        endDate: end.date,
+        endTime: end.time,
         periodId,
         updatedAt: new Date(),
       })
@@ -49,10 +52,17 @@ export class ReportsRepository {
     return rows[0]
   }
 
-  async update(id: bigint, data: { name: string; startDate: Date; endDate: Date }) {
+  async update(id: bigint, data: { name: string; start: RangeBoundary; end: RangeBoundary }) {
     const rows = await this.database.db
       .update(reports)
-      .set({ ...data, updatedAt: new Date() })
+      .set({
+        name: data.name,
+        startDate: data.start.date,
+        startTime: data.start.time,
+        endDate: data.end.date,
+        endTime: data.end.time,
+        updatedAt: new Date(),
+      })
       .where(eq(reports.id, id))
       .returning()
     if (!rows[0]) throw new RecordNotFoundError('Report not found')

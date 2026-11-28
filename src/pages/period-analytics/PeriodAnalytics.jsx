@@ -2,7 +2,7 @@ import { Button, Card, Col, Empty, Row, Space, Typography } from 'antd'
 import { ArrowLeftOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
 import MetricCard from '../../components/MetricCard'
 import { APP_TIME_ZONE } from '../../constants'
-import { formatDateOnly } from '../../utils/format'
+import { formatBoundary } from '../../utils/format'
 import { STATUS_COLORS } from './constants'
 import { pct } from './utils'
 import StatusDynamicsChart from './components/StatusDynamicsChart'
@@ -37,7 +37,7 @@ export default function PeriodAnalytics({ data, period, navigate, reload }) {
           <Text className="eyebrow">АНАЛИТИКА ПЕРИОДА · {period.environment.toUpperCase()}</Text>
           <Title level={1}>{period.name}</Title>
           <Text type="secondary">
-            {formatDateOnly(period.startedAt)} — {formatDateOnly(period.endedAt)} · {kpi.reports} отчётов · {kpi.catalog} тестов в каталоге · дни в {APP_TIME_ZONE}
+            {formatBoundary(period.startedAt, period.startedAtTime)} — {formatBoundary(period.endedAt, period.endedAtTime)} · {kpi.reports} отчётов · {kpi.catalog} тестов в каталоге · время в {APP_TIME_ZONE}
           </Text>
         </div>
         <Space>

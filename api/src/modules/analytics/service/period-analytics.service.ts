@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { dayEnd, dayStart } from '../../../common/dates/day-range'
+import { rangeEnd, rangeStart } from '../../../common/dates/day-range'
 import { PeriodsService } from '../../periods/service/periods.service'
 import { ReportsRepository } from '../../reports/repository/reports.repository'
 import { ResultsRepository } from '../../results/repository/results.repository'
@@ -16,7 +16,6 @@ import { buildFailures } from './lib/failures'
 import { buildLifecycle } from './lib/lifecycle'
 import { buildFailureAging } from './lib/failure-aging'
 import { buildMatrix } from './lib/matrix'
-import { buildHygiene } from './lib/hygiene'
 
 @Injectable()
 export class PeriodAnalyticsService {
@@ -30,21 +29,19 @@ export class PeriodAnalyticsService {
   async getPeriodAnalytics(periodId: bigint): Promise<PeriodAnalytics> {
     const period = await this.periodsService.findById(periodId)
     const environment = period.environment.trim().toLowerCase()
-    const periodStart = dayStart(period.startedAt)
-    const periodEnd = dayEnd(period.endedAt)
+    const periodStart = rangeStart(period.startedAt, period.startedAtTime)
+    const periodEnd = rangeEnd(period.endedAt, period.endedAtTime)
 
-    const [reports, catalog, runsInEnvironment, windowRuns, failureMessages] = await Promise.all([
+    const [reports, catalog, runsInEnvironment, failureMessages] = await Promise.all([
       this.reportsRepository.findByPeriodId(periodId),
-      this.testsRepository.findForEnvironment(environment, period.workspaceId),
-      // The circuit filter runs in SQL: runs of other environments are counted,
-      // not loaded. They are only needed as a hygiene counter.
+      // Period catalog: only tests that actually ran somewhere in the period.
+      this.testsRepository.findForEnvironment(environment, period.workspaceId, periodStart, periodEnd),
       this.resultsRepository.findRunsCoveringWindow(
         period.workspaceId,
         periodStart,
         periodEnd,
         environment,
       ),
-      this.resultsRepository.countRunsCoveringWindow(period.workspaceId, periodStart, periodEnd),
       // Failure signatures are the only analytics that need the failure text,
       // and they only need it for failed/broken runs.
       this.resultsRepository.findFailureMessages(period.workspaceId, periodStart, periodEnd, environment),
@@ -76,8 +73,7 @@ export class PeriodAnalyticsService {
       suites: buildSuites(visibleCatalog, entries),
       failures: buildFailures(environmentRuns),
       lifecycle: buildLifecycle(visibleCatalog, environmentRuns),
-      failureAging: buildFailureAging(visibleCatalog, environmentRuns, dayEnd(period.endedAt)),
-      hygiene: buildHygiene(windowRuns, environmentRuns, new Set(catalog.map((test) => test.resultPath)), orderedReports),
+      failureAging: buildFailureAging(visibleCatalog, environmentRuns, periodEnd),
     }
   }
 }

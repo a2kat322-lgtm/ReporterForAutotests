@@ -16,7 +16,7 @@
 | [04-backend.md](04-backend.md) | NestJS API: модули, конфигурация, валидация, ошибки |
 | [05-api.md](05-api.md) | Справочник HTTP-эндпоинтов с примерами |
 | [06-data-model.md](06-data-model.md) | Модель данных, ограничения, индексы, миграции |
-| [07-ingestion-and-import.md](07-ingestion-and-import.md) | Приём запусков, Harvest, импорт каталога и legacy-данных |
+| [07-ingestion-and-import.md](07-ingestion-and-import.md) | Приём запусков, автосбор каталога, ручное создание теста каталога и legacy-данных |
 | [08-development.md](08-development.md) | Запуск, скрипты, проверки, troubleshooting |
 | [09-code-index.md](09-code-index.md) | Индекс кода: файлы, символы, эндпоинты, точки входа |
 | [10-deployment.md](10-deployment.md) | Развёртывание на удалённом сервере: Nginx, systemd, TLS, бэкапы |
@@ -39,7 +39,7 @@
 │   ├── pages/              # экраны: периоды, отчёты, отчёт, аналитика
 │   ├── components/         # UI-компоненты и модальные окна
 │   ├── services/           # dataService.js — единственная точка обращения к API
-│   ├── utils/              # форматирование, парсер JSON-каталога
+│   ├── utils/              # форматирование и утилиты представления
 │   └── styles.css          # CSS-переменные тем и стили Ant Design
 ├── api/                    # NestJS API
 │   ├── src/
@@ -80,7 +80,9 @@ npm run dev         # http://localhost:5173
 - Термины кода (`Workspace`, `Period`, `Report`, `AutomatedTest`, `TestResult`) не переводятся.
 - Пути к файлам указаны относительно корня репозитория.
 - Примеры HTTP-запросов даны для `http://localhost:3001/api`.
-- Статусы тестов: `passed`, `failed`, `broken`, `skipped`; в отчётах дополнительно вычисляется
-  `no_run` (тест есть в каталоге, но запусков в окне отчёта нет).
-- Даты в API — `YYYY-MM-DD`; календарные дни считаются в `APP_TIME_ZONE` (по умолчанию
-  `Europe/Moscow`). Даты-время — ISO 8601 UTC.
+- Статусы тестов: `passed`, `failed`, `broken`, `skipped`; в аналитике периода дополнительно
+  вычисляется `no_run` (тест каталога окружения не запускался в окне конкретного отчёта).
+  В строки отчёта тесты без запуска не попадают.
+- Даты в API — `YYYY-MM-DD`; в окнах периодов и отчётов можно указать время
+  (`YYYY-MM-DDTHH:mm`, хранится отдельным `TIME`-полем). Календарные дни считаются в
+  `APP_TIME_ZONE` (по умолчанию `Europe/Moscow`). Даты-время — ISO 8601 UTC.

@@ -94,12 +94,15 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - Таблица: имя и `#id`, окружение (`Tag`), окно дат, подсказка о результатах, действия.
 - Переключатель **«Активен сегодня»** включён по умолчанию: фильтрует периоды, в окно которых
   попадает текущая дата в `APP_TIME_ZONE` (`todayInZone` / `dateOnly`).
-- Календарные даты (`Period.startedAt`, `Report.startDate`) форматируются `formatDateOnly` без
-  пересчёта в локальную зону; моменты запусков — `formatDate` (локальное время браузера).
+- Календарные даты и необязательное время границ (`Period.startedAt/startedAtTime`,
+  `Report.startDate/startTime`) форматируются `formatBoundary` без пересчёта в локальную зону;
+  моменты запусков — `formatDate` (локальное время браузера).
 - `VITE_APP_TIME_ZONE` в подписях должен совпадать с `APP_TIME_ZONE` API.
 - Клик по строке → `reports`; кнопки: изменить (карандаш), удалить (Popconfirm) и открыть.
 - Создание и редактирование через `PeriodModal`: пустой `period` — режим создания, заполненный — режим
   редактирования (`PATCH /periods/:id`); `workspaceId` подставляется из пропсов только при создании.
+  Диапазон выбирается с `showTime` (до минуты); время по умолчанию — начало/конец суток, и тогда
+  отправляется `YYYY-MM-DD`, а не `YYYY-MM-DDTHH:mm` (`boundaryValue`).
 - После создания/изменения/удаления вызывается `reload()` (перезагрузка данных маршрута).
 
 ### `ReportsPage` — отчёты периода
@@ -107,8 +110,12 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - Заголовок периода: имя, окружение и окно дат, кнопки «Каталог тестов» и «Новый отчёт».
 - `ReportsSummaryChart` — сводка по отчётам (стековые полосы по статусам).
 - Таблица отчётов: имя, окно, дата создания, автор, действия (изменить/удалить/открыть).
-- `TestCatalogModal` получает `environment` и `workspaceId` периода — каталог и Harvest ограничены
-  окружением периода.
+- `TestCatalogModal` получает объект `period`: каталог и автосбор ограничены окружением периода,
+  а окно автосбора — датами периода (с необязательным временем). При открытии модальное окно само
+  вызывает `harvestAutomatedTests` и затем загружает каталог; 429 от throttle не считается ошибкой.
+  Список всегда отфильтрован по запускам в окне периода (`startDate`/`endDate` в `GET /tests`),
+  поэтому тесты без запусков в периоде в каталоге не показываются.
+  Закрытие каталога вызывает `reload()`, чтобы сводка отчётов учла автособранные тесты.
 - Создание и редактирование через `ReportModal`: пустой `report` — режим создания, заполненный —
   режим редактирования (`PATCH /reports/:id`); даты проверяются на «конец не раньше начала» на клиенте.
 - Кнопка «Аналитика периода» → `periodAnalytics`.
@@ -118,7 +125,8 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 Ленивый чанк (`React.lazy` + `Suspense`), данные — один серверный агрегат
 `GET /periods/:id/analytics`:
 
-- KPI: отчёты, каталог, покрытие, прошли хотя бы раз, никогда не проходили, флаки;
+- KPI: отчёты, каталог периода (только тесты с запусками в периоде), покрытие, прошли хотя бы раз,
+  никогда не проходили, флаки;
 - SVG-графики из `components/charts` (barrel `components/charts/index.js`): stacked bars «Статусы по отчётам», `LineChart` pass rate + coverage,
   `DonutChart` lifecycle (stable green / recovered / regressed / stable red / never run / other;
   цвет закреплён за категорией в `LIFECYCLE_META` и передаётся вместе со строкой, поэтому
@@ -151,9 +159,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
   «Свернуть до последних 5». «Наборы» и «Ни разу не прошедшие» показывают все строки сразу
   в прокручиваемой области (`scroll.y`), а ссылка «Показать все (N)» (общий `TableMore`,
   константа `TABLE_PREVIEW_ROWS`) снимает ограничение высоты и разворачивает список на всю
-  страницу; «Свернуть в прокрутку» возвращает `scroll.y`;
-- гигиена данных: запуски вне каталога, дубли, чужой `circuit`, пересечение окон, пропуски
-  владельца/сообщения, объём приёма по дням.
+  страницу; «Свернуть в прокрутку» возвращает `scroll.y`.
 
 Тяжёлые агрегаты считает сервер; клиент только фильтрует и сортирует. Клик по строке сравнения
 открывает существующую аналитику отчёта. Чарты получают `theme` из `colorMode` (`dark`/`light`),
@@ -171,7 +177,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
   - при открытии страницы выбран фильтр статусов `failed` + `broken`, чтобы сразу показывать
     проблемные кейсы;
   - `epic` приходит из Allure `labels.epic` и доступен в фильтре рядом со статусом;
-  - подсчёт статусов `passed/failed/broken/skipped/no_run`;
+  - подсчёт статусов `passed/failed/broken/skipped`;
   - группировка по `suiteName` (fallback «Без набора»), сортировка наборов и кейсов.
 - `buildResultsSummary(results)` (там же) — сводка **всего** отчёта для доната и блока причин
   падения: счётчики статусов, `failureTotal` (`failed + broken`) и `reasons` (`failureReason`,
@@ -190,7 +196,7 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
     `GET /results/:resultId/details`; `@TmsLink` выводится отдельным блоком «TMS» (без `url` —
     текстом, а не мёртвой ссылкой);
   - раскрытие строки — `RunDetails` (путь, circuit, ответственность, окно, теги, сообщение,
-    обратная связь) или текст «нет запусков» для `no_run`.
+    обратная связь).
 - Кнопки: «Импорт allure-results» (модалка `AllureUploadModal` → `POST /allure/import`; в форме
   задаются окружение и источник прогона), «Открыть аналитику», «Обновить результаты».
 
@@ -358,11 +364,10 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `ReportsSummaryChart.jsx` | сводка по отчётам | CSS-полосы, нормализация по максимальному `total` |
 | `pages/report-dashboard/` | аналитика отчёта | `ReportDashboard` (композиция), `metrics.js` (`buildReportMetrics`), секции `OwnerSection` / `AnalysisSection` / `SlowTests` и таблицы/графики в `components/*` |
 | `pages/launch-analytics/` | аналитика прогона | `LaunchAnalytics` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `RetriesTable`; переиспользует компоненты `report-dashboard` |
-| `pages/period-analytics/` | аналитика периода | KPI, SVG-тренд, сравнение, CSS-Grid-матрица, ошибки, владельцы, наборы, гигиена; компоненты в `components/*` |
+| `pages/period-analytics/` | аналитика периода | KPI, SVG-тренд, сравнение, CSS-Grid-матрица, ошибки, владельцы, наборы; компоненты в `components/*` |
 | `components/charts/` | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart` в отдельных файлах; без внешней chart-библиотеки |
 | `CatalogTableParts.jsx` | колонки каталога | `toDtoPayload()` — только DTO-поля; `getCaseColumns`, `getSuiteColumns` |
-| `TestCatalogModal.jsx` | каталог тестов периода | импорт JSON, Harvest, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
-| `HarvestModal.jsx` | сбор из запусков | `RangePicker`, пояснение про окружение, форма в родителе |
+| `TestCatalogModal.jsx` | каталог тестов периода | автосбор из запусков при открытии, только тесты с запусками в периоде, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
 | `PeriodModal.jsx` | создание и редактирование периода | имя, окружение, окно дат; валидация «конец ≥ начало» |
 | `ReportModal.jsx` | создание и редактирование отчёта | имя, окно; подсказка о пересечении запусков |
 
@@ -400,30 +405,13 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `deleteReport(id)` | `DELETE /reports/:id` |
 | `getPeriodAnalytics(periodId)` | `GET /periods/:periodId/analytics` |
 | `updateResultFeedback(resultId, values)` | `PATCH /reports/results/:resultId/feedback` |
-| `getAutomatedTests(environment, workspaceId)` | `GET /tests?environment=&workspaceId=` |
+| `getAutomatedTests(environment, workspaceId, startDate?, endDate?)` | `GET /tests?environment=&workspaceId=&startDate=&endDate=` |
 | `createAutomatedTest(values)` | `POST /tests` |
-| `createAutomatedTestsBulk(tests)` | `POST /tests/bulk` |
 | `updateAutomatedTestsVisibility(paths, visible, workspaceId)` | `POST /tests/visibility` |
 | `deleteAutomatedTest(id)` | `DELETE /tests/:id` |
-| `harvestAutomatedTests(start, end, environment, workspaceId)` | `POST /tests/harvest?...` |
+| `harvestAutomatedTests(startBoundary, endBoundary, environment, workspaceId)` | `POST /tests/harvest?...` (границы `YYYY-MM-DD` или `YYYY-MM-DDTHH:mm`) |
 | `importAllureResults({ file, environment, workspaceId, projectName, launchId, fileName, origin })` | `POST /allure/import?…` (сырой ZIP) |
 | `importLegacyData(data)` | `POST /import` (с `X-Import-Confirmation: yes`) |
-
-## Импорт каталога из JSON
-
-`src/utils/testFileParser.js`:
-
-- принимает массив или объект `{ tests: [...] }`;
-- нормализует строки (`trim`, обрезка по лимитам: `resultPath` 300, `fullResponsibility` 200,
-  `defaultSuiteName` 200, `defaultCaseName` 300, `defaultOwner` 120);
-- теги: массив, JSON-строка или строка с `,`/`;`, максимум 100;
-- `defaultCaseName` по умолчанию = `resultPath`;
-- `visible` передаётся только если явно `false` (или строка `n/no/false/0`);
-- дубликаты `resultPath` (без учёта регистра) и пустые записи отбрасываются, счётчик `skipped`;
-- ошибка парсинга → исключение с именем файла.
-
-Дальше `TestCatalogModal` показывает предпросмотр (`parsed.tests.length`, `skipped`) и по кнопке
-отправляет `POST /tests/bulk` с добавленным `workspaceId`.
 
 ## Темизация и стили
 

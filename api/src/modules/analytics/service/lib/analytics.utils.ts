@@ -98,6 +98,9 @@ export function normalizeMessage(message: string | null | undefined): string {
 export function compareReports(left: Report, right: Report): number {
   const byStart = left.startDate.valueOf() - right.startDate.valueOf()
   if (byStart !== 0) return byStart
+  // A missing time means the whole day, i.e. the earliest instant of the date.
+  const byTime = (left.startTime ?? '').localeCompare(right.startTime ?? '')
+  if (byTime !== 0) return byTime
   const byCreated = left.createdAt.valueOf() - right.createdAt.valueOf()
   if (byCreated !== 0) return byCreated
   if (left.id === right.id) return 0

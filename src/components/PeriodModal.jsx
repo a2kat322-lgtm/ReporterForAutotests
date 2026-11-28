@@ -3,7 +3,16 @@ import { DatePicker, Form, Input, Modal } from 'antd'
 import ruRU from 'antd/locale/ru_RU'
 import dayjs from 'dayjs'
 import { APP_TIME_ZONE } from '../constants'
-import { dateOnly } from '../utils/format'
+import { boundaryMoment, boundaryValue } from '../utils/format'
+
+// Pick a date range; the time defaults to the whole day and can be narrowed
+// down to the minute. The picker edits the wall clock of APP_TIME_ZONE.
+// `defaultOpenValue` (not the deprecated `defaultValue`) is what rc-picker
+// applies to a side when a date is picked.
+const RANGE_TIME = {
+  format: 'HH:mm',
+  defaultOpenValue: [dayjs().startOf('day'), dayjs().startOf('day').hour(23).minute(59)],
+}
 
 /**
  * Create/edit form for a period. `period` switches the modal into edit mode and
@@ -20,7 +29,10 @@ export default function PeriodModal({ open, onCancel, onSubmit, period }) {
       form.setFieldsValue({
         name: period.name,
         environment: period.environment,
-        period: [dayjs(dateOnly(period.startedAt)), dayjs(dateOnly(period.endedAt))],
+        period: [
+          boundaryMoment(period.startedAt, period.startedAtTime),
+          boundaryMoment(period.endedAt, period.endedAtTime, true),
+        ],
       })
     } else {
       form.resetFields()
@@ -34,11 +46,11 @@ export default function PeriodModal({ open, onCancel, onSubmit, period }) {
     } catch {
       return // keep the modal open so the user can fix validation errors
     }
-    const { period, ...rest } = values
+    const { period: range, ...rest } = values
     await onSubmit({
       ...rest,
-      startedAt: period[0].format('YYYY-MM-DD'),
-      endedAt: period[1].format('YYYY-MM-DD'),
+      startedAt: boundaryValue(range[0], '00:00'),
+      endedAt: boundaryValue(range[1], '23:59'),
     })
   }
 
@@ -63,12 +75,16 @@ export default function PeriodModal({ open, onCancel, onSubmit, period }) {
           label="Период тестирования"
           rules={[
             { required: true, message: 'Выберите период тестирования' },
-            { validator: (_, value) => (value?.[1]?.isBefore(value?.[0], 'day') ? Promise.reject(new Error('Дата окончания не может быть раньше даты начала')) : Promise.resolve()) },
+            { validator: (_, value) => (value?.[1]?.isBefore(value?.[0]) ? Promise.reject(new Error('Дата окончания не может быть раньше даты начала')) : Promise.resolve()) },
           ]}
         >
-          <DatePicker.RangePicker className="full-width" locale={ruRU.DatePicker} />
+          <DatePicker.RangePicker
+            className="full-width"
+            locale={ruRU.DatePicker}
+            showTime={RANGE_TIME}
+            format="DD.MM.YYYY HH:mm"
+          />
         </Form.Item>
-        <div className="form-hint">Дни периода, его отчётов и аналитики считаются в часовом поясе {APP_TIME_ZONE}.</div>
       </Form>
     </Modal>
   )

@@ -276,7 +276,7 @@ ATTACHMENTS_DIR=/srv/reporter/storage/attachments
 | `API_PORT` | `3001` | порт API |
 | `API_HOST` | `127.0.0.1` | API доступен только через Nginx |
 | `CORS_ORIGIN` | `https://<домен>` | точный origin фронтенда, без слэша на конце |
-| `APP_TIME_ZONE` | `Europe/Moscow` | IANA-пояс календарных дней отчётов/аналитики/Harvest; на сервере можно оставить `TZ=UTC` |
+| `APP_TIME_ZONE` | `Europe/Moscow` | IANA-пояс календарных дней отчётов/аналитики/автосбора каталога; на сервере можно оставить `TZ=UTC` |
 | `ENABLE_LEGACY_IMPORT` | `false` | legacy-импорт не нужен в проде |
 | `TRUST_PROXY` | `true` | реальный IP клиента из `X-Forwarded-For` для throttle |
 | `ATTACHMENTS_DIR` | `/srv/reporter/storage/attachments` | скриншоты и логи из `allure-results`; каталог бэкапится отдельно от БД |
@@ -353,7 +353,7 @@ VITE_API_URL=https://reporter.example.com VITE_APP_TIME_ZONE=Europe/Moscow npm r
 - `VITE_API_URL` должен быть **полным origin без слэша на конце** (`https://reporter.example.com`).
   Если переменную не задать, фронтенд будет обращаться к `http://localhost:3001` и сломается у
   пользователей. Пустая строка тоже не подойдёт — сработает fallback на localhost.
-- `VITE_APP_TIME_ZONE` должен совпадать с `APP_TIME_ZONE` API — иначе подписи «дни в …» в интерфейсе
+- `VITE_APP_TIME_ZONE` должен совпадать с `APP_TIME_ZONE` API — иначе подписи «время в …» в интерфейсе
   разойдутся с фактическим окном отчёта. По умолчанию оба — `Europe/Moscow`.
 - После изменения домена, `VITE_API_URL` или `VITE_APP_TIME_ZONE` фронтенд нужно пересобрать.
 - Результат: `dist/` (хэшированные `assets/*`, `index.html`).

@@ -11,6 +11,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   varchar,
@@ -55,7 +56,11 @@ export const periods = pgTable(
     /** Canonical form: lowercase and whitespace-trimmed (enforced by a CHECK constraint). */
     environment: text('environment').notNull(),
     startedAt: date('startedAt', { mode: 'date' }).notNull(),
+    /** Time of day of the window start (`HH:mm:ss`, `APP_TIME_ZONE`); `NULL` = whole day. */
+    startedAtTime: time('startedAtTime'),
     endedAt: date('endedAt', { mode: 'date' }).notNull(),
+    /** Time of day of the window end (`HH:mm:ss`, `APP_TIME_ZONE`); `NULL` = whole day. */
+    endedAtTime: time('endedAtTime'),
     createdAt: timestamptz('createdAt').notNull().defaultNow(),
     updatedAt: timestamptz('updatedAt').notNull().$onUpdate(() => new Date()),
   },
@@ -74,7 +79,11 @@ export const reports = pgTable(
       .references(() => periods.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 200 }).notNull(),
     startDate: date('startDate', { mode: 'date' }).notNull(),
+    /** Time of day of the window start (`HH:mm:ss`, `APP_TIME_ZONE`); `NULL` = whole day. */
+    startTime: time('startTime'),
     endDate: date('endDate', { mode: 'date' }).notNull(),
+    /** Time of day of the window end (`HH:mm:ss`, `APP_TIME_ZONE`); `NULL` = whole day. */
+    endTime: time('endTime'),
     createdAt: timestamptz('createdAt').notNull().defaultNow(),
     updatedAt: timestamptz('updatedAt').notNull().$onUpdate(() => new Date()),
     author: varchar('author', { length: 120 }).notNull().default('You'),

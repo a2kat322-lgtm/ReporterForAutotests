@@ -363,8 +363,8 @@ export default function HelpPage({ navigate }) {
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
           Импорт архива сам регистрирует тест в каталоге. Если проект отправляет только статусы,
-          путь нужно добавить в каталог кнопкой «Собрать из запусков» на странице периода — иначе
-          запуск не попадёт в отчёт.
+          каталог периода соберёт путь автоматически при открытии «Каталога тестов» — достаточно,
+          чтобы запуск попадал в окно дат периода и шёл с тем же <Text code>Circuit</Text>.
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
           Источник прогона: архивы из CI отправляйте с <Text code>origin=ci</Text>, локальные — с{' '}
