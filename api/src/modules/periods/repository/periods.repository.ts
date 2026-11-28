@@ -2,25 +2,37 @@ import { Injectable } from '@nestjs/common'
 import { desc, eq } from 'drizzle-orm'
 import { DatabaseService } from '../../../common/database/database.service'
 import { RecordNotFoundError } from '../../../common/database/errors'
-import { periods, reports } from '../../../common/database/schema'
+import { Period, periods, ReportSchedule, reportSchedules, reports } from '../../../common/database/schema'
 import { RangeBoundary } from '../../../common/dates/day-range'
 import { CreatePeriodDto } from '../dto/create-period.dto'
+
+/** A period with its optional automatic report schedule. */
+export type PeriodWithSchedule = Period & { schedule: ReportSchedule | null }
 
 @Injectable()
 export class PeriodsRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  findAll(workspaceId?: bigint) {
+  /** Periods of one workspace (or all). The LEFT JOIN keeps unscheduled periods. */
+  findAll(workspaceId?: bigint): Promise<PeriodWithSchedule[]> {
     return this.database.db
-      .select()
+      .select({ period: periods, schedule: reportSchedules })
       .from(periods)
+      .leftJoin(reportSchedules, eq(reportSchedules.periodId, periods.id))
       .where(workspaceId == null ? undefined : eq(periods.workspaceId, workspaceId))
       .orderBy(desc(periods.createdAt))
+      .then((rows) => rows.map((row) => ({ ...row.period, schedule: row.schedule })))
   }
 
-  async findById(id: bigint) {
-    const rows = await this.database.db.select().from(periods).where(eq(periods.id, id)).limit(1)
-    return rows[0] ?? null
+  async findById(id: bigint): Promise<PeriodWithSchedule | null> {
+    const rows = await this.database.db
+      .select({ period: periods, schedule: reportSchedules })
+      .from(periods)
+      .leftJoin(reportSchedules, eq(reportSchedules.periodId, periods.id))
+      .where(eq(periods.id, id))
+      .limit(1)
+    const row = rows[0]
+    return row ? { ...row.period, schedule: row.schedule } : null
   }
 
   async create(dto: CreatePeriodDto, started: RangeBoundary, ended: RangeBoundary) {

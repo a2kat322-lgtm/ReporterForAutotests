@@ -8,6 +8,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module'
 import { ImportModule } from './modules/import/import.module'
 import { LaunchesModule } from './modules/launches/launches.module'
 import { PeriodsModule } from './modules/periods/periods.module'
+import { ReportSchedulesModule } from './modules/schedules/report-schedules.module'
 import { ReportsModule } from './modules/reports/reports.module'
 import { ResultsModule } from './modules/results/results.module'
 import { StorageModule } from './modules/storage/storage.module'
@@ -19,8 +20,9 @@ import { appConfig } from './config/app.config'
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [appConfig] }),
-    // Drives the in-process jobs; today only the hourly attachment retention
-    // sweep (see AttachmentStorageService).
+    // Drives the in-process jobs: the hourly attachment retention sweep
+    // (AttachmentStorageService) and the per-minute report schedule tick
+    // (ReportScheduleRunner).
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot([
       { name: 'short', ttl: 1000, limit: 10 },
@@ -31,6 +33,7 @@ import { appConfig } from './config/app.config'
     AnalyticsModule,
     PeriodsModule,
     ReportsModule,
+    ReportSchedulesModule,
     ResultsModule,
     TestsModule,
     WorkspacesModule,

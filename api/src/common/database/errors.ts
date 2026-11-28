@@ -19,8 +19,17 @@ interface DatabaseError {
   constraint?: string
 }
 
-function readError(error: unknown): DatabaseError | null {
-  return typeof error === 'object' && error !== null ? (error as DatabaseError) : null
+/**
+ * Drizzle wraps driver errors in `DrizzleQueryError` (`Failed query: …`) and
+ * keeps the `pg` error on `cause`; the SQLSTATE and the constraint name are
+ * there, not on the wrapper. The walk is bounded so an error graph that points
+ * back at itself cannot loop.
+ */
+function readError(error: unknown, depth = 0): DatabaseError | null {
+  if (depth > 4 || typeof error !== 'object' || error === null) return null
+  const candidate = error as DatabaseError & { cause?: unknown }
+  if (candidate.code || candidate.constraint) return candidate
+  return readError(candidate.cause, depth + 1)
 }
 
 /** `23505 unique_violation`. */

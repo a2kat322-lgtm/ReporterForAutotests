@@ -123,27 +123,6 @@ export class TestsRepository {
     })
   }
 
-  /** Add one membership; lowercase canonicalization makes this case-insensitive. */
-  async addEnvironment(resultPath: string, environment: string, workspaceId?: bigint) {
-    const test = await this.database.db
-      .select({ id: automatedTests.id })
-      .from(automatedTests)
-      .where(
-        and(
-          eq(automatedTests.resultPath, resultPath),
-          workspaceId == null ? undefined : eq(automatedTests.workspaceId, workspaceId),
-        ),
-      )
-      .limit(1)
-    if (!test[0]) return false
-    const inserted = await this.database.db
-      .insert(automatedTestEnvironments)
-      .values([{ automatedTestId: test[0].id, environment: environment.trim().toLowerCase() }])
-      .onConflictDoNothing()
-      .returning({ automatedTestId: automatedTestEnvironments.automatedTestId })
-    return inserted.length > 0
-  }
-
   async findByResultPath(resultPath: string, workspaceId?: bigint) {
     const rows = await this.database.db
       .select()

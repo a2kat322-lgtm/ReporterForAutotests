@@ -38,6 +38,10 @@
 | `GET` | `/periods/:periodId` | период по ID | `200` |
 | `PATCH` | `/periods/:periodId` | изменить настройки периода | `200` |
 | `DELETE` | `/periods/:periodId` | удалить период и его отчёты | `200` |
+| `GET` | `/periods/:periodId/schedule` | расписание автоматических отчётов периода | `200` |
+| `PUT` | `/periods/:periodId/schedule` | создать или заменить расписание | `200` |
+| `POST` | `/periods/:periodId/schedule/run` | создать отчёт расписания сейчас | `201` |
+| `DELETE` | `/periods/:periodId/schedule` | удалить расписание | `200` |
 | `GET` | `/periods/:periodId/reports` | отчёты периода | `200` |
 | `GET` | `/periods/:periodId/reports/results-summary` | сводка статусов по отчётам | `200` |
 | `GET` | `/periods/:periodId/analytics` | аналитика периода: KPI, сравнение, матрица | `200` |
@@ -140,9 +144,14 @@ curl -X POST http://localhost:3001/api/workspaces \
   "endedAt": "2025-04-21T00:00:00.000Z",
   "endedAtTime": "18:45:00",
   "createdAt": "2026-10-17T09:00:00.000Z",
-  "updatedAt": "2026-10-17T09:00:00.000Z"
+  "updatedAt": "2026-10-17T09:00:00.000Z",
+  "schedule": null
 }
 ```
+
+`schedule` — расписание автоматических отчётов периода (см. [Расписания отчётов](#расписания-отчётов))
+или `null`, если оно не настроено. Поле присутствует в `GET /periods`, `GET /periods/:periodId` и в
+`period` у `GET /reports/:reportId`.
 
 ### `GET /periods`
 
@@ -241,7 +250,7 @@ curl -X POST http://localhost:3001/api/periods/1/reports \
 
 ### `GET /reports/:reportId`
 
-Отчёт вместе с периодом (поле `period` рядом с отчётом):
+Отчёт вместе с периодом (поле `period` рядом с отчётом; у периода — его `schedule`):
 
 ```json
 {
@@ -371,6 +380,95 @@ curl -X PATCH http://localhost:3001/api/reports/results/feedback \
 ### `DELETE /reports/:reportId`
 
 `{ "deleted": true, "id": 2 }`. Запуски сохраняются. `404` — отчёта нет.
+
+---
+
+## Расписания отчётов
+
+Необязательное расписание автоматического создания отчётов: одно на период (1:1). Период приходит
+вместе с расписанием (`schedule` или `null`) — в `GET /periods`, `GET /periods/:periodId` и в `period`
+у `GET /reports/:reportId`.
+
+```json
+{
+  "id": 1,
+  "periodId": 36,
+  "enabled": true,
+  "frequency": "weekdays",
+  "timeOfDay": "10:00:00",
+  "windowHours": 24,
+  "nameTemplate": "Автоотчёт {date}",
+  "nextRunAt": "2026-11-30T07:00:00.000Z",
+  "lastRunAt": "2026-11-30T06:59:12.000Z",
+  "lastReportId": 57,
+  "lastError": null,
+  "createdAt": "2026-11-28T21:17:39.443Z",
+  "updatedAt": "2026-11-30T06:59:12.000Z"
+}
+```
+
+`timeOfDay` — время суток в `APP_TIME_ZONE` (в запросе `HH:mm`, в ответе `HH:mm:ss`);
+`nextRunAt`, `lastRunAt`, `createdAt`, `updatedAt` — абсолютные моменты ISO 8601 с UTC.
+`lastError` — текст последней неудачи (ошибки валидации без SQL), `null` после успешного запуска.
+
+### `GET /periods/:periodId/schedule`
+
+Расписание периода или `null` (`200`), если автоматическое создание не настроено. `404` — периода нет.
+
+### `PUT /periods/:periodId/schedule`
+
+Создаёт или заменяет расписание (полная замена, не patch). Сервер сам считает `nextRunAt` — первую
+подходящую точку начиная с текущего момента; если она оказывается вне окна периода, расписание
+сохраняется выключенным (см. ниже).
+
+```bash
+curl -X PUT http://localhost:3001/api/periods/36/schedule \
+  -H "Content-Type: application/json" \
+  -d '{"enabled":true,"frequency":"daily","timeOfDay":"10:00","windowHours":24,"nameTemplate":"Автоотчёт {date}"}'
+```
+
+| Поле | Тип | Правила |
+| --- | --- | --- |
+| `enabled` | boolean | необязательное, по умолчанию `true`; `false` — расписание сохранено, но не запускается |
+| `frequency` | string | `daily` — каждый день; `weekdays` — только будни (Пн–Пт) |
+| `timeOfDay` | string | `HH:mm` в `APP_TIME_ZONE` |
+| `windowHours` | int | 1–720; отчёт охватывает последние N часов до запуска |
+| `nameTemplate` | string | 1–200; подстановки `{date}` (ДД.ММ.ГГГГ), `{time}` (ЧЧ:ММ), `{period}` (имя периода) |
+
+Каждый запуск создаёт отчёт с окном `[runAt − windowHours, runAt]`, обрезанным по границам периода:
+до начала периода окно не доходит, а конец — момент запуска. Имя строится из `nameTemplate`; если
+такой отчёт в периоде уже есть, добавляется ` (2)`, ` (3)`… (до пяти попыток). Автор отчёта,
+созданного расписанием, — `Расписание`.
+
+Ошибки: `400` — валидация (в том числе `frequency` вне `daily`/`weekdays`); `404` — периода нет.
+
+Если ближайший запуск выходит за конец периода (в том числе период уже завершён), расписание
+сохраняется **выключенным** (`enabled: false`): `nextRunAt` при этом рассчитан, а после продления
+периода достаточно включить расписание — сохранение пересчитает точку. Поэтому `PUT` на завершённый
+период не является ошибкой.
+
+`weekdays` пропускает субботу и воскресенье: календарный день считается в `APP_TIME_ZONE`, поэтому
+граница будней не зависит от часового пояса сервера. Отчёт понедельника при этом охватывает окно
+целиком, включая выходные, если `windowHours` его захватывает.
+
+### `POST /periods/:periodId/schedule/run`
+
+Создаёт отчёт для текущего окна немедленно, не сдвигая `nextRunAt` (кнопка «Создать отчёт сейчас»).
+`201` — созданный отчёт. `404` — расписания нет. Правила окна — как у `POST /periods/:periodId/reports`.
+
+### `DELETE /periods/:periodId/schedule`
+
+`{ "deleted": true, "periodId": 36 }`. Уже созданные отчёты остаются. `404` — периода или расписания нет.
+
+Плановый запуск выполняет сам API: `ReportScheduleRunner` тикает раз в минуту и берёт только
+`enabled = true AND nextRunAt <= now()`, поэтому точки, пропущенные за время простоя API, отрабатывают
+по очереди, а не теряются. Occurrence «занимается» условным `UPDATE nextRunAt` (и только у включённого
+расписания), так что несколько экземпляров API создают один отчёт на точку. Перед обработкой очереди
+тик проверяет все включённые расписания: если `nextRunAt` вышел за окно периода (период сократили через
+`PATCH /periods/:periodId` или сменили `APP_TIME_ZONE`), расписание выключается. Когда очередная точка
+выходит за конец периода, расписание также переводится в `enabled = false` с `lastError = null` —
+удалять его не обязательно. Фоновый запуск целиком отключается переменной
+`REPORT_SCHEDULES_ENABLED=false`.
 
 ---
 

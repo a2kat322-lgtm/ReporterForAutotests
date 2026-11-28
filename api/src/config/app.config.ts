@@ -30,6 +30,10 @@ export const appConfig = registerAs('app', () => ({
   // Set to `false` when an external cron already runs `attachments:gc`: two
   // sweepers are harmless (the deletes are idempotent) but the logs double up.
   attachmentsGcEnabled: process.env.ATTACHMENT_GC_ENABLED !== 'false',
+  // Automatic report creation from period schedules: the API ticks every minute
+  // and creates reports for due schedules. `false` keeps the stored schedules
+  // and only stops the in-process runner.
+  reportSchedulesEnabled: process.env.REPORT_SCHEDULES_ENABLED !== 'false',
   // Upper bound for one uploaded archive; the express raw parser allows the
   // same value, the service re-checks it before parsing.
   allureImportMaxBytes: Number(process.env.ALLURE_IMPORT_MAX_BYTES) || 512 * 1024 * 1024,

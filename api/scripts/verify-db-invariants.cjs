@@ -109,6 +109,34 @@ async function checkDatabase() {
       cascade.length ? `confdeltype=${cascade[0].confdeltype}` : 'ограничение не найдено',
     )
 
+    // The schedule is 1:1 with a period and the minute tick reads the queue by
+    // (enabled, nextRunAt): without the unique index a period can get a second
+    // schedule, without the composite one every tick scans the table.
+    const scheduleIndexes = await query(`
+      SELECT indexname FROM pg_indexes
+      WHERE schemaname = current_schema() AND tablename = 'ReportSchedule'
+    `)
+    const scheduleIndexNames = new Set(scheduleIndexes.map((row) => row.indexname))
+    check(
+      'расписание отчётов: UNIQUE(periodId) и индекс очереди (enabled, nextRunAt)',
+      scheduleIndexNames.has('ReportSchedule_periodId_key')
+        && scheduleIndexNames.has('ReportSchedule_nextRunAt_idx'),
+      [...scheduleIndexNames].join(', ') || 'таблица ReportSchedule не найдена',
+    )
+
+    const scheduleChecks = await query(`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = ('"' || current_schema() || '"."ReportSchedule"')::regclass
+        AND contype = 'c'
+    `)
+    const scheduleCheckNames = new Set(scheduleChecks.map((row) => row.conname))
+    check(
+      'расписание отчётов: CHECK периодичности и окна',
+      ['ReportSchedule_frequency_check', 'ReportSchedule_window_hours_check']
+        .every((name) => scheduleCheckNames.has(name)),
+      'без CHECK-ограничений в БД можно записать неизвестную периодичность или окно вне 1–720 ч',
+    )
+
     // Workspace deletion is one `DELETE` in the application; PostgreSQL must
     // cascade every child table, otherwise results would outlive the project.
     const workspaceCascades = await query(`

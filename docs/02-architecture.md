@@ -34,7 +34,7 @@ index.html
     └── src/App.jsx              ConfigProvider (antd theme) + AntApp + ручной роутер
         └── pages/Dashboard.jsx  загрузка данных, обработка ошибок, выбор страницы
             ├── components/Shell.jsx        каркас: сайдбар, workspace switcher, тема
-            ├── pages/PeriodsPage.jsx       список периодов
+            ├── pages/PeriodsPage.jsx       список периодов (+ расписание отчётов)
             ├── pages/ReportsPage.jsx       отчёты периода + сводный график
             ├── pages/ReportPage.jsx        результаты отчёта
             ├── pages/ReportDashboard.jsx   barrel → pages/report-dashboard/ (аналитика отчёта, ленивый чанк)
@@ -72,8 +72,9 @@ api/src/
 │   └── pipes/                  ParseBigIntPipe
 └── modules/
     ├── workspaces/  controller → service → repository → Drizzle
-    ├── periods/     controller → service → repository → Drizzle
+    ├── periods/     controller → service → repository → Drizzle (LEFT JOIN расписания)
     ├── reports/     controller(s) → service → repository → Drizzle (+ PeriodsService, ResultsRepository, TestsRepository)
+    ├── schedules/   controller → service → repository → Drizzle (+ периодический раннер; использует PeriodsService и ReportsService)
     ├── results/     controller → service → repository → Drizzle (+ WorkspacesService)
     ├── tests/       controller → service → repository → Drizzle (+ ResultsRepository)
     ├── analytics/   controller → service (read-only, поверх Periods/Reports/Results/Tests)
@@ -100,6 +101,7 @@ flowchart TD
     App --> Workspaces
     App --> Periods
     App --> Reports
+    App --> Schedules
     App --> Results
     App --> Tests
     App --> Analytics
@@ -110,6 +112,8 @@ flowchart TD
     Reports --> Periods
     Reports --> Results
     Reports --> Tests
+    Schedules --> Periods
+    Schedules --> Reports
     Analytics --> Periods
     Analytics --> Reports
     Analytics --> Results
@@ -118,6 +122,7 @@ flowchart TD
     Workspaces --> Database
     Periods --> Database
     Reports --> Database
+    Schedules --> Database
     Results --> Database
     Tests --> Database
     Import --> Database
@@ -129,6 +134,9 @@ flowchart TD
   (выборка запусков по окну) и автосбору каталога.
 - `TestsModule` экспортирует `TestsService` и `TestsRepository` — каталог нужен отчётам.
 - `ReportsModule` импортирует `PeriodsModule` (проверка существования периода и того, что отчёты лежат в его окне).
+- `ReportSchedulesModule` импортирует `PeriodsModule` и `ReportsModule`: окно отчёта проверяется по
+  периоду, а сам отчёт создаётся тем же `ReportsService.createForPeriod`, что и вручную. Обратных
+  зависимостей нет, цикла модулей не возникает.
 
 ### Поток «открыть отчёт»
 
@@ -193,7 +201,7 @@ sequenceDiagram
 | Валидация DTO | глобальный `ValidationPipe` (`whitelist`, `transform`, `forbidNonWhitelisted`) | неизвестные поля → `400` |
 | Ручная валидация | `POST /api/results` без DTO | контракт внешний, лишние поля игнорируются |
 | Ограничение частоты | `ThrottlerModule` + `ThrottlerGuard` глобально | переопределения на `results`, `harvest`, `import` |
-| Плановые задачи | `ScheduleModule` (глобально) | `AttachmentStorageService.removeExpired` — раз в час и при старте |
+| Плановые задачи | `ScheduleModule` (глобально) | `AttachmentStorageService.removeExpired` — раз в час и при старте; `ReportScheduleRunner.tick` — раз в минуту создаёт отчёты по расписаниям периодов |
 | Ошибки | `NotFoundException` / `BadRequestException` Nest | `RecordNotFoundError` → `404`, SQLSTATE `23505` → `409` |
 | Транзакции | `db.transaction` в `harvestBatch`, `create` (каталог), `executeImport` | атомарность пакетных операций |
 | CORS | `app.enableCors({ origin: CORS_ORIGIN })` | по умолчанию `http://localhost:5173` |

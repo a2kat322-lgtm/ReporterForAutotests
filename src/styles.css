@@ -152,9 +152,6 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .period-comparison-table .ant-table-thead>tr>th{padding:8px 6px!important;white-space:nowrap;font-size:12px}
 .period-comparison-table .ant-table-tbody>tr{cursor:pointer}
 .table-more{display:flex;justify-content:center;margin-top:8px}
-.period-failure-signature{display:flex;flex-direction:column;gap:2px;min-width:0}
-.period-failure-signature .ant-typography{max-width:100%}
-.period-failure-signature .ant-typography+.ant-typography{font-size:12px}
 @media(max-width:700px){.period-matrix-toolbar{align-items:flex-start;flex-direction:column}.period-matrix-corner,.period-matrix-head{height:84px}}
 
 /* Report analytics v2: duration, error fingerprints, stale green, flaky runs. */
@@ -206,12 +203,6 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .suite-analytics-table .ant-table-column-sorters{gap:4px}
 .suite-analytics-table .ant-table-column-title{min-width:0}
 .suite-analytics-table .ant-table-tbody>tr>td{white-space:nowrap}
-.run-history{display:inline-flex;align-items:center;gap:3px}
-.run-history-dot{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-size:12px;font-style:normal;font-weight:700;line-height:1;background:var(--surface-raised,rgba(255,255,255,.04));color:var(--text-muted)}
-.run-history-dot.passed{color:#4ade80;background:color-mix(in srgb,#4ade80 18%,transparent)}
-.run-history-dot.failed{color:#fb7185;background:color-mix(in srgb,#fb7185 18%,transparent)}
-.run-history-dot.broken{color:#fbbf24;background:color-mix(in srgb,#fbbf24 18%,transparent)}
-.run-history-dot.skipped{color:#9ca0af;background:color-mix(in srgb,#9ca0af 16%,transparent)}
 @media(max-width:700px){.duration-histogram{gap:6px}.duration-percentile{min-width:76px;padding:6px 8px}}
 
 /* Lightweight SVG charts used by report/period analytics. */
@@ -542,3 +533,21 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 /* Expand/collapse marker of a step row; the empty span keeps leaf steps aligned
    with the toggled ones. */
 .step-caret{display:inline-flex;flex:0 0 12px;width:12px;align-items:center;justify-content:center;color:var(--text-dim);font-size:11px}
+
+/* Automatic report schedules: the state cell of the periods table and the
+   schedule modal. Colours come from the theme variables, so both themes work. */
+.period-schedule-cell{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0}
+.period-schedule-line{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.period-schedule-line .ant-typography{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.period-schedule-tag{margin:0;padding:0 6px;font-size:11px;line-height:16px}
+.period-schedule-warning{flex:0 0 auto;color:#f59e0b;font-size:13px}
+.period-schedule-meta{font-size:12px;line-height:1.5}
+.period-schedule-link{padding:0;height:auto;font-size:12px;line-height:1.5}
+.schedule-modal-period{margin-bottom:14px}
+.schedule-hint{display:block;margin-top:4px;font-size:12px;line-height:1.5}
+.schedule-state{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+/* Footer of the schedule modal: the destructive action is pushed left, the
+   completing actions stay right and may wrap as one group on narrow screens. */
+.schedule-footer{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.schedule-footer-left{display:flex;align-items:center;gap:8px;min-width:0}
+.schedule-footer-right{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}

@@ -23,8 +23,6 @@ export default function ReportPage({ data, period, report, navigate, reload }) {
           <Space>
             <Tag color={envColors[period.environment]}>{period.environment}</Tag>
             <Text type="secondary">{period.name}</Text>
-            <span className="dot-separator">·</span>
-            <Text type="secondary">Создал {report.author}</Text>
           </Space>
         </div>
         <Space>

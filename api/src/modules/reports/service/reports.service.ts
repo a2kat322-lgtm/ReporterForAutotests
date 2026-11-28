@@ -87,7 +87,11 @@ export class ReportsService {
     }
   }
 
-  async createForPeriod(periodId: bigint, dto: CreateReportDto) {
+  /**
+   * Creates a report in the period. `author` marks a manual report (`You`, the
+   * column default) or an automated one; the period schedule passes its own.
+   */
+  async createForPeriod(periodId: bigint, dto: CreateReportDto, author?: string) {
     const period = await this.periodsService.findById(periodId)
     const start = parseRangeBoundary(dto.startDate)
     const end = parseRangeBoundary(dto.endDate)
@@ -104,7 +108,7 @@ export class ReportsService {
       throw new BadRequestException('Report dates must be within the period date range')
     }
     try {
-      return await this.reportsRepository.createForPeriod(periodId, dto, start, end)
+      return await this.reportsRepository.createForPeriod(periodId, dto, start, end, author)
     } catch (error) {
       throw this.toHttpError(error)
     }

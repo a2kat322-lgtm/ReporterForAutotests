@@ -72,6 +72,11 @@ export function boundaryApiValue(value, time) {
   return clock ? `${date}T${clock}` : date
 }
 
+/** An absolute instant as the wall clock of the application time zone. */
+export function formatZonedDateTime(value) {
+  return value ? dayjs(value).tz(APP_TIME_ZONE).format('DD.MM.YYYY, HH:mm') : '—'
+}
+
 /** Today's calendar date in the application time zone. */
 export function todayInZone(timeZone = APP_TIME_ZONE) {
   try {

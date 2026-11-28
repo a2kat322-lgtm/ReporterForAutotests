@@ -33,6 +33,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 | `CORS_ORIGIN` | `http://localhost:5173` | единственный разрешённый origin |
 | `ENABLE_LEGACY_IMPORT` | `false` | включает `POST /api/import` только при `true` |
 | `TRUST_PROXY` | `false` | доверять одному хопу `X-Forwarded-For` (включать только за reverse proxy) |
+| `REPORT_SCHEDULES_ENABLED` | `true` | фоновый тик расписаний отчётов; `false` оставляет сохранённые расписания, но останавливает создание отчётов |
 
 `ConfigModule.forRoot({ isGlobal: true, load: [appConfig] })` — конфигурация доступна во всех
 модулях; `ImportService` получает её через `@Inject(appConfig.KEY)`.
@@ -49,8 +50,10 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 - `ConfigModule` (глобальный);
 - `ThrottlerModule` с двумя окнами: `short` — 10 запросов/сек, `long` — 300/мин;
 - `DatabaseModule` (глобальный, экспортирует `DatabaseService` и схему Drizzle);
-- `PeriodsModule`, `ReportsModule`, `ResultsModule`, `TestsModule`, `WorkspacesModule`, `ImportModule`,
-  `AllureModule`, `LaunchesModule`, `StorageModule`;
+- `PeriodsModule`, `ReportsModule`, `ReportSchedulesModule`, `ResultsModule`, `TestsModule`,
+  `WorkspacesModule`, `ImportModule`, `AllureModule`, `LaunchesModule`, `StorageModule`;
+- `ScheduleModule.forRoot()` — фоновые задачи (`AttachmentStorageService.removeExpired` раз в час,
+  `ReportScheduleRunner.tick` раз в минуту);
 - глобальный guard `ThrottlerGuard`.
 
 ## Модули
@@ -60,6 +63,7 @@ API — приложение NestJS 10 на TypeScript, работающее с 
 | `workspaces` | `WorkspacesController` | `WorkspacesService`, `WorkspacesRepository` | `WorkspacesService` | — |
 | `periods` | `PeriodsController` | `PeriodsService`, `PeriodsRepository` | `PeriodsService` | — |
 | `reports` | `PeriodReportsController`, `ReportsController` | `ReportsService`, `ReportsRepository` | — | `PeriodsModule`, `ResultsModule`, `TestsModule` |
+| `schedules` | `ReportSchedulesController` | `ReportSchedulesService`, `ReportSchedulesRepository`, `ReportScheduleRunner` (`@Cron` раз в минуту) | `ReportSchedulesService` | `PeriodsModule`, `ReportsModule` |
 | `results` | `ResultsController` | `ResultsService`, `ResultsRepository` | `ResultsService`, `ResultsRepository` | `WorkspacesModule` |
 | `tests` | `TestsController` | `TestsService`, `TestsRepository` | `TestsService`, `TestsRepository` | `ResultsModule` |
 | `analytics` | `PeriodAnalyticsController` | `PeriodAnalyticsService` | — | `PeriodsModule`, `ReportsModule`, `ResultsModule`, `TestsModule` |
@@ -128,6 +132,7 @@ DTO — классы `class-validator`; глобальный pipe включён
 | `UpdateReportDto` | reports | `name?`, `startDate?/endDate?` — любое подмножество DTO создания |
 | `UpdateResultFeedbackDto` | reports | `failureReason?: ≤120`, `failureComment?: ≤5000` |
 | `UpdateResultsFeedbackDto` | reports | `resultIds: int[1..2000]`, `failureReason?: ≤120`, `failureComment?: ≤5000` |
+| `UpsertReportScheduleDto` | schedules | `enabled?`, `frequency: daily\|weekdays` (будни, Пн–Пт), `timeOfDay: HH:mm`, `windowHours: 1–720`, `nameTemplate: 1–200` |
 | `CreateAutomatedTestDto` | tests | `workspaceId: int`, `resultPath ≤300`, `fullResponsibility ≤200`, `defaultSuiteName ≤200`, `defaultCaseName ≤300`, `defaultOwner ≤120`, `tags ≤100`, `visible?: boolean` |
 | `UpdateVisibilityDto` | tests | `workspaceId: int`, `resultPaths: string[1..2000]`, `visible: boolean` |
 

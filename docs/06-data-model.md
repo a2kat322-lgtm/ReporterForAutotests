@@ -12,6 +12,8 @@ erDiagram
     Workspace ||--o{ TestResult : "workspaceId"
     Workspace ||--o{ AllureLaunch : "workspaceId"
     Period ||--o{ Report : "periodId"
+    Period ||--o| ReportSchedule : "periodId"
+    ReportSchedule }o--o| Report : "lastReportId"
     AutomatedTest ||--o{ AutomatedTestEnvironment : "automatedTestId"
     AutomatedTest ||..o{ TestResult : "path = resultPath (логическая связь, без FK)"
     AllureLaunch ||..o{ TestResult : "launchId (логическая связь, без FK)"
@@ -22,6 +24,10 @@ erDiagram
 - Все сущности, кроме `AutomatedTestEnvironment`, имеют `workspaceId` и каскадно удаляются вместе
   с workspace.
 - `Period → Report` — каскадное удаление.
+- `Period → ReportSchedule` — 1:1 (уникальный `periodId`) и каскадное удаление; отчёты расписания при
+  этом не удаляются, они принадлежат периоду.
+- `ReportSchedule → Report` (`lastReportId`) — `ON DELETE SET NULL`: удаление последнего отчёта не
+  ломает расписание.
 - `AutomatedTest → AutomatedTestEnvironment` — каскадное удаление.
 - `TestResult` **не связан** ни с `Report`, ни с `AutomatedTest`: отчёт выбирает запуски по окну
   дат, а каталог сопоставляется по строковому `path = resultPath`. Это позволяет хранить запуски
@@ -90,13 +96,44 @@ erDiagram
 | `endTime` | `TIME` | NULL; `HH:mm:ss` в `APP_TIME_ZONE`; `NULL` — сутки целиком |
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
-| `author` | `VARCHAR(120)` | NOT NULL, default `'You'` |
+| `author` | `VARCHAR(120)` | NOT NULL, default `'You'`; отчеты расписания пишут `'Расписание'` |
 
 Индексы: `Report_periodId_name_key` (unique), `Report_periodId_createdAt_idx`,
 `Report_periodId_startDate_endDate_idx`.
 
 Бизнес-правило «окно отчёта внутри периода» проверяется в сервисе, а не в БД: сравниваются
 точные границы окон, собранные из даты и необязательного времени.
+
+### `ReportSchedule`
+
+Необязательное расписание автоматического создания отчётов: у периода не больше одного.
+
+| Колонка | Тип | Ограничения |
+| --- | --- | --- |
+| `id` | `BIGINT` | PK, autoincrement |
+| `periodId` | `BIGINT` | NOT NULL, UNIQUE, FK → `Period.id`, `ON DELETE CASCADE` |
+| `enabled` | `BOOLEAN` | NOT NULL, default `true`; `false` — сохранено, но не запускается (выключено вручную или автоматически) |
+| `frequency` | `TEXT` | NOT NULL, CHECK `daily` \| `weekdays` (будни, Пн–Пт) |
+| `timeOfDay` | `TIME` | NOT NULL, `HH:mm:ss` в `APP_TIME_ZONE` |
+| `windowHours` | `INTEGER` | NOT NULL, CHECK 1–720 |
+| `nameTemplate` | `VARCHAR(200)` | NOT NULL; подстановки `{date}`, `{time}`, `{period}` |
+| `nextRunAt` | `TIMESTAMPTZ(3)` | NOT NULL; ближайшая точка запуска |
+| `lastRunAt` | `TIMESTAMPTZ(3)` | NULL; когда раннер последний раз обрабатывал точку |
+| `lastReportId` | `BIGINT` | NULL, FK → `Report.id`, `ON DELETE SET NULL` |
+| `lastError` | `TEXT` | NULL; безопасный текст последней неудачи для интерфейса |
+| `createdAt` / `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL |
+
+Индексы: `ReportSchedule_periodId_key` (unique), `ReportSchedule_nextRunAt_idx` (`enabled`, `nextRunAt`).
+CHECK `ReportSchedule_frequency_check` ограничивает периодичность значениями `daily`/`weekdays`, а
+`ReportSchedule_window_hours_check` держит окно в диапазоне 1–720 часов.
+
+Моменты (`nextRunAt`, `lastRunAt`) — абсолютный `TIMESTAMPTZ`; `timeOfDay` интерпретируется в
+`APP_TIME_ZONE`, как и границы периодов/отчётов. Окно создаваемого отчёта —
+`[nextRunAt − windowHours, nextRunAt]`, обрезанное по окну периода. Раннер (`ReportScheduleRunner`)
+тикает раз в минуту, обрабатывает просроченные точки по одной и сдвигает `nextRunAt` условным
+`UPDATE`, поэтому несколько экземпляров API не создают дубль. Перед обработкой очереди тик выключает
+включённые расписания, чей `nextRunAt` оказался вне окна периода, а по исчерпании периода расписание
+получает `enabled = false`.
 
 ### `AutomatedTest`
 
@@ -241,7 +278,8 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 последовательное сканирование (на 1,5 млн строк замер дал 194 мс против 4,3 мс с индексом),
 поэтому существование индекса закреплено проверкой `npm --prefix api run db:verify`
 (`api/scripts/verify-db-invariants.cjs`): она падает, если индекс пропал или его удаляет какая-то
-миграция. Прогоняйте её после `npm --prefix api run db:migrate`.
+миграция. Та же проверка следит за `UNIQUE(periodId)`, индексом очереди `(enabled, nextRunAt)` и
+CHECK-ограничениями `ReportSchedule`. Прогоняйте её после `npm --prefix api run db:migrate`.
 
 ## Инварианты
 
@@ -253,9 +291,11 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
    - workspace name — глобально;
    - `(workspaceId, resultPath)` — в каталоге;
    - `(periodId, name)` — у отчётов;
-   - `(automatedTestId, environment)` — членство.
-3. **Ссылочная целостность.** Удаление workspace удаляет всё; удаление периода — его отчёты; удаление
-   каталога — его членства. Запуски не удаляются ни при удалении периода, ни при удалении отчёта.
+   - `(automatedTestId, environment)` — членство;
+   - `periodId` — у расписания отчётов (не больше одного на период).
+3. **Ссылочная целостность.** Удаление workspace удаляет всё; удаление периода — его отчёты и
+   расписание; удаление каталога — его членства. Запуски не удаляются ни при удалении периода, ни
+   при удалении отчёта; `ReportSchedule.lastReportId` при удалении отчёта становится `NULL`.
 4. **Логическая связь запуск ↔ каталог** по `path = resultPath` и одному workspace; FK нет
    намеренно, чтобы принимать запуски до регистрации теста.
 5. **Нет идемпотентности запусков**: `POST /results` всегда создаёт новую строку; одинаковые
@@ -353,6 +393,14 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 `Period.startedAtTime`, `Period.endedAtTime`, `Report.startTime`, `Report.endTime`; существующие
 строки не меняются — `NULL` сохраняет прежнее значение «сутки целиком».
 
+Миграция `20261129001000_report_schedules` добавляет таблицу `ReportSchedule` — расписание
+автоматических отчётов (1:1 к периоду) с CHECK-ограничениями периодичности и индексами
+`ReportSchedule_periodId_key`, `ReportSchedule_nextRunAt_idx`.
+
+Миграция `20261129010000_report_schedule_weekdays` сужает периодичность до `daily` и `weekdays`:
+значения `weekly`/`monthly` сводятся к `daily`, колонки `weekday`/`dayOfMonth` и их
+CHECK-ограничения удаляются, `ReportSchedule_frequency_check` пересоздаётся.
+
 ### Порядок миграций
 
 Применение — лексикографически по имени файла: `scripts/migrate.cjs` читает
@@ -365,7 +413,7 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 В проекте **нет seed-скрипта** и демо-данных. После `npm --prefix api run db:migrate` база пустая:
 
 ```text
-Workspace = 0, Period = 0, Report = 0, AutomatedTest = 0, TestResult = 0
+Workspace = 0, Period = 0, Report = 0, ReportSchedule = 0, AutomatedTest = 0, TestResult = 0
 ```
 
 Служебный workspace `default` больше не создаётся на чистой установке: baseline сразу сбрасывает

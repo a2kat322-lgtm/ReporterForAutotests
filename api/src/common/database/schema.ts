@@ -95,6 +95,41 @@ export const reports = pgTable(
   ],
 )
 
+/**
+ * Optional automatic report schedule of a period (1:1: the unique `periodId`
+ * makes a second schedule impossible). The runner creates a report for the
+ * window ending at `nextRunAt`, then moves it to the following occurrence.
+ */
+export const reportSchedules = pgTable(
+  'ReportSchedule',
+  {
+    id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+    periodId: bigint('periodId', { mode: 'bigint' })
+      .notNull()
+      .unique()
+      .references(() => periods.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').notNull().default(true),
+    /** `daily` | `weekdays` (Mon–Fri); also guarded by a CHECK constraint. */
+    frequency: text('frequency').notNull(),
+    /** Wall clock of a run (`HH:mm:ss` in `APP_TIME_ZONE`). */
+    timeOfDay: time('timeOfDay').notNull(),
+    /** Report window length: the report covers the previous N hours up to the run. */
+    windowHours: integer('windowHours').notNull(),
+    /** Report name template with `{date}`, `{time}` and `{period}` placeholders. */
+    nameTemplate: varchar('nameTemplate', { length: 200 }).notNull(),
+    nextRunAt: timestamptz('nextRunAt').notNull(),
+    lastRunAt: timestamptz('lastRunAt'),
+    /** Last report the schedule created; `SET NULL` keeps deleting that report easy. */
+    lastReportId: bigint('lastReportId', { mode: 'bigint' }).references(() => reports.id, {
+      onDelete: 'set null',
+    }),
+    lastError: text('lastError'),
+    createdAt: timestamptz('createdAt').notNull().defaultNow(),
+    updatedAt: timestamptz('updatedAt').notNull().$onUpdate(() => new Date()),
+  },
+  (table) => [index('ReportSchedule_nextRunAt_idx').on(table.enabled, table.nextRunAt)],
+)
+
 /** Catalog of automated tests. `resultPath` is a unique business key, not a row ID. */
 export const automatedTests = pgTable(
   'AutomatedTest',
@@ -215,6 +250,7 @@ export const allureLaunches = pgTable(
 export type Workspace = typeof workspaces.$inferSelect
 export type Period = typeof periods.$inferSelect
 export type Report = typeof reports.$inferSelect
+export type ReportSchedule = typeof reportSchedules.$inferSelect
 export type AutomatedTest = typeof automatedTests.$inferSelect
 export type AutomatedTestEnvironment = typeof automatedTestEnvironments.$inferSelect
 export type TestResult = typeof testResults.$inferSelect
@@ -224,6 +260,7 @@ export type AllureLaunch = typeof allureLaunches.$inferSelect
 export type NewWorkspace = typeof workspaces.$inferInsert
 export type NewPeriod = typeof periods.$inferInsert
 export type NewReport = typeof reports.$inferInsert
+export type NewReportSchedule = typeof reportSchedules.$inferInsert
 export type NewAutomatedTest = typeof automatedTests.$inferInsert
 export type NewAutomatedTestEnvironment = typeof automatedTestEnvironments.$inferInsert
 export type NewTestResult = typeof testResults.$inferInsert

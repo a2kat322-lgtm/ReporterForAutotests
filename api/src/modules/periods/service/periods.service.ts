@@ -29,7 +29,9 @@ export class PeriodsService {
       throw new BadRequestException('End date cannot be before start date')
     }
     const environment = dto.environment.trim().toLowerCase()
-    return this.periodsRepository.create({ ...dto, environment }, started, ended)
+    const period = await this.periodsRepository.create({ ...dto, environment }, started, ended)
+    // A new period cannot be scheduled yet; the payload keeps the shape stable.
+    return { ...period, schedule: null }
   }
 
   /** Partial update: omitted fields keep their stored values. */
@@ -58,12 +60,14 @@ export class PeriodsService {
     }
     const environment = dto.environment ? dto.environment.trim().toLowerCase() : period.environment
     try {
-      return await this.periodsRepository.update(id, {
+      const updated = await this.periodsRepository.update(id, {
         name: dto.name ?? period.name,
         environment,
         started,
         ended,
       })
+      // The schedule is untouched by this update, so the fetched one is current.
+      return { ...updated, schedule: period.schedule }
     } catch (error) {
       // P2025: record was deleted between the lookup and the update.
       if (error instanceof RecordNotFoundError) {

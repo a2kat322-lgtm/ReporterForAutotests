@@ -129,6 +129,12 @@ export function dateInZone(instant: Date, timeZone = appTimeZone()): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+/** `HH:mm` of the wall clock of `instant` in `timeZone`. */
+export function timeInZone(instant: Date, timeZone = appTimeZone()): string {
+  const { hour, minute } = partsInZone(instant, timeZone)
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
 /** Offset of `timeZone` at `instant`, in milliseconds. */
 function zoneOffsetMs(instant: Date, timeZone: string): number {
   const { year, month, day, hour, minute, second } = partsInZone(instant, timeZone)

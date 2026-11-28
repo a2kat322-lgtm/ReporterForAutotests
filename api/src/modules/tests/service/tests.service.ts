@@ -15,10 +15,6 @@ export class TestsService {
     private readonly resultsRepository: ResultsRepository,
   ) {}
 
-  findAll(workspaceId?: bigint) {
-    return this.testsRepository.findAll(workspaceId)
-  }
-
   /**
    * Catalog scoped to one workspace (and optionally one environment): a test belongs
    * to a period's environment when it is explicitly assigned to it via

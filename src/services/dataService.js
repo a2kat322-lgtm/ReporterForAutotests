@@ -82,6 +82,25 @@ export function getPeriodAnalytics(periodId) {
   return request(`/periods/${periodId}/analytics`)
 }
 
+/** Automatic report schedule of a period (`null` when it is not configured). */
+export function getReportSchedule(periodId) {
+  return request(`/periods/${periodId}/schedule`)
+}
+
+/** Creates or replaces the single schedule of a period; the API computes `nextRunAt`. */
+export function upsertReportSchedule(periodId, values) {
+  return request(`/periods/${periodId}/schedule`, { method: 'PUT', body: JSON.stringify(values) })
+}
+
+export function deleteReportSchedule(periodId) {
+  return request(`/periods/${periodId}/schedule`, { method: 'DELETE' })
+}
+
+/** Creates the report of the current window right away, without moving the schedule. */
+export function runReportScheduleNow(periodId) {
+  return request(`/periods/${periodId}/schedule/run`, { method: 'POST' })
+}
+
 /**
  * Estimated PostgreSQL usage of one workspace: runs, the Allure detail payload
  * and the attachment files on disk. `beforeDate` adds the counters for runs
@@ -184,10 +203,6 @@ export async function harvestAutomatedTests(startDate, endDate, environment, wor
   if (environment) params.set('environment', environment)
   if (workspaceId != null) params.set('workspaceId', workspaceId)
   return request(`/tests/harvest?${params}`, { method: 'POST' })
-}
-
-export async function importLegacyData(data) {
-  return request('/import', { method: 'POST', headers: { 'X-Import-Confirmation': 'yes' }, body: JSON.stringify(data) })
 }
 
 /**

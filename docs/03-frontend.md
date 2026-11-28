@@ -91,7 +91,17 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 
 ### `PeriodsPage` — список периодов
 
-- Таблица: имя и `#id`, окружение (`Tag`), окно дат, подсказка о результатах, действия.
+- Таблица: имя и `#id`, окружение (`Tag`), окно дат, расписание отчётов, действия.
+- Колонка **«Расписание отчётов»** показывает состояние расписания периода (`period.schedule`,
+  приходит вложенным в `GET /periods`): периодичность словами (`describeSchedule`), следующий запуск
+  (`formatZonedDateTime` — момент в `APP_TIME_ZONE`), окно в часах, тег «Выключено» и значок ошибки
+  с текстом `lastError`. Ссылки «Настроить»/«Изменить» открывают `ReportScheduleModal`.
+- `ReportScheduleModal` сохраняет расписание через `PUT /periods/:id/schedule`, удаляет через
+  `DELETE`, а «Создать отчёт сейчас» вызывает `POST /periods/:id/schedule/run`. Окно отчёта, имя по
+  шаблону и ближайший запуск считает сервер; клиент только предлагает две периодичности
+  («Ежедневно» / «Только будни»). Если сервер сохранил расписание выключенным
+  (ближайший запуск не помещается в период), вместо «сохранено» показывается предупреждение, а в
+  состоянии расписания отображается «Расписание выключено».
 - Переключатель **«Активен сегодня»** включён по умолчанию: фильтрует периоды, в окно которых
   попадает текущая дата в `APP_TIME_ZONE` (`todayInZone` / `dateOnly`).
 - Календарные даты и необязательное время границ (`Period.startedAt/startedAtTime`,
@@ -148,7 +158,8 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
   тегом «флаки», падения вне окон отчётов — тегом «падал»; у набора
   показываются первые 10 строк, остальные подгружаются `IntersectionObserver` при прокрутке вниз
   (кнопка «Показать ещё» — то же действие, если бесконечная прокрутка недоступна);
-- топ подписей ошибок и распределение `failureReason`;
+- топ подписей ошибок и распределение `failureReason` — **блок удалён из UI**; серверный агрегат
+  `failures` пока возвращается, но страница его не рендерит;
 - владельцы и наборы — аккумулированный лучший результат теста по всем отчётам (тест,
   прошедший хотя бы раз, считается успешным: PASS/SUCCESS — число таких тестов, PASS RATE —
   их доля, P90 — по запуску с лучшим результатом; владелец и имя набора — из последнего отчёта);
@@ -369,6 +380,7 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `CatalogTableParts.jsx` | колонки каталога | `toDtoPayload()` — только DTO-поля; `getCaseColumns`, `getSuiteColumns` |
 | `TestCatalogModal.jsx` | каталог тестов периода | автосбор из запусков при открытии, только тесты с запусками в периоде, видимость (индивидуальная, по набору, по выбранным), удаление, группировка по наборам |
 | `PeriodModal.jsx` | создание и редактирование периода | имя, окружение, окно дат; валидация «конец ≥ начало» |
+| `ReportScheduleModal.jsx` | расписание автоматических отчётов периода | периодичность (`daily` — ежедневно, `weekdays` — только будни), время в `APP_TIME_ZONE`, окно в часах, шаблон имени с `{date}`/`{time}`/`{period}`; удаление и «Создать отчёт сейчас» |
 | `ReportModal.jsx` | создание и редактирование отчёта | имя, окно; подсказка о пересечении запусков |
 
 ## Работа с API (`src/services/dataService.js`)
@@ -404,6 +416,10 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `updateReport(id, values)` | `PATCH /reports/:id` |
 | `deleteReport(id)` | `DELETE /reports/:id` |
 | `getPeriodAnalytics(periodId)` | `GET /periods/:periodId/analytics` |
+| `getReportSchedule(periodId)` | `GET /periods/:periodId/schedule` |
+| `upsertReportSchedule(periodId, values)` | `PUT /periods/:periodId/schedule` |
+| `deleteReportSchedule(periodId)` | `DELETE /periods/:periodId/schedule` |
+| `runReportScheduleNow(periodId)` | `POST /periods/:periodId/schedule/run` |
 | `updateResultFeedback(resultId, values)` | `PATCH /reports/results/:resultId/feedback` |
 | `getAutomatedTests(environment, workspaceId, startDate?, endDate?)` | `GET /tests?environment=&workspaceId=&startDate=&endDate=` |
 | `createAutomatedTest(values)` | `POST /tests` |
@@ -411,7 +427,6 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `deleteAutomatedTest(id)` | `DELETE /tests/:id` |
 | `harvestAutomatedTests(startBoundary, endBoundary, environment, workspaceId)` | `POST /tests/harvest?...` (границы `YYYY-MM-DD` или `YYYY-MM-DDTHH:mm`) |
 | `importAllureResults({ file, environment, workspaceId, projectName, launchId, fileName, origin })` | `POST /allure/import?…` (сырой ZIP) |
-| `importLegacyData(data)` | `POST /import` (с `X-Import-Confirmation: yes`) |
 
 ## Темизация и стили
 
@@ -438,7 +453,8 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
   на собственные SVG-компоненты `components/charts`. Зависимость осталась в `package.json` и может быть удалена.
 - **Создание сущностей без workspace**. `workspaceId` берётся из `localStorage`; если он не выбран,
   `createPeriod`/`createTest` отправят `null` и API ответит `400` (`workspaceId must be an integer`).
-- **Автор отчёта** не передаётся с клиента: `Report.author` имеет дефолт `"You"` в БД.
+- **Автор отчёта** не передаётся с клиента и не показывается в заголовке отчёта:
+  `Report.author` имеет дефолт `"You"` в БД.
 - **Поиск** в отчёте — регистронезависимая подстрока по `name` и `path`, без дебаунса.
 - **Обновление** после сохранения обратной связи вызывает полный `reload()` маршрута.
 - **Формат длительностей.** Всё время в интерфейсе проходит через три функции и везде от полного
