@@ -1,13 +1,15 @@
-import { Button, Input, Popover, Select, Tooltip, Typography } from 'antd'
+import { App, Button, Input, Popover, Tooltip, Typography } from 'antd'
 import {
   CaretDownOutlined,
   CaretUpOutlined,
+  CopyOutlined,
   DownOutlined,
   FilterOutlined,
   MinusSquareOutlined,
   PlusSquareOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
+import { copyText } from '../../utils/clipboard'
 import { formatTestDuration, getStatusMeta, statusOrder, StatusIcon } from './meta'
 
 const { Text } = Typography
@@ -53,9 +55,6 @@ export default function SuiteTree({
   counts,
   statuses,
   onToggleStatus,
-  tags,
-  onTagsChange,
-  tagOptions,
   search,
   onSearchChange,
   sort,
@@ -69,6 +68,19 @@ export default function SuiteTree({
   filtersContent,
   filtersActive,
 }) {
+  const { message } = App.useApp()
+  // Every case of the filtered tree, not only the expanded rows: the clipboard
+  // gets what the current search and filters select, one `class#method` per case.
+  const hasTests = suites.some((suite) => suite.tests.length > 0)
+
+  async function copyPaths() {
+    const paths = [...new Set(suites.flatMap((suite) => suite.tests.map((test) => test.path)).filter(Boolean))]
+    if (!paths.length) return
+    const copied = await copyText(paths.join(', '))
+    if (copied) message.success(`Скопировано путей: ${paths.length}`)
+    else message.error('Не удалось скопировать пути')
+  }
+
   return (
     <>
       <div className="allure-list-head">
@@ -85,9 +97,21 @@ export default function SuiteTree({
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
           />
+          <Tooltip title={hasTests ? 'Скопировать пути всех тестов из списка' : 'В списке нет тестов'}>
+            <span>
+              <Button
+                size="small"
+                type="text"
+                icon={<CopyOutlined />}
+                disabled={!hasTests}
+                onClick={copyPaths}
+                aria-label="Скопировать пути всех тестов из списка"
+              />
+            </span>
+          </Tooltip>
           <Popover content={filtersContent} trigger="click" placement="bottomRight">
-            <Tooltip title="Фильтры по эпику и владельцу">
-              <Button size="small" type={filtersActive ? 'primary' : 'text'} icon={<FilterOutlined />} aria-label="Фильтры по эпику и владельцу" />
+            <Tooltip title="Фильтры: эпик, владелец, метки, требуют анализа">
+              <Button size="small" type={filtersActive ? 'primary' : 'text'} icon={<FilterOutlined />} aria-label="Фильтры: эпик, владелец, метки, требуют анализа" />
             </Tooltip>
           </Popover>
           <Tooltip title="Развернуть все наборы">
@@ -125,19 +149,6 @@ export default function SuiteTree({
             )
           })}
         </div>
-        <span className="allure-filter-label allure-filter-label-marks">Метки</span>
-        <Select
-          mode="multiple"
-          size="small"
-          allowClear
-          maxTagCount="responsive"
-          placeholder="Все"
-          className="allure-marks"
-          popupMatchSelectWidth={220}
-          options={tagOptions}
-          value={tags}
-          onChange={onTagsChange}
-        />
       </div>
 
       <div className="allure-list" aria-label="Наборы отчёта">

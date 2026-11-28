@@ -43,6 +43,7 @@
 | `PATCH` | `/reports/:reportId` | изменить настройки отчёта | `200` |
 | `GET` | `/reports/:reportId/results` | результаты отчёта | `200` |
 | `PATCH` | `/reports/results/:resultId/feedback` | обратная связь по падению | `200` |
+| `PATCH` | `/reports/results/feedback` | обратная связь по падению для группы запусков | `200` |
 | `DELETE` | `/reports/:reportId` | удалить отчёт | `200` |
 | `POST` | `/results` | принять запуск от автоматизации | `201` |
 | `GET` | `/results/:resultId/details` | шаги, вложения, параметры запуска | `200` |
@@ -336,6 +337,28 @@ curl -X PATCH http://localhost:3001/api/reports/results/42/feedback \
 
 `200` — обновлённая строка `TestResult`. Ошибки: `404` — запуска нет; `400` — статус не `failed`
 и не `broken`.
+
+### `PATCH /reports/results/feedback`
+
+Групповая обратная связь: та же причина и комментарий для всех упавших/сломанных запусков с одной
+и той же ошибкой. Отчёт присылает `resultIds` всей группы (клиент группирует строки по
+нормализованному сообщению), поэтому вместо N запросов уходит один.
+
+```bash
+curl -X PATCH http://localhost:3001/api/reports/results/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"resultIds":[6624,6625],"failureReason":"Дефект","failureComment":"Ждём фикс в 2.5.1"}'
+```
+
+| Поле | Тип | Правила |
+| --- | --- | --- |
+| `resultIds` | int[] | 1–2000 элементов, каждое ≥1 |
+| `failureReason` | string \| null | ≤120; пустая строка → `null` |
+| `failureComment` | string \| null | ≤5000; пустая строка → `null` |
+
+`200` — `{ "updated": 2 }`: сколько строк реально изменилось. Запуски не в статусе `failed`/`broken`
+пропускаются, а не отдают ошибку; несуществующие id просто не попадают в счётчик.
+`400` — пустой `resultIds` или лишнее поле в теле.
 
 ### `DELETE /reports/:reportId`
 

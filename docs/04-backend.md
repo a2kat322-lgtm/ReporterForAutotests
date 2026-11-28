@@ -97,6 +97,9 @@ Query-параметры `workspaceId` парсятся вручную чере�
 - `ReportsService.createForPeriod` проверяет, что окно отчёта лежит внутри периода.
 - `ReportsService.update` повторяет те же проверки для нового окна отчёта; `P2002` по
   `UNIQUE(periodId, name)` транслируется в `409`, `P2025` — в `404`.
+- `ReportsService.updateResultsFeedback` пишет причину/комментарий одной группы ошибки одним
+  `UPDATE … WHERE id IN (…) AND status IN ('failed','broken')`; не-failed id игнорируются,
+  в ответе — `updated`.
 - `TestsService.create` делает upsert по `(workspaceId, resultPath)`.
 - `ResultsService.normalize` вручную валидирует внешний контракт.
 
@@ -118,6 +121,7 @@ DTO — классы `class-validator`; глобальный pipe включён
 | `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` |
 | `UpdateReportDto` | reports | `name?`, `startDate?/endDate?` — любое подмножество DTO создания |
 | `UpdateResultFeedbackDto` | reports | `failureReason?: ≤120`, `failureComment?: ≤5000` |
+| `UpdateResultsFeedbackDto` | reports | `resultIds: int[1..2000]`, `failureReason?: ≤120`, `failureComment?: ≤5000` |
 | `CreateAutomatedTestDto` | tests | `workspaceId: int`, `resultPath ≤300`, `fullResponsibility ≤200`, `defaultSuiteName ≤200`, `defaultCaseName ≤300`, `defaultOwner ≤120`, `tags ≤100`, `visible?: boolean` |
 | `BulkAutomatedTestsDto` | tests | `tests: CreateAutomatedTestDto[]`, макс. 2000 |
 | `UpdateVisibilityDto` | tests | `workspaceId: int`, `resultPaths: string[1..2000]`, `visible: boolean` |

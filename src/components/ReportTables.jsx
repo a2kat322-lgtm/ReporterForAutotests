@@ -75,7 +75,7 @@ function formatInlineErrorMessage(message) {
   return splitFixedLength(truncated, INLINE_MESSAGE_LINE_LENGTH)
 }
 
-const getCaseColumns = (reload, onOpenDetails) => [
+const getCaseColumns = (reload, onOpenDetails, signatureGroups) => [
   {
     title: 'НАЗВАНИЕ КЕЙСА',
     dataIndex: 'caseName',
@@ -130,7 +130,7 @@ const getCaseColumns = (reload, onOpenDetails) => [
     title: 'ОБРАТНАЯ СВЯЗЬ ПО ПАДЕНИЮ',
     width: 390,
     render: (_, test) => (test.status === 'failed' || test.status === 'broken'
-      ? <div className="failure-feedback-cell"><FailureFeedbackFields test={test} reload={reload} compact /></div>
+      ? <div className="failure-feedback-cell"><FailureFeedbackFields test={test} reload={reload} signatureGroups={signatureGroups} compact /></div>
       : null),
   },
   {
@@ -163,10 +163,11 @@ const suiteColumns = [
   },
 ]
 
-export function CaseTable({ tests, reload, onOpenDetails }) {
-  // `getCaseColumns` closes over `reload`; without the memo antd Table gets a
-  // brand-new column set (and re-renders every row) on each parent render.
-  const columns = useMemo(() => getCaseColumns(reload, onOpenDetails), [reload, onOpenDetails])
+export function CaseTable({ tests, reload, onOpenDetails, signatureGroups }) {
+  // `getCaseColumns` closes over `reload` and the error groups; without the memo
+  // antd Table gets a brand-new column set (and re-renders every row) on each
+  // parent render.
+  const columns = useMemo(() => getCaseColumns(reload, onOpenDetails, signatureGroups), [reload, onOpenDetails, signatureGroups])
   const virtual = tests.length > CASE_VIRTUAL_THRESHOLD
 
   return (
@@ -183,7 +184,7 @@ export function CaseTable({ tests, reload, onOpenDetails }) {
   )
 }
 
-export function SuiteTable({ suites, reload, onOpenDetails }) {
+export function SuiteTable({ suites, reload, onOpenDetails, signatureGroups }) {
   const [expandedKeys, setExpandedKeys] = useState([])
 
   return (
@@ -205,7 +206,7 @@ export function SuiteTable({ suites, reload, onOpenDetails }) {
       expandable={{
         expandedRowKeys: expandedKeys,
         onExpandedRowsChange: setExpandedKeys,
-        expandedRowRender: (suite) => <CaseTable tests={suite.tests} reload={reload} onOpenDetails={onOpenDetails} />,
+        expandedRowRender: (suite) => <CaseTable tests={suite.tests} reload={reload} onOpenDetails={onOpenDetails} signatureGroups={signatureGroups} />,
       }}
       locale={{ emptyText }}
     />

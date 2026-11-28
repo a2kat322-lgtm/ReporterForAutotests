@@ -29,7 +29,7 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
         <div className="reports-summary-cumulative" aria-label="Накопительный результат по всем отчётам">
           <div className="reports-summary-cumulative-heading">
             <Text strong>Накопительный результат</Text>
-            <Text type="secondary">{cumulative.passed} из {cumulative.total} тестов успешно хотя бы раз</Text>
+            <Text type="secondary">{cumulative.passed} из {cumulative.total} пройдено</Text>
           </div>
           <Progress
             percent={cumulative.total ? Math.round(cumulative.passed / cumulative.total * 100) : 0}

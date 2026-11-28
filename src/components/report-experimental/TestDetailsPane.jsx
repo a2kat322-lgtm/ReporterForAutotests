@@ -60,7 +60,7 @@ function StatusDots({ statuses, caption }) {
   )
 }
 
-function Overview({ test, details, loading, error, reload }) {
+function Overview({ test, details, loading, error, reload, signatureGroups }) {
   const steps = Array.isArray(details?.steps) ? details.steps : []
   const attachments = Array.isArray(details?.attachments) ? details.attachments : []
   const parameters = Array.isArray(details?.parameters) ? details.parameters : []
@@ -92,10 +92,7 @@ function Overview({ test, details, loading, error, reload }) {
       {isFailure && test.resultId != null ? (
         <section className="allure-feedback">
           <div className="allure-section-title">Обратная связь по падению</div>
-          <Text type="secondary" className="allure-feedback-hint">
-            Причина и комментарий сохраняются сразу и видны в обычной таблице отчёта.
-          </Text>
-          <FailureFeedbackFields key={test.rowKey} test={test} reload={reload} />
+          <FailureFeedbackFields key={test.rowKey} test={test} reload={reload} signatureGroups={signatureGroups} />
         </section>
       ) : null}
 
@@ -116,7 +113,7 @@ function Overview({ test, details, loading, error, reload }) {
           <Alert type="error" showIcon message={error} />
         ) : steps.length ? (
           <ol className="step-list">
-            {steps.map((step, index) => <StepNode key={index} step={step} />)}
+            {steps.map((step, index) => <StepNode key={index} step={step} collapsePassed />)}
           </ol>
         ) : (
           <Text type="secondary">
@@ -269,7 +266,7 @@ function Retries({ test }) {
   )
 }
 
-export default function TestDetailsPane({ test, reload }) {
+export default function TestDetailsPane({ test, reload, signatureGroups }) {
   const { loading, error, details } = useResultDetails(test?.resultId)
 
   if (!test) return null
@@ -297,7 +294,7 @@ export default function TestDetailsPane({ test, reload }) {
         defaultActiveKey="overview"
         className="allure-tabs"
         items={[
-          { key: 'overview', label: 'Обзор', children: <Overview test={test} details={details} loading={loading} error={error} reload={reload} /> },
+          { key: 'overview', label: 'Обзор', children: <Overview test={test} details={details} loading={loading} error={error} reload={reload} signatureGroups={signatureGroups} /> },
           { key: 'history', label: 'История', children: <History test={test} /> },
           { key: 'retries', label: 'Повторы', children: <Retries test={test} /> },
         ]}

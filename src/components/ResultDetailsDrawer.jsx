@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Descriptions, Drawer, Empty, Image, Spin, Table, Tag, Typography } from 'antd'
-import { LinkOutlined } from '@ant-design/icons'
+import { CaretDownOutlined, CaretRightOutlined, LinkOutlined } from '@ant-design/icons'
 import StatusTag from './StatusTag'
 import { getAttachmentUrl, getResultDetails } from '../services/dataService'
 import { formatDate, formatDuration } from '../utils/format'
@@ -101,13 +101,28 @@ export function LinkList({ links }) {
   )
 }
 
+/**
+ * True when the step and every nested step passed. A green parent with a red
+ * descendant is not fully green, so the report pane keeps it expanded.
+ */
+function isFullyPassed(step) {
+  if (step.status !== 'passed') return false
+  const children = Array.isArray(step.steps) ? step.steps : []
+  return children.every(isFullyPassed)
+}
+
 // Exported for the experimental report view, which renders the same step tree
 // inline in the details pane instead of opening a drawer.
-export function StepNode({ step }) {
-  const [expanded, setExpanded] = useState(true)
+export function StepNode({ step, collapsePassed = false }) {
   const children = Array.isArray(step.steps) ? step.steps : []
   const attachments = Array.isArray(step.attachments) ? step.attachments : []
   const hasBody = children.length > 0 || attachments.length > 0 || Boolean(step.message) || Boolean(step.trace)
+  // Successful steps with nested steps start collapsed (report pane only): a
+  // green parent usually hides dozens of children nobody reads. Any failed,
+  // broken or skipped descendant keeps the branch expanded.
+  const [expanded, setExpanded] = useState(
+    () => !(collapsePassed && children.length > 0 && isFullyPassed(step)),
+  )
 
   return (
     <li className="step-node">
@@ -115,6 +130,11 @@ export function StepNode({ step }) {
         className={`step-row ${hasBody ? 'step-row-toggle' : ''}`}
         onClick={() => hasBody && setExpanded((value) => !value)}
       >
+        {hasBody
+          ? (expanded
+            ? <CaretDownOutlined className="step-caret" />
+            : <CaretRightOutlined className="step-caret" />)
+          : <span className="step-caret" aria-hidden="true" />}
         <span className="step-dot" style={{ backgroundColor: stepDotColors[step.status] || stepDotColors.skipped }} />
         <span className="step-name">{step.name}</span>
         {step.durationMs != null ? <span className="step-duration">{formatDuration(step.durationMs)}</span> : null}
@@ -125,7 +145,7 @@ export function StepNode({ step }) {
           {step.message ? <pre className="step-message">{step.message}</pre> : null}
           {children.length ? (
             <ol className="step-children">
-              {children.map((child, index) => <StepNode key={index} step={child} />)}
+              {children.map((child, index) => <StepNode key={index} step={child} collapsePassed={collapsePassed} />)}
             </ol>
           ) : null}
         </>

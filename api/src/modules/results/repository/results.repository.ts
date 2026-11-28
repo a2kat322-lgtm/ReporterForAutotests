@@ -72,6 +72,22 @@ export class ResultsRepository {
   }
 
   /**
+   * Bulk variant of `updateFeedback`: one statement for a whole error group.
+   * Only failed/broken runs are touched, so a passed row passed in by mistake is
+   * left as is; the returned count is what actually changed.
+   */
+  async updateFeedbackMany(ids: bigint[], data: { failureReason: string | null; failureComment: string | null }) {
+    const unique = [...new Set(ids)]
+    if (!unique.length) return 0
+    const rows = await this.database.db
+      .update(testResults)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(inArray(testResults.id, unique), inArray(testResults.status, FAILURE_STATUSES)))
+      .returning({ id: testResults.id })
+    return rows.length
+  }
+
+  /**
    * Runs whose [startDate, endDate] window overlaps the inclusive report period,
    * using an interval-overlap (&&) scan backed by the GiST index on
    * tstzrange(startDate, endDate). When `environment` is set, only runs whose

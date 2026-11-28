@@ -8,6 +8,7 @@ import { TestsRepository } from '../../tests/repository/tests.repository'
 import { CreateReportDto } from '../dto/create-report.dto'
 import { UpdateReportDto } from '../dto/update-report.dto'
 import { UpdateResultFeedbackDto } from '../dto/update-result-feedback.dto'
+import { UpdateResultsFeedbackDto } from '../dto/update-results-feedback.dto'
 import { ReportsRepository } from '../repository/reports.repository'
 import { dayEnd, dayStart, parseDateOnly } from '../../../common/dates/day-range'
 import { toRow } from './report-view.utils'
@@ -138,6 +139,22 @@ export class ReportsService {
       failureReason: dto.failureReason?.trim() || null,
       failureComment: dto.failureComment?.trim() || null,
     })
+  }
+
+  /**
+   * Bulk feedback for one error group: the report view sends every failed/broken
+   * run with the same normalized message, so the reason and comment are written
+   * in one statement. Non-failure ids are ignored; `updated` reports the count.
+   */
+  async updateResultsFeedback(dto: UpdateResultsFeedbackDto) {
+    const updated = await this.resultsRepository.updateFeedbackMany(
+      dto.resultIds.map((id) => BigInt(id)),
+      {
+        failureReason: dto.failureReason?.trim() || null,
+        failureComment: dto.failureComment?.trim() || null,
+      },
+    )
+    return { updated }
   }
 
   /**

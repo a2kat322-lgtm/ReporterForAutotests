@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { Empty, Select, Typography } from 'antd'
+import { Checkbox, Empty, Select, Typography } from 'antd'
 import SuiteTree from './SuiteTree'
 import TestDetailsPane from './TestDetailsPane'
 import ResultsChart from '../ResultsChart'
+import { buildResultsSummary, groupFailuresBySignature, needsAnalysis } from '../../utils/reportView'
 import { statusRank } from './meta'
 
 const { Text } = Typography
@@ -62,7 +63,9 @@ function compareTests(sort) {
  */
 export default function ExperimentalReportView({ results, reload }) {
   const [search, setSearch] = useState('')
-  const [statuses, setStatuses] = useState([])
+  // The report opens on the cases that need attention: failed and broken.
+  const [statuses, setStatuses] = useState(['failed', 'broken'])
+  const [analysisOnly, setAnalysisOnly] = useState(false)
   const [tags, setTags] = useState([])
   const [epics, setEpics] = useState([])
   const [owners, setOwners] = useState([])
@@ -176,7 +179,16 @@ export default function ExperimentalReportView({ results, reload }) {
   }, [base])
 
   const suites = useMemo(() => {
-    const visible = statuses.length ? base.filter((row) => statuses.includes(row.status)) : base
+    // Status chips and "требуют анализа" narrow the tree only; the ring above
+    // keeps showing the whole report. The open case stays in the tree while it
+    // is selected, so saving a failure reason does not make it vanish under the
+    // cursor — it leaves the filtered list once another case is selected.
+    const visible = base.filter((row) => {
+      if (row.rowKey === selectedKey) return true
+      if (statuses.length && !statuses.includes(row.status)) return false
+      if (analysisOnly && !needsAnalysis(row)) return false
+      return true
+    })
     const groups = new Map()
     for (const row of visible) {
       const suiteName = row.suiteName || fallbackSuite
@@ -192,17 +204,15 @@ export default function ExperimentalReportView({ results, reload }) {
     const compare = compareTests(sort)
     for (const group of list) group.tests.sort(compare)
     return list
-  }, [base, statuses, orderByKey, sort])
+  }, [base, statuses, analysisOnly, selectedKey, orderByKey, sort])
 
   const visibleTests = useMemo(() => suites.flatMap((suite) => suite.tests), [suites])
-  // The chart follows the visible list: status chips and search/filters apply.
-  const chartCounts = useMemo(() => {
-    const tally = { passed: 0, failed: 0, broken: 0, skipped: 0, no_run: 0 }
-    for (const test of visibleTests) {
-      if (Object.prototype.hasOwnProperty.call(tally, test.status)) tally[test.status] += 1
-    }
-    return tally
-  }, [visibleTests])
+  // The ring and the failure reasons describe the whole report: the filters and
+  // the status chips only narrow the tree and the details pane, not the summary.
+  const summary = useMemo(() => buildResultsSummary(results), [results])
+  // Error groups of the whole report: the feedback form applies one reason and
+  // comment to every case with the same normalized message.
+  const signatureGroups = useMemo(() => groupFailuresBySignature(results), [results])
   // No fallback selection: the details pane stays empty until a case is clicked.
   const selectedTest = useMemo(() => (
     selectedKey == null ? null : visibleTests.find((test) => test.rowKey === selectedKey) ?? null
@@ -237,7 +247,7 @@ export default function ExperimentalReportView({ results, reload }) {
     previous.key === key ? { key, dir: previous.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
   ))
 
-  const filtersActive = epics.length + owners.length > 0
+  const filtersActive = epics.length + owners.length + tags.length > 0 || analysisOnly
   const filtersContent = (
     <div className="allure-filter-popover">
       <Text type="secondary">Эпик</Text>
@@ -262,6 +272,21 @@ export default function ExperimentalReportView({ results, reload }) {
         onChange={setOwners}
         style={{ width: '100%' }}
       />
+      <Text type="secondary">Метки</Text>
+      <Select
+        mode="multiple"
+        allowClear
+        maxTagCount="responsive"
+        placeholder="Все метки"
+        options={tagOptions}
+        value={tags}
+        onChange={setTags}
+        style={{ width: '100%' }}
+      />
+      <Checkbox checked={analysisOnly} onChange={(event) => setAnalysisOnly(event.target.checked)}>
+        Требуют анализа
+      </Checkbox>
+      <Text type="secondary" className="allure-filter-hint">Упавшие и сломанные без причины падения</Text>
     </div>
   )
 
@@ -271,7 +296,7 @@ export default function ExperimentalReportView({ results, reload }) {
 
   return (
     <div className="allure-view">
-      <ResultsChart counts={chartCounts} total={visibleTests.length} />
+      <ResultsChart counts={summary.counts} total={summary.total} reasons={summary.reasons} />
       <div
         className={`allure-report${resizing ? ' is-resizing' : ''}`}
         ref={containerRef}
@@ -284,9 +309,6 @@ export default function ExperimentalReportView({ results, reload }) {
             counts={counts}
             statuses={statuses}
             onToggleStatus={toggleStatus}
-            tags={tags}
-            onTagsChange={setTags}
-            tagOptions={tagOptions}
             search={search}
             onSearchChange={setSearch}
             sort={sort}
@@ -321,7 +343,7 @@ export default function ExperimentalReportView({ results, reload }) {
               onKeyDown={handleSplitterKeyDown}
             />
             <section className="allure-pane allure-pane-detail">
-              <TestDetailsPane test={selectedTest} reload={reload} />
+              <TestDetailsPane test={selectedTest} reload={reload} signatureGroups={signatureGroups} />
             </section>
           </>
         ) : null}

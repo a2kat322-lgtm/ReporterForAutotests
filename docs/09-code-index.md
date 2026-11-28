@@ -32,11 +32,12 @@
 | `main.jsx` | 5 | точка входа React | монтирует `<App />` в `#root`, `StrictMode` |
 | `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
-| `styles.css` | 209 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
-| `services/dataService.js` | 226 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
+| `styles.css` | 540 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
+| `services/dataService.js` | 231 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `updateResultsFeedback`, `getAutomatedTests`, `createAutomatedTest`, `createAutomatedTestsBulk`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults`, `importLegacyData` |
 | `utils/format.js` | 36 | форматирование | `formatDate`, `formatDuration`, `formatBytes`, `formatCount` |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
-| `utils/reportView.js` | 39 | сводка результатов | `buildReportView` (фильтры, статусы, группировка по наборам) |
+| `utils/clipboard.js` | 29 | копирование в буфер обмена | `copyText` (Clipboard API + fallback `execCommand`) |
+| `utils/reportView.js` | 94 | сводка результатов | `buildResultsSummary` (кольцо и причины падения по всему отчёту, без фильтров), `needsAnalysis` (`failed`/`broken` без причины), `groupFailuresBySignature` (id запусков по сигнатуре ошибки), `buildReportView` (фильтры, статусы, группировка по наборам) |
 | `utils/testFileParser.js` | 79 | парсер JSON-каталога | `parseTestsFile`; внутренние `cleanString`, `cleanTags`, `normalizeEntry` |
 | `pages/Dashboard.jsx` | 87 | загрузка данных и выбор страницы | `default Dashboard`; ленивые `PeriodAnalytics`, `ReportDashboard`, `HelpPage`, `RunsHistoryPage`, `LaunchReportPage`, `LaunchAnalytics`, `SettingsPage` |
 | `pages/SettingsPage.jsx` | 50 | настройки | `default SettingsPage`; тумблер «Allure style таблицы» и `StorageCard` (размеры хранилища, очистка) |
@@ -56,10 +57,10 @@
 | `components/Shell.jsx` | 148 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
 | `components/PageHeading.jsx` | 16 | заголовок страницы | `default PageHeading` |
 | `components/StatusTag.jsx` | 15 | тег статуса | `default StatusTag` |
-| `components/ReportTables.jsx` | 177 | таблицы наборов/кейсов | `SuiteTable`, `CaseTable`; внутри `getCaseColumns` |
-| `components/RunDetails.jsx` | 59 | детали запуска, обратная связь | `default RunDetails`, `FailureFeedbackFields`, `failureReasons` |
-| `components/ResultsChart.jsx` | 46 | SVG-донат результатов | `default ResultsChart` |
-| `components/ResultsExplorer.jsx` | 95 | результаты отчёта/прогона | `default ResultsExplorer`; `ResultsChart` + фильтры + `SuiteTable` |
+| `components/ReportTables.jsx` | 214 | таблицы наборов/кейсов | `SuiteTable`, `CaseTable`; внутри `getCaseColumns`; пробрасывает группы ошибок в форму падения |
+| `components/RunDetails.jsx` | 102 | форма обратной связи по падению | `FailureFeedbackFields` (+ чекбокс «Ко всем с такой же ошибкой»), `failureReasons` |
+| `components/ResultsChart.jsx` | 65 | SVG-донат результатов | `default ResultsChart`; в правом верхнем углу карточки — причины падения с количеством |
+| `components/ResultsExplorer.jsx` | 113 | результаты отчёта/прогона | `default ResultsExplorer`; `ResultsChart` + фильтры + `SuiteTable`; по умолчанию `failed` + `broken`, чекбокс «Требуют анализа»; группы ошибок для формы падения |
 | `components/ReportsSummaryChart.jsx` | 77 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы |
 | `components/CatalogTableParts.jsx` | 109 | колонки каталога | `toDtoPayload`, `getCaseColumns`, `getSuiteColumns`, `caseEmptyText`, `catalogEmptyText` |
 | `components/catalog/` | 2 файла, ~64 | таблица каталога | `CatalogTable.jsx` (раскрывающиеся наборы), `catalogUtils.js` (`groupCatalog`, `compareCatalogNames`) |

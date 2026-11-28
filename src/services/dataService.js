@@ -152,6 +152,11 @@ export async function updateResultFeedback(resultId, values) {
   return request(`/reports/results/${resultId}/feedback`, { method: 'PATCH', body: JSON.stringify(values) })
 }
 
+/** Same reason and comment for a whole error group in one request. */
+export async function updateResultsFeedback(resultIds, values) {
+  return request('/reports/results/feedback', { method: 'PATCH', body: JSON.stringify({ resultIds, ...values }) })
+}
+
 export function getAutomatedTests(environment, workspaceId) {
   const params = new URLSearchParams()
   if (environment) params.set('environment', environment)

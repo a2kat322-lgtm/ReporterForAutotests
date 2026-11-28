@@ -90,9 +90,7 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 /* Pin the panel to the viewport: it stays in place while long report pages
    scroll, so the settings entry anchored in its bottom corner stays on screen. */
 .sidebar{position:sticky;top:0;align-self:flex-start;height:100vh;height:100dvh}
-/* The header keeps the breadcrumb and the theme/help controls at hand while the
-   page content (including long reports) scrolls underneath it. */
-.topbar{position:sticky;top:0;z-index:20}
+/* The header scrolls away with the page; only the sidebar stays pinned. */
 
 :root[data-theme="light"] .report-toolbar .report-filter-select .ant-select-selector{background:#fff!important;color:#20212a!important;border-color:#d9dce5!important;box-shadow:none}
 :root[data-theme="light"] .report-toolbar .report-filter-select .ant-select-selection-item,
@@ -414,12 +412,10 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .allure-col-status{flex:none;width:56px;justify-content:flex-end}
 .allure-filters{display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border);color:var(--text-dim);font-size:13px}
 .allure-filter-label{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.allure-filter-label-marks{margin-left:6px}
 .allure-status-filter{display:flex;gap:4px}
 .allure-status-chip{min-width:20px;height:20px;padding:0 4px;border:0;border-radius:4px;font-size:12.5px;font-weight:800;line-height:1;cursor:pointer;opacity:.32;transition:opacity .15s ease}
 .allure-status-chip:hover{opacity:.7}
 .allure-status-chip.on{opacity:1}
-.allure-marks{flex:1;min-width:110px;max-width:220px}
 .allure-list{flex:1;min-height:0;overflow:auto;padding:4px 0 10px}
 .allure-list-empty{padding:28px;text-align:center}
 .allure-suite-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 12px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
@@ -527,3 +523,21 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 :root[data-theme="light"] .ant-input-affix-wrapper-focused,
 :root[data-theme="light"] .ant-picker-focused{border-color:#8b5cf6!important}
 
+/* Failure reasons of the results ring: pinned to the top-right corner of the
+   chart card. The block summarises the whole report, so the report filters
+   below cannot move it; on narrower screens it wraps under the donut and the
+   legend and spans the full width. */
+.results-chart{flex-wrap:wrap}
+.results-reasons{flex:1 1 220px;min-width:0;max-width:380px;margin-left:auto;align-self:flex-start}
+.results-reasons-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;color:var(--text-muted);font-size:14px}
+.results-reasons-row strong{color:var(--text)}
+.results-reasons-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results-reasons-empty{padding:7px 0;color:var(--text-muted);font-size:14px}
+@media (max-width:900px){
+  .results-reasons{flex:1 1 100%;width:100%;max-width:none;padding-top:12px;border-top:1px solid var(--border)}
+}
+/* Hint under the "Требуют анализа" checkbox of the report filter popover. */
+.allure-filter-popover .allure-filter-hint{font-size:12px;line-height:1.35;color:var(--text-dim)}
+/* Expand/collapse marker of a step row; the empty span keeps leaf steps aligned
+   with the toggled ones. */
+.step-caret{display:inline-flex;flex:0 0 12px;width:12px;align-items:center;justify-content:center;color:var(--text-dim);font-size:11px}

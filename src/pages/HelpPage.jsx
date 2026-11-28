@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Alert, App, Button, Card, Tabs, Table, Typography } from 'antd'
 import { ArrowLeftOutlined, CopyOutlined, DownOutlined, UpOutlined } from '@ant-design/icons'
 import PageHeading from '../components/PageHeading'
+import { copyText } from '../utils/clipboard'
 import {
   JUNIT4_RESULT_WRITER,
   JUNIT4_RULE,
@@ -191,31 +192,6 @@ const propertyColumns = [
   { title: 'По умолчанию', dataIndex: 'value', width: 210, render: (value) => <Text type="secondary">{value}</Text> },
   { title: 'Назначение', dataIndex: 'meaning' },
 ]
-
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // Fall through to the legacy copy path below.
-  }
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.top = '-1000px'
-    document.body.appendChild(area)
-    area.select()
-    const copied = document.execCommand('copy')
-    document.body.removeChild(area)
-    return copied
-  } catch {
-    return false
-  }
-}
 
 function bundleText(entries) {
   return entries.map((entry) => `===== ${entry.file} =====\n${entry.code.trim()}\n`).join('\n')

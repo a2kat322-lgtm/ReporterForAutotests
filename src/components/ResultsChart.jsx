@@ -8,7 +8,16 @@ const resultSegments = [
   { key: 'no_run', label: 'No run', color: 'var(--result-no-run)' },
 ]
 
-export default function ResultsChart({ counts, total }) {
+function reasonLabel(reason) {
+  return reason === '(null)' ? 'Не указана' : reason
+}
+
+/**
+ * Ring chart of the report results with the legend and the failure reasons
+ * breakdown to the right of it. Counts come from the whole report, not from the
+ * filtered table below: the filters narrow the list of cases, not the summary.
+ */
+export default function ResultsChart({ counts, total, reasons = [] }) {
   let offset = 0
   const segments = resultSegments.map((segment) => {
     const value = counts[segment.key]
@@ -18,6 +27,7 @@ export default function ResultsChart({ counts, total }) {
     return { ...segment, value, dash, offset: -currentOffset }
   })
   const passedRate = total ? Math.round((counts.passed / total) * 100) : 0
+  const failureTotal = (counts.failed || 0) + (counts.broken || 0)
 
   return (
     <Card className="results-chart-card">
@@ -39,6 +49,15 @@ export default function ResultsChart({ counts, total }) {
               <strong>{value}</strong>
             </div>
           ))}
+        </div>
+        <div className="results-reasons">
+          <div className="results-legend-title">Причины падения <span>всего {failureTotal}</span></div>
+          {reasons.length ? reasons.map(({ reason, count }) => (
+            <div className="results-reasons-row" key={reason}>
+              <span className="results-reasons-label" title={reasonLabel(reason)}>{reasonLabel(reason)}</span>
+              <strong>{count}</strong>
+            </div>
+          )) : <div className="results-reasons-empty">Падений нет</div>}
         </div>
       </div>
     </Card>
