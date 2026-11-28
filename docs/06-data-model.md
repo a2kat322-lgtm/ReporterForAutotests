@@ -36,14 +36,15 @@ erDiagram
 | Колонка | Тип | Ограничения |
 | --- | --- | --- |
 | `id` | `BIGINT` | PK, autoincrement |
-| `name` | `VARCHAR(200)` | NOT NULL, UNIQUE; каноническая форма: `lower(trim(...))` |
+| `name` | `VARCHAR(200)` | NOT NULL, UNIQUE; хранится после `trim`, регистр сохраняется; поиск — `lower(name) = lower(trim(input))` |
 | `createdAt` | `TIMESTAMPTZ(3)` | NOT NULL, default `now()` |
 | `updatedAt` | `TIMESTAMPTZ(3)` | NOT NULL, `@updatedAt` |
 
 Индексы: `Workspace_name_key` (unique), `Workspace_createdAt_idx`.
 
-Имя приходит из `projectName` запусков; при первом запуске нового проекта workspace создаётся
-автоматически.
+Имя приходит из `projectName` запусков или вводится вручную в сайдбаре (имя «как ввели»: заглавные
+буквы сохраняются). При первом запуске нового проекта workspace создаётся автоматически. Уникальность
+и поиск по имени — без учёта регистра, поэтому `MyApp` и `myapp` — одно и то же пространство.
 
 Удаление — один `DELETE FROM "Workspace"`; PostgreSQL каскадом убирает периоды, отчёты, каталог,
 окружения, `TestResult` (а через него `TestResultDetail`) и `AllureLaunch`. Приложение не удаляет

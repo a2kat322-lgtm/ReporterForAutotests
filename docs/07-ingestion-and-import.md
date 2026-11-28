@@ -64,14 +64,17 @@
 
 ### Workspace
 
-`projectName` канонизируется (`trim().toLowerCase()`) и ищется `Workspace` с таким именем:
+`projectName` обрезается по краям и ищется `Workspace` с таким именем **без учёта регистра**
+(`lower(name) = lower(trim(projectName))`). Приём через форму (`POST /results`) дополнительно
+приводит `projectName` к нижнему регистру (`trim().toLowerCase()`) — так работали существующие
+клиенты; импорт Allure передаёт имя в исходном регистре:
 
-- найден — используется;
-- не найден — создаётся (гонка двух одновременных запросов обрабатывается: при `P2002` выполняется
-  повторный поиск);
+- найден — используется (в том числе workspace, созданный вручную как `MyApp`);
+- не найден — создаётся с именем в том регистре, в котором оно пришло (гонка двух одновременных
+  запросов обрабатывается: при `P2002` выполняется повторный поиск);
 - `projectName` не передан — используется workspace `default` (создаётся при необходимости).
 
-Если имя проекта длиннее 200 символов, оно обрезается **до** канонизации. Пустое имя после trim
+Если имя проекта длиннее 200 символов, оно обрезается **до** поиска. Пустое имя после trim
 превращается в `null` и заменяется на `default` (см. `firstString`).
 
 ### Ответ
@@ -398,7 +401,7 @@ ENABLE_LEGACY_IMPORT=true
 
 | Legacy | Куда попадает |
 | --- | --- |
-| `periods[].name/environment/startedAt/endedAt` | `Period` в workspace `default`; `environment` → нижний регистр |
+| `periods[].name/environment/startedAt/endedAt` | `Period` в workspace `default` (ищется без учёта регистра); `environment` → нижний регистр |
 | `periods[].id` | сопоставляется с новым `Period.id` в памяти |
 | `reports[].name/author/createdAt` | `Report`; окно отчёта = дата `createdAt` в `APP_TIME_ZONE` (в `startDate` и `endDate`) |
 | `reports[].id` | сопоставляется с новым `Report.id` |

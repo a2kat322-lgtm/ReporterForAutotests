@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common'
-import { asc, count, eq } from 'drizzle-orm'
+import { asc, count, eq, sql } from 'drizzle-orm'
 import { DatabaseService } from '../../../common/database/database.service'
 import { RecordNotFoundError } from '../../../common/database/errors'
 import { testResultDetails, testResults, workspaces } from '../../../common/database/schema'
@@ -17,9 +17,17 @@ export class WorkspacesRepository {
     return rows[0] ?? null
   }
 
-  /** Canonical name lookup (lowercase + trimmed). */
+  /**
+   * Case-insensitive lookup: the stored name keeps the casing it was created
+   * with, so `MyApp` is found by `myapp` and vice versa.
+   */
   async findByName(name: string) {
-    const rows = await this.database.db.select().from(workspaces).where(eq(workspaces.name, name)).limit(1)
+    const canonical = name.trim().toLowerCase()
+    const rows = await this.database.db
+      .select()
+      .from(workspaces)
+      .where(sql`lower(${workspaces.name}) = ${canonical}`)
+      .limit(1)
     return rows[0] ?? null
   }
 

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
 import { CreateWorkspaceDto } from '../dto/create-workspace.dto'
 import { WorkspacesRepository } from '../repository/workspaces.repository'
@@ -17,29 +17,45 @@ export class WorkspacesService {
     return workspace
   }
 
-  create(dto: CreateWorkspaceDto) {
-    return this.workspacesRepository.create(this.canonicalName(dto.name))
-  }
-
-  /** Canonical form used across the app: lowercase + trimmed. */
-  canonicalName(name: string) {
-    return name.trim().toLowerCase()
+  async create(dto: CreateWorkspaceDto) {
+    return this.createUnique(this.normalizeName(dto.name))
   }
 
   /**
-   * Resolve a workspace by canonical name, creating it on first use (the
-   * automation system may post runs for a project that has no workspace yet).
+   * Workspace names keep the casing they were created with (`MyApp` stays
+   * `MyApp`); only the surrounding whitespace is trimmed. Lookups ignore case —
+   * see `WorkspacesRepository.findByName`.
+   */
+  normalizeName(name: string) {
+    return name.trim()
+  }
+
+  private async createUnique(name: string) {
+    const existing = await this.workspacesRepository.findByName(name)
+    if (existing) throw new ConflictException(`Workspace "${existing.name}" already exists`)
+    try {
+      return await this.workspacesRepository.create(name)
+    } catch (error) {
+      // A concurrent request created the same name after the check above.
+      if (isUniqueViolation(error)) throw new ConflictException(`Workspace "${name}" already exists`)
+      throw error
+    }
+  }
+
+  /**
+   * Resolve a workspace by name, creating it on first use (the automation
+   * system may post runs for a project that has no workspace yet).
    */
   async findOrCreateByName(name: string) {
-    const canonical = this.canonicalName(name)
-    const existing = await this.workspacesRepository.findByName(canonical)
+    const normalized = this.normalizeName(name)
+    const existing = await this.workspacesRepository.findByName(normalized)
     if (existing) return existing
     try {
-      return await this.workspacesRepository.create(canonical)
+      return await this.workspacesRepository.create(normalized)
     } catch (error) {
       // P2002: unique violation — a concurrent ingest created it first.
       if (isUniqueViolation(error)) {
-        const winner = await this.workspacesRepository.findByName(canonical)
+        const winner = await this.workspacesRepository.findByName(normalized)
         if (winner) return winner
       }
       throw error

@@ -141,7 +141,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
         <Content className="page-content">{children}</Content>
       </Layout>
       <Modal title="Новое рабочее пространство" open={creating} onCancel={() => setCreating(false)} onOk={submitCreate} okText="Создать" okButtonProps={{ disabled: !newName.trim() }}>
-        <Input autoFocus value={newName} onChange={(event) => setNewName(event.target.value)} onPressEnter={submitCreate} placeholder="например, myapp" />
+        <Input autoFocus maxLength={200} value={newName} onChange={(event) => setNewName(event.target.value)} onPressEnter={submitCreate} placeholder="например, MyApp" />
       </Modal>
     </Layout>
   )

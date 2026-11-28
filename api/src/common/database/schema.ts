@@ -33,7 +33,10 @@ export const workspaces = pgTable(
   'Workspace',
   {
     id: bigserial('id', { mode: 'bigint' }).primaryKey(),
-    /** Canonical form: lowercase and whitespace-trimmed. */
+    /**
+     * Display name as the user (or the automation `projectName`) wrote it:
+     * whitespace-trimmed, casing preserved. Lookups are case-insensitive.
+     */
     name: varchar('name', { length: 200 }).notNull().unique(),
     createdAt: timestamptz('createdAt').notNull().defaultNow(),
     updatedAt: timestamptz('updatedAt').notNull().$onUpdate(() => new Date()),

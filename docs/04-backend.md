@@ -92,6 +92,8 @@ Query-параметры `workspaceId` парсятся вручную чере�
 вычисления отчёта. Примеры:
 
 - `PeriodsService.create` проверяет `endedAt >= startedAt` и нормализует `environment` в нижний регистр.
+- `WorkspacesService.create` обрезает имя (`trim`) и сохраняет регистр; поиск и проверка дубликата
+  идут без учёта регистра (`findByName` сравнивает `lower(name)`), дубликат — `409`.
 - `PeriodsService.update` — частичное обновление: берёт сохранённые значения для пропущенных полей,
   проверяет итоговый период и запрещает сокращать его за пределы окон существующих отчётов.
 - `ReportsService.createForPeriod` проверяет, что окно отчёта лежит внутри периода.
@@ -115,7 +117,7 @@ DTO — классы `class-validator`; глобальный pipe включён
 
 | DTO | Где | Поля |
 | --- | --- | --- |
-| `CreateWorkspaceDto` | workspaces | `name`: 1–200, regex `^[a-z0-9][a-z0-9 ._\-]*$` |
+| `CreateWorkspaceDto` | workspaces | `name`: 1–200, regex `^[\p{L}\p{Nd}][\p{L}\p{Nd} ._\-]*$` (буквы любого алфавита, регистр сохраняется) |
 | `CreatePeriodDto` | periods | `workspaceId: int`, `name: 1–200`, `environment: 1–100`, `startedAt/endedAt: YYYY-MM-DD` |
 | `UpdatePeriodDto` | periods | те же поля, кроме `workspaceId`, все опциональные (частичное обновление) |
 | `CreateReportDto` | reports | `name: string (min 1)`, `startDate/endDate: YYYY-MM-DD` |
@@ -244,11 +246,12 @@ ORDER BY "startDate" DESC
 
 `ImportRepository.executeImport` выполняет всё в одной транзакции:
 
-1. Находит/создаёт workspace `default` (legacy-данные не содержат проекта).
+1. Находит/создаёт workspace `default` (legacy-данные не содержат проекта); поиск без учёта регистра.
 2. Периоды: валидирует имя/окружение/даты, дедуплицирует по `(name, startedAt, workspaceId)`.
 3. Отчёты: дедуплицирует по `(periodId, name)`, `startDate = endDate = дата createdAt` в `APP_TIME_ZONE`.
 4. Запуски: пропускает строки без `automatedTestId`, с неизвестным статусом (включая legacy
-   `running`) и дубликаты `(path, startDate)`; создаёт `TestResult` с `projectName = 'default'`.
+   `running`) и дубликаты `(path, startDate)`; создаёт `TestResult` с `projectName` = имя найденного
+   workspace `default`.
 
 Возвращает `{ imported, periods, reports, results, skippedResults }`.
 

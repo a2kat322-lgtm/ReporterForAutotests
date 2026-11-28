@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { dateInZone, parseDateOnly, parseDateTime } from '../../../common/dates/day-range'
 import { DatabaseService } from '../../../common/database/database.service'
 import { TestStatus } from '../../../common/database/enums'
@@ -51,7 +51,13 @@ export class ImportRepository {
   executeImport(body: LegacyImportPayload) {
     return this.database.db.transaction(async (tx) => {
       // Legacy imports have no project identity: they land in the default workspace.
-      const existingWorkspace = await tx.select().from(workspaces).where(eq(workspaces.name, 'default')).limit(1)
+      // The lookup ignores case, so a manually created `Default` is reused instead of
+      // producing a second workspace that differs only in casing.
+      const existingWorkspace = await tx
+        .select()
+        .from(workspaces)
+        .where(sql`lower(${workspaces.name}) = 'default'`)
+        .limit(1)
       const defaultWorkspace = existingWorkspace[0]
         ?? (await tx.insert(workspaces).values({ name: 'default', updatedAt: new Date() }).returning())[0]
       const workspaceId = defaultWorkspace.id
@@ -151,7 +157,7 @@ export class ImportRepository {
           .insert(testResults)
           .values({
             workspaceId,
-            projectName: 'default',
+            projectName: defaultWorkspace.name,
             path,
             caseName: result.name?.slice(0, 300) ?? null,
             status,
