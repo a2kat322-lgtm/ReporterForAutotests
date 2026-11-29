@@ -202,7 +202,7 @@ export default function PeriodsPage({ data, navigate, reload, workspaceId }) {
             <Text type="secondary" className="period-schedule-meta">
               {schedule.enabled ? `Следующий: ${formatZonedDateTime(schedule.nextRunAt)}` : 'Расписание выключено'}
               {' · '}
-              последние {schedule.windowHours} ч
+              окно {schedule.windowHours} ч
               {' '}
               <Button
                 type="link"
@@ -256,7 +256,7 @@ export default function PeriodsPage({ data, navigate, reload, workspaceId }) {
         description="Организуйте запуски тестов по релизу, окружению или любому циклу тестирования. Расписание отчётов настраивается для каждого периода отдельно."
       />
       <div className="toolbar">
-        <Text type="secondary"><strong className="toolbar-count"></strong>{visiblePeriods.length} из {data.periods.length} периодов · время считается в {APP_TIME_ZONE}</Text>
+        <Text type="secondary"><strong className="toolbar-count">{visiblePeriods.length}</strong> из {data.periods.length} периодов · время считается в {APP_TIME_ZONE}</Text>
       </div>
       <Card className="table-card" styles={{ body: cardBody }}>
         <Table

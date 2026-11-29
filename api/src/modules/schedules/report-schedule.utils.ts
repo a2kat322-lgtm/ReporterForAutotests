@@ -60,10 +60,11 @@ export function boundary(instant: Date): string {
 }
 
 /**
- * Report window ending at the scheduled occurrence, clipped to the period: the
- * first run does not reach before the period start, and no run covers results
- * newer than the occurrence itself. `null` when a period was shrunk so the
- * occurrence now lies before its start.
+ * Report window that starts at the scheduled occurrence and runs `windowHours`
+ * forward, clipped to the period end: a run at 01:15 with a 24 h window creates
+ * the report for 01:15 today — 01:15 tomorrow, and the report fills with results
+ * as they arrive. The next occurrence ends the current window. `null` when the
+ * occurrence is already outside the period (e.g. the period was moved).
  */
 export function windowFor(
   period: Pick<Period, 'startedAt' | 'startedAtTime' | 'endedAt' | 'endedAtTime'>,
@@ -72,8 +73,8 @@ export function windowFor(
 ): ScheduleWindow | null {
   const periodStart = rangeStart(period.startedAt, period.startedAtTime)
   const periodEnd = rangeEnd(period.endedAt, period.endedAtTime)
-  const end = new Date(Math.min(runAt.getTime(), periodEnd.getTime()))
-  const start = new Date(Math.max(end.getTime() - windowHours * 3_600_000, periodStart.getTime()))
+  const start = new Date(Math.max(runAt.getTime(), periodStart.getTime()))
+  const end = new Date(Math.min(runAt.getTime() + windowHours * 3_600_000, periodEnd.getTime()))
   if (end < start) return null
   return { startDate: boundary(start), endDate: boundary(end) }
 }

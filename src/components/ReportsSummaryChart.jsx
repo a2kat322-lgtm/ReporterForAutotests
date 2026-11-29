@@ -14,14 +14,15 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
   if (!reports.length) return null
 
   const summaryById = new Map(summaries.map((item) => [String(item.reportId), item]))
+  // Newest on top, oldest at the bottom — the same order as the report table below.
   const orderedReports = [...reports].sort((a, b) => {
-    const startOrder = `${dateOnly(a.startDate)}T${timeOfDay(a.startTime)}`.localeCompare(
-      `${dateOnly(b.startDate)}T${timeOfDay(b.startTime)}`,
+    const startOrder = `${dateOnly(b.startDate)}T${timeOfDay(b.startTime)}`.localeCompare(
+      `${dateOnly(a.startDate)}T${timeOfDay(a.startTime)}`,
     )
     if (startOrder !== 0) return startOrder
-    const createdOrder = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    const createdOrder = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     if (createdOrder !== 0) return createdOrder
-    return Number(a.id) - Number(b.id)
+    return Number(b.id) - Number(a.id)
   })
   const maxTotal = Math.max(...orderedReports.map((report) => summaryById.get(String(report.id))?.total || 0), 1)
 

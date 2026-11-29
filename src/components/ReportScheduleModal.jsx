@@ -10,11 +10,12 @@ import {
   Select,
   Switch,
   TimePicker,
+  Tooltip,
   Typography,
 } from 'antd'
 import dayjs from 'dayjs'
 import { APP_TIME_ZONE } from '../constants'
-import { formatBoundary, formatZonedDateTime, timeOfDay } from '../utils/format'
+import { dateOnly, formatBoundary, formatZonedDateTime, timeOfDay, todayInZone } from '../utils/format'
 
 const { Text } = Typography
 
@@ -52,6 +53,10 @@ export default function ReportScheduleModal({ open, onCancel, onSubmit, onDelete
   const schedule = period?.schedule ?? null
   const editing = Boolean(schedule)
   const windowHours = Form.useWatch('windowHours', form) ?? schedule?.windowHours ?? 24
+  // A finished period has no room for a forward-looking window, so a manual
+  // «Создать отчёт сейчас» would fail; the button is disabled instead.
+  const endedAt = dateOnly(period?.endedAt)
+  const periodOver = Boolean(endedAt) && endedAt < todayInZone(APP_TIME_ZONE)
 
   // `destroyOnHidden` unmounts the fields, so values are (re)filled on every open.
   useEffect(() => {
@@ -123,17 +128,27 @@ export default function ReportScheduleModal({ open, onCancel, onSubmit, onDelete
             cancelText="Отмена"
             onConfirm={remove}
           >
-            <Button danger type="text" loading={busy === 'delete'} disabled={busy != null && busy !== 'delete'}>
-              Удалить расписание
-            </Button>
+            <Tooltip title="Удалить расписание">
+              <Button danger type="text" loading={busy === 'delete'} disabled={busy != null && busy !== 'delete'}>
+                Удалить
+              </Button>
+            </Tooltip>
           </Popconfirm>
         )}
       </div>
       <div className="schedule-footer-right">
         {editing && (
-          <Button onClick={runNow} loading={busy === 'run'} disabled={busy != null && busy !== 'run'}>
-            Создать отчёт сейчас
-          </Button>
+          <Tooltip title={periodOver ? 'Период завершён: окно отчёта некуда открыть' : undefined}>
+            <span>
+              <Button
+                onClick={runNow}
+                loading={busy === 'run'}
+                disabled={periodOver || (busy != null && busy !== 'run')}
+              >
+                Создать отчёт сейчас
+              </Button>
+            </span>
+          </Tooltip>
         )}
         <Button onClick={onCancel} disabled={busy != null}>
           Отмена
@@ -155,7 +170,7 @@ export default function ReportScheduleModal({ open, onCancel, onSubmit, onDelete
       title="Расписание отчётов"
       open={open}
       onCancel={onCancel}
-      width={620}
+      width={720}
       destroyOnHidden
       footer={footer}
     >
@@ -188,7 +203,7 @@ export default function ReportScheduleModal({ open, onCancel, onSubmit, onDelete
         <Form.Item
           name="windowHours"
           label="Окно отчёта, часов"
-          extra="Сколько часов данных охватывает один отчёт."
+          extra="Окно начинается в момент запуска и длится столько часов."
           rules={[{ required: true, message: 'Укажите окно отчёта' }]}
         >
           <InputNumber min={1} max={720} addonAfter="ч" />
@@ -206,9 +221,8 @@ export default function ReportScheduleModal({ open, onCancel, onSubmit, onDelete
         </Form.Item>
       </Form>
       <Text type="secondary" className="schedule-hint">
-        Отчёт создаётся в фоне, пока запущен API — примерно через минуту после указанного времени.
-        Окно — последние {windowHours} ч, но не раньше начала периода; имена выравниваются
-        автоматически, если такой отчёт уже есть.
+        Отчёт создаётся в фоне в течение минуты после запуска и охватывает {windowHours} ч вперёд,
+        не выходя за конец периода; результаты попадают в него по мере поступления.
       </Text>
       {editing && (
         <div className="schedule-state">
