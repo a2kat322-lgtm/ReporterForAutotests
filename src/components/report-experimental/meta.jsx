@@ -6,11 +6,13 @@ export const statusOrder = ['passed', 'failed', 'broken', 'skipped', 'no_run']
 export const statusRank = Object.fromEntries(statusOrder.map((status, index) => [status, index]))
 
 const statusMeta = {
-  passed: { label: 'Passed', color: '#4ade80', soft: 'rgba(74, 222, 128, .16)', contrast: '#0f1015', Icon: CheckCircleFilled },
-  failed: { label: 'Failed', color: '#fb7185', soft: 'rgba(251, 113, 133, .16)', contrast: '#0f1015', Icon: CloseCircleFilled },
-  broken: { label: 'Broken', color: '#fbbf24', soft: 'rgba(251, 191, 36, .16)', contrast: '#0f1015', Icon: ExclamationCircleFilled },
-  skipped: { label: 'Skipped', color: '#818596', soft: 'rgba(129, 133, 150, .2)', contrast: '#ffffff', Icon: MinusCircleFilled },
-  no_run: { label: 'No run', color: '#8b5cf6', soft: 'rgba(139, 92, 246, .18)', contrast: '#ffffff', Icon: ClockCircleOutlined },
+  // color — заливка/точка/полоса (исходные яркие оттенки), text — читаемый текст на
+  // подложке, contrast — текст на сплошной заливке.
+  passed: { label: 'Passed', color: 'var(--chart-passed)', text: 'var(--success)', soft: 'var(--success-tint-strong)', contrast: 'var(--ink-on-bright)', Icon: CheckCircleFilled },
+  failed: { label: 'Failed', color: 'var(--chart-failed)', text: 'var(--failed)', soft: 'var(--failed-tint-strong)', contrast: 'var(--ink-on-bright)', Icon: CloseCircleFilled },
+  broken: { label: 'Broken', color: 'var(--chart-broken)', text: 'var(--broken)', soft: 'var(--broken-tint-strong)', contrast: 'var(--ink-on-bright)', Icon: ExclamationCircleFilled },
+  skipped: { label: 'Skipped', color: 'var(--chart-skipped)', text: 'var(--skipped)', soft: 'var(--skipped-tint)', contrast: 'var(--ink-on-bright)', Icon: MinusCircleFilled },
+  no_run: { label: 'No run', color: 'var(--chart-no-run)', text: 'var(--text-dim)', soft: 'var(--skipped-tint)', contrast: 'var(--on-grey-fill)', Icon: ClockCircleOutlined },
 }
 
 export function getStatusMeta(status) {
@@ -18,14 +20,14 @@ export function getStatusMeta(status) {
 }
 
 export function StatusIcon({ status, size = 14 }) {
-  const { Icon, color } = getStatusMeta(status)
-  return <Icon aria-hidden style={{ color, fontSize: size }} />
+  const { Icon, text } = getStatusMeta(status)
+  return <Icon aria-hidden style={{ color: text, fontSize: size }} />
 }
 
 export function StatusBadge({ status }) {
-  const { Icon, color, soft, label } = getStatusMeta(status)
+  const { Icon, text, soft, label } = getStatusMeta(status)
   return (
-    <span className="allure-status-badge" style={{ '--allure-status': color, background: soft }}>
+    <span className="allure-status-badge" style={{ '--allure-status': text, background: soft }}>
       <Icon aria-hidden />
       {label}
     </span>

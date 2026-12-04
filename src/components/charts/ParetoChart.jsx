@@ -1,7 +1,7 @@
 import { EmptyChart } from './ChartPrimitives'
 import { WIDTH } from './chartUtils'
 
-export function ParetoChart({ rows, height = 280, barColor = '#fb7185', lineColor = '#fbbf24', onBarClick }) {
+export function ParetoChart({ rows, height = 280, barColor = 'var(--chart-failed)', lineColor = 'var(--chart-broken)', onBarClick }) {
   if (!rows.length) return <EmptyChart label="Нет данных" />
 
   const interactive = typeof onBarClick === 'function'

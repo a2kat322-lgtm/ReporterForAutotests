@@ -12,7 +12,7 @@ Reporter for autotests — приём результатов автотесто�
 | --- | --- |
 | `src/` — фронтенд | React 19, Vite 6, antd 5, dayjs, собственные SVG-чарты |
 | `api/` — бэкенд | NestJS 10, Drizzle ORM 0.45 (`pg`), PostgreSQL 16, Jest (тестов нет) |
-| `docs/` — документация | 12 документов, точка входа `docs/README.md` |
+| `docs/` — документация | 13 документов, точка входа `docs/README.md` |
 
 ## Источник истины
 

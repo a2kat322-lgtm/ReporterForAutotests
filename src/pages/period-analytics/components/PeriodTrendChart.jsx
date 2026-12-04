@@ -18,8 +18,8 @@ export default function PeriodTrendChart({ reports }) {
           seriesKey="metric"
           valueKey="value"
           series={[
-            { key: 'Pass rate', label: 'Pass rate', color: '#4ade80' },
-            { key: 'Coverage', label: 'Coverage', color: '#a78bfa' },
+            { key: 'Pass rate', label: 'Pass rate', color: 'var(--chart-passed)' },
+            { key: 'Coverage', label: 'Coverage', color: 'var(--primary-400)' },
           ]}
           height={300}
           yMax={100}

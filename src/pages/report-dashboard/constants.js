@@ -1,8 +1,8 @@
 export const statuses = [
-  { key: 'passed', label: 'Passed', color: '#4ade80' },
-  { key: 'failed', label: 'Failed', color: '#fb7185' },
-  { key: 'broken', label: 'Broken', color: '#fbbf24' },
-  { key: 'skipped', label: 'Skipped', color: '#9ca0af' },
+  { key: 'passed', label: 'Passed', color: 'var(--chart-passed)' },
+  { key: 'failed', label: 'Failed', color: 'var(--chart-failed)' },
+  { key: 'broken', label: 'Broken', color: 'var(--chart-broken)' },
+  { key: 'skipped', label: 'Skipped', color: 'var(--chart-skipped)' },
   { key: 'no_run', label: 'No run', color: 'var(--result-no-run)' },
 ]
 
@@ -24,12 +24,14 @@ export const DURATION_BUCKETS = [
   { label: '>60с', max: Number.POSITIVE_INFINITY },
 ]
 
+// Table cells and metric values (text) take the readable per-theme colours.
 export const STATUS_COLORS = {
-  Passed: '#4ade80',
-  Failed: '#fb7185',
-  Broken: '#fbbf24',
-  Skipped: '#9ca0af',
-  'No run': '#737684',
+  Passed: 'var(--success)',
+  Failed: 'var(--failed)',
+  Broken: 'var(--broken)',
+  Skipped: 'var(--skipped)',
+  'No run': 'var(--text-dim)',
 }
 
-export const STATUS_SERIES = Object.entries(STATUS_COLORS).map(([label, color]) => ({ key: label, label, color }))
+// Chart series keep the original vivid hues.
+export const STATUS_SERIES = statuses.map(({ key, label, color }) => ({ key: label, label, color }))

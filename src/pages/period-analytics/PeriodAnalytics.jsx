@@ -49,7 +49,7 @@ export default function PeriodAnalytics({ data, period, navigate, reload }) {
       <Row gutter={[12, 12]} className="analytics-metrics">
         <Col xs={24} sm={12} xl={4}><MetricCard label="Отчётов" value={kpi.reports} note="в тестовом периоде" /></Col>
         <Col xs={24} sm={12} xl={4}><MetricCard label="Тестов в каталоге" value={kpi.catalog} note={`запусков: ${kpi.totalRuns}`} /></Col>
-        <Col xs={24} sm={12} xl={4}><MetricCard label="Покрытие" value={pct(kpi.coverage)} note={`${kpi.executed} из ${kpi.catalog} прогнано`} color="#a78bfa" /></Col>
+        <Col xs={24} sm={12} xl={4}><MetricCard label="Покрытие" value={pct(kpi.coverage)} note={`${kpi.executed} из ${kpi.catalog} прогнано`} color="var(--link)" /></Col>
         <Col xs={24} sm={12} xl={4}><MetricCard label="Прошли хотя бы раз" value={pct(kpi.passRate)} note={`тестов: ${kpi.passedOnce}`} color={STATUS_COLORS.passed} /></Col>
         <Col xs={24} sm={12} xl={4}><MetricCard label="Никогда не проходили" value={kpi.neverPassed} note={`всегда падают: ${kpi.alwaysFailed}`} color={STATUS_COLORS.failed} /></Col>
         <Col xs={24} sm={12} xl={4}><MetricCard label="Флаки" value={kpi.flaky} note="меняли статус в периоде" color={STATUS_COLORS.broken} /></Col>

@@ -33,7 +33,7 @@ export default function AnalysisSection({ metrics }) {
       >
         <Progress
           percent={metrics.analysisTotal ? Math.round(metrics.analysisDone / metrics.analysisTotal * 100) : 0}
-          strokeColor="#4ade80"
+          strokeColor="var(--chart-passed)"
           trailColor="var(--track)"
         />
         <Table rowKey="reason" columns={reasonColumns} dataSource={metrics.reasons} pagination={false} size="small" locale={{ emptyText: 'Нет результатов анализа в упавших тестах' }} />

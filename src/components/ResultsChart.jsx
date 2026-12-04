@@ -1,10 +1,10 @@
 import { Card } from 'antd'
 
 const resultSegments = [
-  { key: 'passed', label: 'Passed', color: '#4ade80' },
-  { key: 'failed', label: 'Failed', color: '#fb7185' },
-  { key: 'broken', label: 'Broken', color: '#fbbf24' },
-  { key: 'skipped', label: 'Skipped', color: '#9ca0af' },
+  { key: 'passed', label: 'Passed', color: 'var(--chart-passed)' },
+  { key: 'failed', label: 'Failed', color: 'var(--chart-failed)' },
+  { key: 'broken', label: 'Broken', color: 'var(--chart-broken)' },
+  { key: 'skipped', label: 'Skipped', color: 'var(--chart-skipped)' },
 ]
 
 function reasonLabel(reason) {

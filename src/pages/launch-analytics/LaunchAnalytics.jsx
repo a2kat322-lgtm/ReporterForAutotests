@@ -77,9 +77,9 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
 
       <Row gutter={[12, 12]} className="analytics-metrics">
         <Col xs={24} sm={12} xl={6}><MetricCard label="Запусков" value={metrics.attemptTotal} note={`${metrics.uniqueTests} уникальных тестов · ${metrics.suites.length} наборов`} /></Col>
-        <Col xs={24} sm={12} xl={6}><MetricCard label="Процент прохождения" value={showRate(metrics.passRate)} note={`${metrics.passed} из ${metrics.total}`} color="#4ade80" /></Col>
-        <Col xs={24} sm={12} xl={6}><MetricCard label="Эффективный pass rate" value={showRate(metrics.effectivePassRate)} note={`${metrics.passed} из ${metrics.executed} прогнанных`} color="#4ade80" /></Col>
-        <Col xs={24} sm={12} xl={6}><MetricCard label="Упавшие / сломанные" value={metrics.counts.failed + metrics.counts.broken} note={`${metrics.counts.failed} упало · ${metrics.counts.broken} сломано`} color="#fb7185" /></Col>
+        <Col xs={24} sm={12} xl={6}><MetricCard label="Процент прохождения" value={showRate(metrics.passRate)} note={`${metrics.passed} из ${metrics.total}`} color="var(--success)" /></Col>
+        <Col xs={24} sm={12} xl={6}><MetricCard label="Эффективный pass rate" value={showRate(metrics.effectivePassRate)} note={`${metrics.passed} из ${metrics.executed} прогнанных`} color="var(--success)" /></Col>
+        <Col xs={24} sm={12} xl={6}><MetricCard label="Упавшие / сломанные" value={metrics.counts.failed + metrics.counts.broken} note={`${metrics.counts.failed} упало · ${metrics.counts.broken} сломано`} color="var(--failed)" /></Col>
         <Col xs={24} sm={12} xl={6}>
           <MetricCard
             label="Wall-clock"
@@ -95,7 +95,7 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
             label="Повторы"
             value={metrics.retries}
             note={metrics.retryRows.length ? `${metrics.retryRows.length} тестов с повторами` : 'каждый тест запущен один раз'}
-            color={metrics.retries ? '#fbbf24' : undefined}
+            color={metrics.retries ? 'var(--broken)' : undefined}
           />
         </Col>
         <Col xs={24} sm={12} xl={6}>
@@ -103,7 +103,7 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
             label="Пропущено"
             value={metrics.counts.skipped}
             note={metrics.skippedShare == null ? 'нет прогнанных тестов' : `${metrics.skippedShare}% прогнанных`}
-            color={metrics.counts.skipped ? '#fbbf24' : undefined}
+            color={metrics.counts.skipped ? 'var(--broken)' : undefined}
           />
         </Col>
       </Row>

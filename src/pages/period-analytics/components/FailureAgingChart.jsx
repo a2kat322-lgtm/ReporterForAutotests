@@ -13,7 +13,7 @@ export default function FailureAgingChart({ aging }) {
       extra={<Text type="secondary">MTTR {formatDuration(aging.mttrMedianMs)} · n={aging.mttrCount}</Text>}
     >
       {aging.totalCurrentFailures ? (
-        <ColumnChart rows={data} labelKey="label" valueKey="count" color="#fb7185" height={280} />
+        <ColumnChart rows={data} labelKey="label" valueKey="count" color="var(--chart-failed)" height={280} />
       ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет текущих падений" />}
     </Card>
   )

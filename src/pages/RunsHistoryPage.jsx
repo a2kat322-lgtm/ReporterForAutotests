@@ -12,10 +12,10 @@ const cardBody = { padding: 0 }
 
 const statusOrder = ['passed', 'failed', 'broken', 'skipped']
 const statusColors = {
-  passed: '#4ade80',
-  failed: '#fb7185',
-  broken: '#fbbf24',
-  skipped: '#818596',
+  passed: 'var(--chart-passed)',
+  failed: 'var(--chart-failed)',
+  broken: 'var(--chart-broken)',
+  skipped: 'var(--chart-skipped)',
 }
 const statusLabels = {
   passed: 'passed',
@@ -36,7 +36,14 @@ function LaunchStatusBadges({ counts, total }) {
         .filter((status) => counts[status] > 0)
         .map((status) => (
           <Tooltip key={status} title={`${counts[status]} ${statusLabels[status]}`}>
-            <span className="suite-status-badge" style={{ backgroundColor: statusColors[status] }} data-status={status}>
+            <span
+                      className="suite-status-badge"
+                      style={{
+                        backgroundColor: statusColors[status],
+                        color: status === 'no_run' ? 'var(--text-on-action)' : 'var(--ink-on-bright)',
+                      }}
+                      data-status={status}
+                    >
               {counts[status]}
             </span>
           </Tooltip>

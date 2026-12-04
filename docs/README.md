@@ -22,6 +22,7 @@
 | [10-deployment.md](10-deployment.md) | Развёртывание на удалённом сервере: Nginx, systemd, TLS, бэкапы |
 | [11-analytics.md](11-analytics.md) | Аналитика: что уже есть, каталог метрик по периоду и отчёту, ориентир на Allure, API и дорожная карта |
 | [12-client-integration.md](12-client-integration.md) | Подключение тестового проекта: JUnit 4/5 и TestNG, оба канала отправки (форма + архив allure-results) |
+| [14-design-system.md](14-design-system.md) | Дизайн-система: токены цвета, поверхности, текст, действия, радиусы, тени, состояния |
 
 ## Технологический стек
 
@@ -39,6 +40,7 @@
 │   ├── pages/              # экраны: периоды, отчёты, отчёт, аналитика
 │   ├── components/         # UI-компоненты и модальные окна
 │   ├── services/           # dataService.js — единственная точка обращения к API
+│   ├── theme/              # tokens.js — токены Ant Design (зеркало CSS-переменных)
 │   ├── utils/              # форматирование и утилиты представления
 │   └── styles.css          # CSS-переменные тем и стили Ant Design
 ├── api/                    # NestJS API

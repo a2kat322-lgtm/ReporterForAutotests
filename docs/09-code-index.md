@@ -30,9 +30,10 @@
 | Файл | Строк | Роль | Экспорты / ключевые сущности |
 | --- | ---: | --- | --- |
 | `main.jsx` | 5 | точка входа React | монтирует `<App />` в `#root`, `StrictMode` |
-| `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
+| `App.jsx` | 97 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
-| `styles.css` | 540 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
+| `styles.css` | 680 | темы и стили | primitive-шкалы и семантические токены `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
+| `theme/tokens.js` | 144 | токены Ant Design | `darkTokens`, `lightTokens` — зеркало семантических CSS-переменных для `ConfigProvider` |
 | `services/dataService.js` | 244 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getReportSchedule`, `upsertReportSchedule`, `deleteReportSchedule`, `runReportScheduleNow`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `updateResultsFeedback`, `getAutomatedTests`, `createAutomatedTest`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults` |
 | `utils/format.js` | 127 | форматирование | `formatDate`, `formatDateOnly`, `dateOnly`, `timeOfDay`, `formatBoundary`, `boundaryMoment`, `boundaryValue`, `boundaryApiValue`, `formatZonedDateTime`, `todayInZone`, `formatDuration`, `formatBytes`, `formatCount` |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |

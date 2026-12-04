@@ -18,7 +18,7 @@ export default function SettingsPage({ workspaces = [], workspaceId }) {
 
       <Card
         className="settings-card"
-        title={<Space size={8}>Отчёт <Tag color="purple">Бета</Tag></Space>}
+        title={<Space size={8}>Отчёт <Tag className="tag-brand">Бета</Tag></Space>}
       >
         <div className="settings-row">
           <div className="settings-row-copy">

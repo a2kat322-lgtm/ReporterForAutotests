@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'api/**', '.codegraph/**', '.dsh-code-index/**', 'node-compile-cache/**'],
+    ignores: ['dist/**', 'node_modules/**', 'api/**', '.codegraph/**', '.dsh-code-index/**', 'node-compile-cache/**', '.tmp-build/**'],
   },
   js.configs.recommended,
   reactHooks.configs['recommended-latest'],

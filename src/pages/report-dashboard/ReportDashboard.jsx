@@ -29,13 +29,13 @@ export default function ReportDashboard({ data, period, report, navigate }) {
 
     <Row gutter={[12, 12]} className="analytics-metrics">
       <Col xs={24} sm={12} xl={6}><MetricCard label="Всего тест-кейсов" value={metrics.total} note={`${metrics.suites.length} наборов`} /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Процент прохождения" value={showRate(metrics.passRate)} note={`${metrics.passed} из ${metrics.total}`} color="#4ade80" /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Эффективный pass rate" value={showRate(metrics.effectivePassRate)} note={`${metrics.passed} из ${metrics.executed} прогнанных`} color="#4ade80" /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Покрытие" value={showRate(metrics.coverage)} note={`${metrics.executed} из ${metrics.total} каталога`} color="#a78bfa" /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Упавшие / сломанные" value={metrics.counts.failed + metrics.counts.broken} note={`${metrics.counts.failed} упало · ${metrics.counts.broken} сломано`} color="#fb7185" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Процент прохождения" value={showRate(metrics.passRate)} note={`${metrics.passed} из ${metrics.total}`} color="var(--success)" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Эффективный pass rate" value={showRate(metrics.effectivePassRate)} note={`${metrics.passed} из ${metrics.executed} прогнанных`} color="var(--success)" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Покрытие" value={showRate(metrics.coverage)} note={`${metrics.executed} из ${metrics.total} каталога`} color="var(--link)" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Упавшие / сломанные" value={metrics.counts.failed + metrics.counts.broken} note={`${metrics.counts.failed} упало · ${metrics.counts.broken} сломано`} color="var(--failed)" /></Col>
       <Col xs={24} sm={12} xl={6}><MetricCard label="p90 времени" value={formatDuration(metrics.p90)} note={`p50 ${formatDuration(metrics.p50)} · всего ${formatDuration(metrics.duration)}`} /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Флаки" value={metrics.flakyTests.length} note="меняли статус в окне" color="#fbbf24" /></Col>
-      <Col xs={24} sm={12} xl={6}><MetricCard label="Stale green" value={metrics.staleGreenTests.length} note="последний запуск упал" color="#fb7185" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Флаки" value={metrics.flakyTests.length} note="меняли статус в окне" color="var(--broken)" /></Col>
+      <Col xs={24} sm={12} xl={6}><MetricCard label="Stale green" value={metrics.staleGreenTests.length} note="последний запуск упал" color="var(--failed)" /></Col>
     </Row>
 
     <AnalysisSection metrics={metrics} />

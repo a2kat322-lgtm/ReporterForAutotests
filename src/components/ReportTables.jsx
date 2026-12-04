@@ -12,11 +12,11 @@ const suiteFallback = 'Без набора'
 const statusOrder = ['passed', 'failed', 'broken', 'skipped', 'no_run']
 
 const suiteStatusColors = {
-  passed: '#4ade80',
-  failed: '#fb7185',
-  broken: '#fbbf24',
-  skipped: '#818596',
-  no_run: '#3a3d4d',
+  passed: 'var(--chart-passed)',
+  failed: 'var(--chart-failed)',
+  broken: 'var(--chart-broken)',
+  skipped: 'var(--chart-skipped)',
+  no_run: 'var(--chart-no-run)',
 }
 
 function SuiteStatusBadges({ tests }) {
@@ -28,7 +28,14 @@ function SuiteStatusBadges({ tests }) {
         .filter((status) => counts.has(status))
         .map((status) => (
           <Tooltip key={status} title={countLabel(counts.get(status), statusLabel(status))}>
-            <span className="suite-status-badge" style={{ backgroundColor: suiteStatusColors[status] }} data-status={status}>
+            <span
+              className="suite-status-badge"
+              style={{
+                backgroundColor: suiteStatusColors[status],
+                color: status === 'no_run' ? 'var(--text-on-action)' : 'var(--ink-on-bright)',
+              }}
+              data-status={status}
+            >
               {counts.get(status)}
             </span>
           </Tooltip>

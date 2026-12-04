@@ -8,10 +8,10 @@ import { formatDate, formatDuration } from '../utils/format'
 const { Text, Title } = Typography
 
 const stepDotColors = {
-  passed: '#4ade80',
-  failed: '#fb7185',
-  broken: '#fbbf24',
-  skipped: '#818596',
+  passed: 'var(--chart-passed)',
+  failed: 'var(--chart-failed)',
+  broken: 'var(--chart-broken)',
+  skipped: 'var(--chart-skipped)',
 }
 
 const imageKeyPattern = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
