@@ -12,7 +12,7 @@
 
 | Канал | Эндпоинт | Когда вызывается | Что даёт |
 | --- | --- | --- | --- |
-| **Форма** | `POST /api/results` | после каждого теста | строка запуска в отчёте в тот же момент: путь, статус, владелец, время, теги, сообщение |
+| **Форма** | `POST /api/results` (один тест), `POST /api/results/batch` (пачка) | сразу после теста или пачкой при `reporter.batch` > 1 | строка запуска в отчёте: путь, статус, владелец, время, теги, сообщение |
 | **Архив** | `POST /api/allure/import` | один раз за JVM — на выходе, после плана / класса / suite и ретраев | шаги, вложения (скриншоты), параметры, ссылки, `statusDetails` (стектрейс) |
 
 Каналы независимы:
@@ -20,6 +20,16 @@
 - только форма — быстрые статусы, но без детализации;
 - только архив — полная карточка, но строки появляются после конца прогона;
 - оба — статус приходит мгновенно формой, детализация доливается архивом.
+
+**Архив можно отключить.** `-Dreporter.allure=false` — клиент не планирует и не отправляет
+`POST /api/allure/import`; работает только канал «форма». В отчёте будут путь, статус, владелец,
+время, теги и сообщение об ошибке, но без шагов, вложений и параметров.
+
+**Пакетная отправка.** По умолчанию форма уходит на каждый тест. Если задать
+`-Dreporter.batch=25`, `ReporterClient` копит запуски и отправляет их одним JSON-запросом на
+`POST /api/results/batch`, когда набралось 25; остаток уходит в конце плана/класса/suite и в
+shutdown hook — до импорта архива. Статусы в отчёте появляются с задержкой до отправки пачки;
+моментальный статус каждого теста требует `reporter.batch=1`.
 
 **Как они склеиваются.** Импорт архива не создаёт вторую строку, если запуск уже отправлен формой:
 совпадение `path` + `circuit` + `startDate` ±10 с (это одно и то же выполнение теста) — импорт
@@ -39,9 +49,14 @@
 | Компонент | Что нужно |
 | --- | --- |
 | Java | 11+ (код использует `Files`, `Instant`, `isBlank`) |
-| HTTP-клиент | OkHttp 3.12+ или 4.x (в коде — API 3.x: `MediaType.parse`, `RequestBody.create(MediaType, byte[])`; в OkHttp 5 API изменился) |
+| HTTP-клиент | REST Assured 5.4+ (scope `test`); в коде — `given()` и `SSLConfig.sslConfig().relaxedHTTPSValidation()`, чтобы самоподписанные сертификаты HTTPS стендов не ломали отправку |
 | Allure | адаптер своего фреймворка: `allure-junit5` / `allure-junit4` / `allure-testng` |
 | JUnit 5 | `junit-jupiter` + `junit-platform-launcher` (для `TestExecutionListener`, scope `test`) |
+
+**HTTPS стендов.** `ReporterClient` настраивает REST Assured с `relaxedHTTPSValidation()` — цепочка
+сертификата и hostname не проверяются, поэтому самоподписанный сертификат тестового стенда не
+ломает отправку. Это допустимо только для тестовых контуров: для API с валидным сертификатом
+конфиг можно убрать, оставив обычную проверку HTTPS.
 
 Java-пакеты в примерах: только один общий (`com.example.reporting`), плюс `junit4`, `junit5`, `testng`
 под пакетом `com.example.reporting.*`. Скопируйте классы в `src/test/java`, имена пакетов можно
@@ -55,6 +70,8 @@ Java-пакеты в примерах: только один общий (`com.ex
 | `reporter.project` | `cwi` | `projectName` / workspace; то же значение, что в существующем `ResultWriter` |
 | `reporter.environment` | `DSO` | окружение: уходит в `circuit` формы и в `environment` импорта; сравнивается с `Period.environment` без учёта регистра |
 | `reporter.launch` | случайный UUID на JVM | `launchId` прогона: передавайте номер CI-сборки, чтобы один прогон группировался в один `launchId` |
+| `reporter.batch` | `1` | размер пачки для формы: `1` — запрос на каждый тест, `N > 1` — один `POST /api/results/batch` на N запусков (хвост уходит на выходе JVM) |
+| `reporter.allure` | `true` | отправлять ли ZIP `allure-results` в `POST /api/allure/import`; `false` — только статусы формы, без шагов и вложений |
 | `reporter.origin` | `ci` при `CI`, иначе `local` | источник прогона в «Истории запусков» (`ci`/`local`); в CI задайте `ci` явно |
 | `reporter.timezone` | `Europe/Moscow` | только для форматирования дат в форме (с offset, см. ниже) |
 
@@ -85,21 +102,23 @@ Java-пакеты в примерах: только один общий (`com.ex
 
 ## 3. Общий клиент `ReporterClient`
 
-Один класс на все фреймворки: форма на тест, zip и импорт на прогон, повторная отправка уже
-ушедших файлов отсекается (`UPLOADED`), отправка сериализована (`LOCK`) — безопасно при параллельных
-тестах и нескольких suite в одном JVM. Архив планируется один раз за JVM
-(`scheduleAllureArchive`) и уходит в shutdown hook — после ретраев Surefire и записи всех
-файлов Allure, поэтому один прогон даёт один `POST /api/allure/import`.
+Один класс на все фреймворки: форма на тест или пачкой (`reporter.batch`), zip и импорт на прогон,
+повторная отправка уже ушедших файлов отсекается (`UPLOADED`), отправка сериализована (`PENDING`
+для формы, `LOCK` для архива) — безопасно при параллельных тестах и нескольких suite в одном JVM.
+При `reporter.batch > 1` запуски копятся в `PENDING`, хвост отправляет `flushRuns()` — его вызывают
+адаптеры в конце плана/класса и shutdown hook. Архив планируется один раз за JVM
+(`scheduleAllureArchive`) и уходит в тот же shutdown hook — после ретраев Surefire и записи всех
+файлов Allure, поэтому один прогон даёт один `POST /api/allure/import`; пачка формы отправляется
+перед архивом. При `reporter.allure=false` архив не планируется — остаётся только форма.
 
 ```java
 package com.example.reporting;
 
-import okhttp3.FormBody;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import io.restassured.RestAssured;
+import io.restassured.config.RestAssuredConfig;
+import io.restassured.config.SSLConfig;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -119,13 +138,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Клиент Reporter API: POST /api/results (один тест) и
- * POST /api/allure/import (один zip архива allure-results на прогон).
+ * Клиент Reporter API: POST /api/results (один тест), POST /api/results/batch
+ * (пачка при reporter.batch > 1) и POST /api/allure/import (один zip архива
+ * allure-results на прогон).
  */
 public final class ReporterClient {
 
@@ -141,49 +163,215 @@ public final class ReporterClient {
     /** ISO 8601 с offset — сервер хранит TIMESTAMPTZ, импорт матчится по точному времени. */
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
-    private static final MediaType ZIP = MediaType.parse("application/zip");
-    private static final OkHttpClient CLIENT = new OkHttpClient();
+    private static final Pattern REJECTED = Pattern.compile("\"rejected\"\\s*:\\s*(\\d+)");
+
+    /**
+     * Стенды часто отдают самоподписанный сертификат. relaxedHTTPSValidation
+     * отключает проверку цепочки и hostname для HTTPS; для продакшена конфиг
+     * нужно убрать.
+     */
+    private static final RestAssuredConfig CONFIG = RestAssuredConfig.newConfig()
+            .sslConfig(SSLConfig.sslConfig().relaxedHTTPSValidation());
+
+    /** -Dreporter.allure=false — не отправлять архив allure-results, только статусы формы. */
+    private static final boolean ALLURE_ENABLED =
+            Boolean.parseBoolean(System.getProperty("reporter.allure", "true"));
+
+    /**
+     * -Dreporter.batch=N: накопить N запусков и отправить их одним
+     * POST /api/results/batch. 1 (по умолчанию) — запрос на каждый тест.
+     */
+    private static final int BATCH_SIZE = batchSize();
 
     private static final Set<String> UPLOADED = ConcurrentHashMap.newKeySet();
     private static final AtomicBoolean UPLOAD_SCHEDULED = new AtomicBoolean();
+    private static final AtomicBoolean SHUTDOWN_HOOK = new AtomicBoolean();
     private static final Object LOCK = new Object();
+    /** Запуски, ожидающие пакетной отправки; доступ — под PENDING. */
+    private static final List<RunData> PENDING = new ArrayList<>();
+    /** Старт прогона для архива; читается shutdown hook после UPLOAD_SCHEDULED. */
+    private static volatile long archiveSinceMillis;
+
+    static {
+        if (!ALLURE_ENABLED) {
+            System.out.println("[reporter] allure-архив отключён (reporter.allure=false)");
+        }
+    }
 
     private ReporterClient() {
     }
 
-    /** Один завершённый запуск → одна строка в отчёте. */
+    /** Один завершённый запуск → одна строка в отчёте (или в пачке при reporter.batch > 1). */
     public static boolean postRun(RunData run) {
-        FormBody.Builder form = new FormBody.Builder()
-                .add("projectName", PROJECT_NAME)
-                .add("path", run.path)
-                .add("suiteName", orEmpty(run.suiteName))
-                .add("caseName", orEmpty(run.caseName))
-                .add("status", run.status)
-                .add("owner", orEmpty(run.owner))
-                .add("circuit", ENVIRONMENT)
-                .add("message", orEmpty(run.message))
-                .add("startDate", format(run.start))
-                .add("endDate", format(run.end != null ? run.end : run.start));
+        if (BATCH_SIZE <= 1) {
+            return postSingle(run);
+        }
+        ensureShutdownHook();
+        synchronized (PENDING) {
+            PENDING.add(run);
+            if (PENDING.size() < BATCH_SIZE) {
+                return true;
+            }
+            return postBatch(drainPending());
+        }
+    }
+
+    /**
+     * Отправляет накопленные запуски. Вызывается в конце плана/suite и из
+     * shutdown hook — до импорта архива, чтобы тот дополнил уже отправленные
+     * строки, а не создал дубли.
+     */
+    public static boolean flushRuns() {
+        synchronized (PENDING) {
+            if (PENDING.isEmpty()) {
+                return true;
+            }
+            return postBatch(drainPending());
+        }
+    }
+
+    private static RequestSpecification request() {
+        return RestAssured.given().config(CONFIG);
+    }
+
+    private static boolean isSuccessful(Response response) {
+        int status = response.statusCode();
+        return status >= 200 && status < 300;
+    }
+
+    /** Тело формы; повторяющийся ключ «tag» сохраняется. */
+    private static String form(RunData run) {
+        StringBuilder form = new StringBuilder()
+                .append("projectName=").append(encode(PROJECT_NAME))
+                .append("&path=").append(encode(run.path))
+                .append("&suiteName=").append(encode(orEmpty(run.suiteName)))
+                .append("&caseName=").append(encode(orEmpty(run.caseName)))
+                .append("&status=").append(encode(run.status))
+                .append("&owner=").append(encode(orEmpty(run.owner)))
+                .append("&circuit=").append(encode(ENVIRONMENT))
+                .append("&message=").append(encode(orEmpty(run.message)))
+                .append("&startDate=").append(encode(format(run.start)))
+                .append("&endDate=").append(encode(format(run.end != null ? run.end : run.start)));
 
         for (String tag : run.tags) {
-            form.add("tag", tag);
+            form.append("&tag=").append(encode(tag));
         }
+        return form.toString();
+    }
 
-        Request request = new Request.Builder()
-                .url(API_URL + "/api/results")
-                .post(form.build())
-                .build();
+    /** Форма контракта «один тест» (reporter.batch=1). */
+    private static boolean postSingle(RunData run) {
+        try {
+            Response response = request()
+                    .contentType("application/x-www-form-urlencoded")
+                    .body(form(run))
+                    .post(API_URL + "/api/results");
 
-        try (Response response = CLIENT.newCall(request).execute()) {
-            String body = response.body() != null ? response.body().string() : "";
-            if (!response.isSuccessful()) {
-                System.err.println("[reporter] POST /api/results failed: HTTP " + response.code() + " " + body);
+            boolean ok = isSuccessful(response);
+            if (!ok) {
+                System.err.println("[reporter] POST /api/results failed: HTTP "
+                        + response.statusCode() + " " + response.asString());
             }
-            return response.isSuccessful();
-        } catch (IOException e) {
+            return ok;
+        } catch (RuntimeException e) {
             System.err.println("[reporter] POST /api/results failed: " + e);
             return false;
         }
+    }
+
+    /** Один POST /api/results/batch на всю пачку. */
+    private static boolean postBatch(List<RunData> runs) {
+        try {
+            Response response = request()
+                    .contentType("application/json")
+                    .body(json(runs))
+                    .post(API_URL + "/api/results/batch");
+
+            String body = response.asString();
+            if (!isSuccessful(response)) {
+                System.err.println("[reporter] POST /api/results/batch failed: HTTP "
+                        + response.statusCode() + " " + body);
+                return false;
+            }
+            int rejected = rejectedCount(body);
+            if (rejected > 0) {
+                int errorsAt = body.indexOf("\"errors\"");
+                String details = errorsAt >= 0 ? body.substring(errorsAt) : body;
+                System.err.println("[reporter] POST /api/results/batch: rejected "
+                        + rejected + " of " + runs.size() + " runs: " + details);
+            }
+            return true;
+        } catch (RuntimeException e) {
+            System.err.println("[reporter] POST /api/results/batch failed: " + e);
+            return false;
+        }
+    }
+
+    private static int rejectedCount(String body) {
+        Matcher matcher = REJECTED.matcher(body);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
+    }
+
+    /** JSON пишется вручную: в клиенте нет Jackson, а поля контракта плоские. */
+    private static String json(List<RunData> runs) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < runs.size(); i++) {
+            RunData run = runs.get(i);
+            if (i > 0) {
+                out.append(',');
+            }
+            out.append("{\"projectName\":\"").append(esc(PROJECT_NAME)).append('"')
+                    .append(",\"path\":\"").append(esc(run.path)).append('"')
+                    .append(",\"suiteName\":\"").append(esc(orEmpty(run.suiteName))).append('"')
+                    .append(",\"caseName\":\"").append(esc(orEmpty(run.caseName))).append('"')
+                    .append(",\"status\":\"").append(esc(run.status)).append('"')
+                    .append(",\"owner\":\"").append(esc(orEmpty(run.owner))).append('"')
+                    .append(",\"circuit\":\"").append(esc(ENVIRONMENT)).append('"')
+                    .append(",\"message\":\"").append(esc(orEmpty(run.message))).append('"')
+                    .append(",\"startDate\":\"").append(format(run.start)).append('"')
+                    .append(",\"endDate\":\"").append(format(run.end != null ? run.end : run.start)).append('"')
+                    .append(",\"tags\":[");
+            int tagIndex = 0;
+            for (String tag : run.tags) {
+                if (tagIndex++ > 0) {
+                    out.append(',');
+                }
+                out.append('"').append(esc(tag)).append('"');
+            }
+            out.append("]}");
+        }
+        return out.append(']').toString();
+    }
+
+    private static String esc(String value) {
+        StringBuilder out = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"':
+                    out.append("\\\"");
+                    break;
+                case '\\':
+                    out.append("\\\\");
+                    break;
+                case '\n':
+                    out.append("\\n");
+                    break;
+                case '\r':
+                    out.append("\\r");
+                    break;
+                case '\t':
+                    out.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+            }
+        }
+        return out.toString();
     }
 
     /**
@@ -191,11 +379,50 @@ public final class ReporterClient {
      * Surefire с rerunFailingTestsCount завершает план несколько раз, а @AfterClass
      * срабатывает в каждом классе: без флага архив ушёл бы повторно.
      * Пока JVM жива, Allure дописывает файлы — они тоже попадут в этот архив.
+     *
+     * В режиме reporter.batch > 1 тот же хук сначала отправляет остаток пачки
+     * формы, затем архив: импорт ищет уже созданные строки по path + circuit +
+     * время, и обратный порядок дал бы дубли.
      */
     public static void scheduleAllureArchive(long sinceMillis) {
+        if (!ALLURE_ENABLED) {
+            return;
+        }
         if (UPLOAD_SCHEDULED.compareAndSet(false, true)) {
-            Runtime.getRuntime().addShutdownHook(
-                    new Thread(() -> uploadAllureArchive(sinceMillis), "allure-results-upload"));
+            archiveSinceMillis = sinceMillis;
+            ensureShutdownHook();
+        }
+    }
+
+    /** Один хук на JVM — форма и архив не могут выполняться параллельно. */
+    private static void ensureShutdownHook() {
+        if (!SHUTDOWN_HOOK.compareAndSet(false, true)) {
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            flushRuns();
+            if (UPLOAD_SCHEDULED.get()) {
+                uploadAllureArchive(archiveSinceMillis);
+            }
+        }, "reporter-shutdown"));
+    }
+
+    /** Должен вызываться под PENDING. */
+    private static List<RunData> drainPending() {
+        List<RunData> batch = new ArrayList<>(PENDING);
+        PENDING.clear();
+        return batch;
+    }
+
+    private static int batchSize() {
+        String configured = System.getProperty("reporter.batch");
+        if (configured == null || configured.isBlank()) {
+            return 1;
+        }
+        try {
+            return Math.max(1, Integer.parseInt(configured.trim()));
+        } catch (NumberFormatException e) {
+            return 1;
         }
     }
 
@@ -204,6 +431,9 @@ public final class ReporterClient {
      * sinceMillis — начало прогона: файлы прошлых прогонов в переиспользуемой папке игнорируются.
      */
     public static boolean uploadAllureArchive(long sinceMillis) {
+        if (!ALLURE_ENABLED) {
+            return false;
+        }
         Path dir = resolveResultsDir();
         if (!Files.isDirectory(dir)) {
             System.err.println("[reporter] allure-results не найдены: " + dir);
@@ -225,23 +455,24 @@ public final class ReporterClient {
                         + "&launchId=" + encode(LAUNCH_ID)
                         + "&origin=" + encode(ORIGIN);
 
-                Request request = new Request.Builder()
-                        .url(url)
-                        .post(RequestBody.create(ZIP, archive))
-                        .build();
+                Response response = request()
+                        .contentType("application/zip")
+                        .body(archive)
+                        .post(url);
 
-                try (Response response = CLIENT.newCall(request).execute()) {
-                    String body = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful()) {
-                        System.err.println("[reporter] POST /api/allure/import failed: HTTP "
-                                + response.code() + " " + body);
-                        return false;
-                    }
-                    files.forEach(file -> UPLOADED.add(file.toAbsolutePath().toString()));
-                    System.out.println("[reporter] POST /api/allure/import: " + body);
-                    return true;
+                String body = response.asString();
+                if (!isSuccessful(response)) {
+                    System.err.println("[reporter] POST /api/allure/import failed: HTTP "
+                            + response.statusCode() + " " + body);
+                    return false;
                 }
+                files.forEach(file -> UPLOADED.add(file.toAbsolutePath().toString()));
+                System.out.println("[reporter] POST /api/allure/import: " + body);
+                return true;
             } catch (IOException e) {
+                System.err.println("[reporter] POST /api/allure/import failed: " + e);
+                return false;
+            } catch (RuntimeException e) {
                 System.err.println("[reporter] POST /api/allure/import failed: " + e);
                 return false;
             }
@@ -365,9 +596,9 @@ public final class ReporterClient {
     <scope>test</scope>
 </dependency>
 <dependency>
-    <groupId>com.squareup.okhttp3</groupId>
-    <artifactId>okhttp</artifactId>
-    <version>4.12.0</version> <!-- или 3.14.x -->
+    <groupId>io.rest-assured</groupId>
+    <artifactId>rest-assured</artifactId>
+    <version>5.4.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -512,15 +743,17 @@ public class AllureResultsUploader implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
+        // При reporter.batch > 1 пачка формы уходит до импорта архива.
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(RUN_STARTED_AT);
     }
 }
 ```
 
-`testPlanExecutionFinished` не отправляет архив сам, а только планирует отправку: Surefire с
-`rerunFailingTestsCount` завершает план несколько раз, и прямой вызов дал бы несколько импортов
-одного прогона. `scheduleAllureArchive` ставит один shutdown hook на JVM — он и делает единственный
-`POST` после последнего плана и последнего ретрая.
+`testPlanExecutionFinished` не отправляет архив сам, а только отправляет остаток пачки формы и
+планирует импорт: Surefire с `rerunFailingTestsCount` завершает план несколько раз, и прямой вызов
+дал бы несколько импортов одного прогона. `scheduleAllureArchive` ставит один shutdown hook на
+JVM — он и делает единственный `POST` после последнего плана и последнего ретрая.
 
 Регистрация — только ServiceLoader (аннотации для `TestExecutionListener` нет):
 
@@ -536,8 +769,8 @@ com.example.reporting.junit5.AllureResultsUploader
 - класс — одна отправка после последнего метода класса;
 - пакет/конфигурация — одна отправка при завершении JVM: после всех тестов и всех ретраев
   Surefire, а не после первого плана;
-- если JVM убили (`SIGKILL`), хук не отработает — статусы к этому моменту уже отправлены формой,
-  потеряется только детализация архива.
+- если JVM убили (`SIGKILL`), хук не отработает: при `reporter.batch > 1` потеряется неотправленный
+  хвост пачки, а вместе с ним — детализация архива; при `reporter.batch=1` статусы уже отправлены.
 
 ## 5. JUnit 4
 
@@ -560,14 +793,14 @@ JUnit 4 не даёт хука «конец прогона»: подключае
     <scope>test</scope>
 </dependency>
 <dependency>
-    <groupId>com.squareup.okhttp3</groupId>
-    <artifactId>okhttp</artifactId>
-    <version>4.12.0</version>
+    <groupId>io.rest-assured</groupId>
+    <artifactId>rest-assured</artifactId>
+    <version>5.4.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-### 5.2. `ResultWriter` — форма на тест + архив в конце
+### 5.2. `ResultWriter` — форма (на тест или пачкой) + архив в конце
 
 ```java
 package com.example.reporting.junit4;
@@ -650,6 +883,7 @@ public class ResultWriter extends RunListener {
     @Override
     public void testRunFinished(Result result) {
         // Все *-result.json уже на диске: архив уйдёт на выходе JVM, один раз за прогон.
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(startedAt);
     }
 
@@ -737,7 +971,8 @@ import org.junit.runners.model.InitializationError;
 
 /**
  * Обычный BlockJUnit4ClassRunner + два RunListener:
- * Allure (пишет allure-results) и ResultWriter (форма + планирование архива в testRunFinished).
+ * Allure (пишет allure-results) и ResultWriter (форма, flush пачки и планирование
+ * архива в testRunFinished).
  */
 public class ReportingRunner extends BlockJUnit4ClassRunner {
 
@@ -880,6 +1115,7 @@ public abstract class BaseTest {
 
     @AfterClass
     public static void reporterClassFinished() {
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(classStartedAt);
     }
 
@@ -913,9 +1149,9 @@ JUnit 4 при такой схеме требуют аккуратности: `c
     <scope>test</scope>
 </dependency>
 <dependency>
-    <groupId>com.squareup.okhttp3</groupId>
-    <artifactId>okhttp</artifactId>
-    <version>4.12.0</version>
+    <groupId>io.rest-assured</groupId>
+    <artifactId>rest-assured</artifactId>
+    <version>5.4.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -1048,6 +1284,7 @@ public class AllureResultsUploader implements ISuiteListener {
 
     @Override
     public void onFinish(ISuite suite) {
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(suiteStartedAt(suite));
     }
 
@@ -1066,8 +1303,8 @@ public class AllureResultsUploader implements ISuiteListener {
 }
 ```
 
-`onFinish` только планирует отправку: при нескольких `<suite>` в XML хук всё равно один, и на сервер
-уходит один архив со всеми свежими файлами.
+`onFinish` отправляет остаток пачки формы и планирует импорт: при нескольких `<suite>` в XML хук
+всё равно один, и на сервер уходит один архив со всеми свежими файлами.
 
 ### 6.4. Регистрация
 
@@ -1117,12 +1354,15 @@ IDE создаёт один синтетический suite: `onFinish(ISuite)`
 
 ## 7. Сводная таблица
 
-| Фреймворк | Форма (на тест) | Архив (на прогон) | Регистрация |
+| Фреймворк | Форма (на тест или пачкой) | Архив (на прогон) | Регистрация |
 | --- | --- | --- | --- |
 | JUnit 5 | `ResultWriter` (extension) | `AllureResultsUploader` (`TestExecutionListener`) → `scheduleAllureArchive` | `@ExtendWith` / autodetection + `META-INF/services` |
 | JUnit 4 | `ResultWriter` (`RunListener`) | там же: `testRunFinished` → `scheduleAllureArchive` | `@RunWith(ReportingRunner.class)` |
 | JUnit 4 (если `@RunWith` занят) | `ReporterRule` (`TestRule`) | `@AfterClass` в базовом классе → `scheduleAllureArchive` | `@Rule` + `@AfterClass` |
 | TestNG | `ResultWriter` (`ITestListener`) | `AllureResultsUploader` (`ISuiteListener`) → `scheduleAllureArchive` | `testng.xml` / `@Listeners` / ServiceLoader |
+
+Во всех вариантах архив можно отключить (`-Dreporter.allure=false`): форма продолжит работать,
+а строки `POST /api/allure/import` в логе не будет.
 
 ## 8. Настройка CI
 
@@ -1133,6 +1373,8 @@ Maven Surefire:
     <reporter.api>http://reporter.internal:3001</reporter.api>
     <reporter.environment>dso</reporter.environment>
     <reporter.project>cwi</reporter.project>
+    <reporter.batch>25</reporter.batch>
+    <reporter.allure>true</reporter.allure>
 </properties>
 
 <plugin>
@@ -1144,6 +1386,8 @@ Maven Surefire:
             <reporter.environment>${reporter.environment}</reporter.environment>
             <reporter.project>${reporter.project}</reporter.project>
             <reporter.launch>${env.BUILD_NUMBER}</reporter.launch>
+            <reporter.batch>${reporter.batch}</reporter.batch>
+            <reporter.allure>${reporter.allure}</reporter.allure>
             <reporter.origin>ci</reporter.origin>
         </systemPropertyVariables>
     </configuration>
@@ -1158,6 +1402,8 @@ test {
     systemProperty 'reporter.environment', 'dso'
     systemProperty 'reporter.project', 'cwi'
     systemProperty 'reporter.launch', System.getenv('BUILD_NUMBER') ?: System.currentTimeMillis()
+    systemProperty 'reporter.batch', System.getenv('REPORTER_BATCH') ?: '25'
+    systemProperty 'reporter.allure', System.getenv('REPORTER_ALLURE') ?: 'true'
     systemProperty 'reporter.origin', 'ci'
     // каталог Allure, если он нестандартный:
     systemProperty 'allure.results.directory', "$buildDir/allure-results"
@@ -1166,7 +1412,8 @@ test {
 
 Запуск из IDEA («зелёная стрелка») работает без настройки: значения по умолчанию указывают на
 `http://localhost:3001`, проект `cwi`, окружение `DSO`. Для другого сервера — VM options в
-конфигурации запуска.
+конфигурации запуска. Если архив не нужен, задайте `-Dreporter.allure=false` — отправка статусов
+формой от этого не меняется.
 
 Чтобы история запусков отличала CI/CD от локальных прогонов, передавайте при загрузке архива
 `origin=ci` (в Maven/Gradle это можно добавить к URL рядом с `launchId`). При загрузке архива из
@@ -1187,6 +1434,11 @@ curl -X POST http://localhost:3001/api/results \
   --data-urlencode "startDate=2026-11-02T10:00:00+03:00" \
   --data-urlencode "endDate=2026-11-02T10:00:02+03:00" \
   --data-urlencode "circuit=dso"
+
+# форма: пачка запусков
+curl -X POST http://localhost:3001/api/results/batch \
+  -H "Content-Type: application/json" \
+  -d '[{"projectName":"cwi","path":"com.example.SmokeTest#login","status":"passed","startDate":"2026-11-02T10:00:00+03:00","circuit":"dso"},{"projectName":"cwi","path":"com.example.SmokeTest#logout","status":"failed","startDate":"2026-11-02T10:00:03+03:00","circuit":"dso","message":"expected: <200> but was: <500>"}]'
 
 # архив
 cd target/allure-results && zip -r ../allure-results.zip . && cd ../..
@@ -1211,19 +1463,23 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 | `400 Archive is too large` | больше 512 МиБ (`ALLURE_IMPORT_MAX_BYTES`) |
 | `429` на импорте | троттлинг 2 запроса/10 с — не шлите архив на каждый тест |
 | `warnings: ["...status differs..."]` | статус формы и Allure расходятся: остаётся статус формы, это нормально |
+| `POST /api/results/batch` вернул `rejected > 0` | часть запусков не прошла валидацию и перечислена в `errors`; валидные сохранены. В логе — `[reporter] POST /api/results/batch: rejected N of M runs` |
 | Запуски не видны в отчёте периода | `environment` ≠ `Period.environment`; путь не в каталоге (для канала формы — откройте «Каталог тестов», запуск должен попадать в окно периода) |
 | Дубли строк вместо `enriched` | `startDate` формы без offset или сдвиг > 10 с; проверьте формат `+03:00` |
 | `imported = 0, duplicates > 0` | архив уже импортировался (идемпотентность по `externalId`) — это ожидаемо |
+| В логе нет `POST /api/allure/import` | `reporter.allure=false` — архив отключён, это ожидаемо; статусы формы при этом есть |
 
 ## 10. Чеклист подключения
 
-- [ ] добавлены зависимости: адаптер Allure своего фреймворка, OkHttp, `junit-platform-launcher` (JUnit 5);
+- [ ] добавлены зависимости: REST Assured, `junit-platform-launcher` (JUnit 5), а для канала «архив» — адаптер Allure своего фреймворка;
 - [ ] скопирован `ReporterClient` (пакет `com.example.reporting`);
 - [ ] канал «форма»: слушатель/расширение зарегистрировано (`@ExtendWith`, `@RunWith`, `@Listeners`, `testng.xml` или `META-INF/services`);
-- [ ] канал «архив»: uploader зарегистрирован (JUnit 5 — `META-INF/services`; JUnit 4 — в раннере/`@AfterClass`; TestNG — вместе с формой) и вызывает `scheduleAllureArchive`, а не `uploadAllureArchive`;
+- [ ] решено, нужен ли архив: `-Dreporter.allure=false` оставляет только статусы формы;
+- [ ] если архив нужен — uploader зарегистрирован (JUnit 5 — `META-INF/services`; JUnit 4 — в раннере/`@AfterClass`; TestNG — вместе с формой) и вызывает `scheduleAllureArchive`, а не `uploadAllureArchive`;
 - [ ] `reporter.project` / `reporter.environment` совпадают с проектом и окружением периода;
+- [ ] `reporter.batch` выбран осознанно: `1` — статус сразу после теста, `N > 1` — пачка и хвост на выходе JVM;
 - [ ] каталог `allure-results` тот же, что у Allure (`-Dallure.results.directory`, если нестандартный);
-- [ ] прогон: в консоли есть ответы формы на каждый тест и одна строка `POST /api/allure/import` на JVM (в том числе после ретраев Surefire);
+- [ ] прогон: в консоли есть ответы формы (на каждый тест или одна строка `POST /api/results/batch` на пачку), а при `reporter.allure=true` — ещё одна строка `POST /api/allure/import` на JVM (в том числе после ретраев Surefire);
 - [ ] ручная проверка `curl` из п. 9.1 проходит;
 - [ ] для проекта только с формой — открыт «Каталог тестов» периода (автосбор) или путь добавлен через `POST /api/tests`;
 - [ ] в CI задан `reporter.launch` (номер сборки), чтобы прогон группировался в один `launchId`.

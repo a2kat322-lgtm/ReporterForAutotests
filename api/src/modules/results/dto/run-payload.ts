@@ -39,6 +39,30 @@ export interface NormalizedRun {
   tags: string[]
 }
 
+/** One accepted run in the `POST /results/batch` response. */
+export interface BatchRunReceipt {
+  /** Position of the run in the request array. */
+  index: number
+  id: bigint
+  path: string
+  status: TestStatus
+  workspaceId: bigint
+  projectName: string
+}
+
+/** One run rejected by validation; the rest of the batch may still be stored. */
+export interface BatchRunError {
+  index: number
+  message: string
+}
+
+export interface BatchIngestResult {
+  received: number
+  rejected: number
+  results: BatchRunReceipt[]
+  errors: BatchRunError[]
+}
+
 /** Row type of a run insert (without the detail-only `message`). */
 export type NewRunRow = Omit<typeof testResults.$inferInsert, 'updatedAt'>
 

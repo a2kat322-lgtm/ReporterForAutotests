@@ -30,9 +30,9 @@ const JUNIT5_DEPS = String.raw`<dependencies>
         <scope>test</scope>
     </dependency>
     <dependency>
-        <groupId>com.squareup.okhttp3</groupId>
-        <artifactId>okhttp</artifactId>
-        <version>4.12.0</version>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>rest-assured</artifactId>
+        <version>5.4.0</version>
         <scope>test</scope>
     </dependency>
 </dependencies>`
@@ -51,9 +51,9 @@ const JUNIT4_DEPS = String.raw`<dependencies>
         <scope>test</scope>
     </dependency>
     <dependency>
-        <groupId>com.squareup.okhttp3</groupId>
-        <artifactId>okhttp</artifactId>
-        <version>4.12.0</version>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>rest-assured</artifactId>
+        <version>5.4.0</version>
         <scope>test</scope>
     </dependency>
 </dependencies>`
@@ -72,9 +72,9 @@ const TESTNG_DEPS = String.raw`<dependencies>
         <scope>test</scope>
     </dependency>
     <dependency>
-        <groupId>com.squareup.okhttp3</groupId>
-        <artifactId>okhttp</artifactId>
-        <version>4.12.0</version>
+        <groupId>io.rest-assured</groupId>
+        <artifactId>rest-assured</artifactId>
+        <version>5.4.0</version>
         <scope>test</scope>
     </dependency>
 </dependencies>`
@@ -126,6 +126,7 @@ public abstract class BaseTest {
 
     @AfterClass
     public static void reporterClassFinished() {
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(classStartedAt);
     }
 
@@ -149,6 +150,8 @@ const CI_SETTINGS = `<systemPropertyVariables>
     <reporter.environment>dso</reporter.environment>
     <reporter.project>cwi</reporter.project>
     <reporter.launch>\${env.BUILD_NUMBER}</reporter.launch>
+    <reporter.batch>25</reporter.batch>
+    <reporter.allure>true</reporter.allure>
     <reporter.origin>ci</reporter.origin>
 </systemPropertyVariables>`
 
@@ -183,6 +186,8 @@ const properties = [
   { key: 'reporter.project', value: 'cwi', meaning: 'Имя проекта (workspace), в который пишутся запуски.' },
   { key: 'reporter.environment', value: 'DSO', meaning: 'Окружение: circuit формы и environment импорта; должно совпадать с окружением периода.' },
   { key: 'reporter.launch', value: 'случайный UUID на JVM', meaning: 'Идентификатор прогона; в CI передавайте номер сборки, чтобы один прогон имел один launchId.' },
+  { key: 'reporter.batch', value: '1', meaning: 'Размер пачки формы: 1 — запрос на каждый тест, N > 1 — один POST /api/results/batch на N запусков; хвост уходит на выходе JVM.' },
+  { key: 'reporter.allure', value: 'true', meaning: 'Отправлять ли ZIP allure-results в POST /api/allure/import; false — только статусы формы, без шагов и вложений.' },
   { key: 'reporter.origin', value: 'ci / local (по env CI)', meaning: 'Источник прогона для «Истории запусков»; в CI задайте ci явно, локально можно не задавать.' },
   { key: 'allure.results.directory', value: 'target/allure-results', meaning: 'Каталог результатов Allure, если он нестандартный (например, build/allure-results).' },
 ]
@@ -335,7 +340,7 @@ export default function HelpPage({ navigate }) {
         type="info"
         showIcon
         message="Код для JUnit 5, JUnit 4 и TestNG можно скопировать целиком"
-        description="В каждой вкладке — зависимости, все классы/файлы и регистрация. Java: http://localhost:3001, проект cwi, окружение DSO; источник — reporter.origin (в CI ci)."
+        description="В каждой вкладке — зависимости, все классы/файлы и регистрация. Java: http://localhost:3001, проект cwi, окружение DSO; источник — reporter.origin (в CI ci), пачка формы — reporter.batch, архив — reporter.allure."
       />
 
       <Card className="help-card">
@@ -344,8 +349,9 @@ export default function HelpPage({ navigate }) {
           <div className="help-channel">
             <h4>Статусы: <code>POST /api/results</code></h4>
             <p>
-              Форма на каждый тест: путь, статус, владелец, время, теги и сообщение об ошибке.
-              Строка запуска появляется в отчёте сразу после теста.
+              Форма на каждый тест или пачкой: путь, статус, владелец, время, теги и сообщение об ошибке.
+              Строка запуска появляется в отчёте сразу после теста, а при <Text code>reporter.batch</Text> —
+              после отправки пачки.
             </p>
           </div>
           <div className="help-channel">
@@ -357,9 +363,15 @@ export default function HelpPage({ navigate }) {
           </div>
         </div>
         <Paragraph type="secondary" className="help-note">
+          Нужен только канал «форма»? Задайте <Text code>-Dreporter.allure=false</Text> — ZIP не
+          собирается и не отправляется, строки запусков и статусы приходят как обычно.
+        </Paragraph>
+        <Paragraph type="secondary" className="help-note">
           Отправку архива планирует <Text code>ReporterClient.scheduleAllureArchive</Text> — один
           shutdown hook на JVM. Поэтому один прогон даёт один <Text code>POST /api/allure/import</Text>,
-          даже если Surefire перезапускал упавшие тесты или в XML несколько suite.
+          даже если Surefire перезапускал упавшие тесты или в XML несколько suite. Если включена
+          пачка формы, тот же хук сначала отправляет её остаток, а затем архив — иначе импорт не нашёл
+          бы уже созданные строки.
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
           Импорт архива сам регистрирует тест в каталоге. Если проект отправляет только статусы,
@@ -370,6 +382,11 @@ export default function HelpPage({ navigate }) {
           Источник прогона: архивы из CI отправляйте с <Text code>origin=ci</Text>, локальные — с{' '}
           <Text code>origin=local</Text>. В «Истории запусков» источник отображается и фильтруется;
           при загрузке архива через веб-интерфейс его можно выбрать в форме.
+        </Paragraph>
+        <Paragraph type="secondary" className="help-note">
+          HTTPS стенда с самоподписанным сертификатом работает без настройки: клиент создаёт REST
+          Assured с <Text code>relaxedHTTPSValidation()</Text> и не проверяет цепочку. Для
+          продакшена с валидным сертификатом эту настройку можно убрать.
         </Paragraph>
       </Card>
 
@@ -383,7 +400,7 @@ export default function HelpPage({ navigate }) {
               children: (
                 <IntegrationTab
                   title="JUnit 5"
-                  description="ResultWriter отправляет статус на каждый тест; AllureResultsUploader — один архив при завершении JVM, после всех ретраев Surefire."
+                  description="ResultWriter отправляет статус на каждый тест или пачкой (reporter.batch); AllureResultsUploader — один архив при завершении JVM, после всех ретраев Surefire."
                   entries={JUNIT5_BUNDLE}
                   extra={<JUnit5Extra />}
                 />
@@ -407,7 +424,7 @@ export default function HelpPage({ navigate }) {
               children: (
                 <IntegrationTab
                   title="TestNG"
-                  description="ResultWriter (ITestListener) отправляет статусы, AllureResultsUploader (ISuiteListener) планирует архив в конце suite; ZIP уходит один раз на JVM. Слушатели подхватываются автоматически."
+                  description="ResultWriter (ITestListener) отправляет статусы (на каждый тест или пачкой), AllureResultsUploader (ISuiteListener) планирует архив в конце suite; ZIP уходит один раз на JVM. Слушатели подхватываются автоматически."
                   entries={TESTNG_BUNDLE}
                   extra={<TestNgExtra />}
                 />
@@ -431,7 +448,9 @@ export default function HelpPage({ navigate }) {
           После прогона в консоли появится строка{' '}
           <Text code>[reporter] POST /api/allure/import: {'{'}...{'}'}</Text> с полями{' '}
           <Text code>imported</Text>, <Text code>enriched</Text> и <Text code>warnings</Text>.
-          Архив можно проверить и вручную:
+          При <Text code>reporter.batch</Text> &gt; 1 отклонённая часть пачки печатается строкой{' '}
+          <Text code>[reporter] POST /api/results/batch: rejected N of M runs</Text> (валидные
+          запуски при этом сохранены). Архив можно проверить и вручную:
         </Paragraph>
         <CodeBlock title="bash — проверка архива вручную" code={CHECK_CURL} />
         <Paragraph type="secondary" className="help-note">

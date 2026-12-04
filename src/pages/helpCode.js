@@ -3,12 +3,11 @@
 
 export const REPORTER_CLIENT = String.raw`package com.example.reporting;
 
-import okhttp3.FormBody;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import io.restassured.RestAssured;
+import io.restassured.config.RestAssuredConfig;
+import io.restassured.config.SSLConfig;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -28,13 +27,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Клиент Reporter API: POST /api/results (один тест) и
- * POST /api/allure/import (один zip архива allure-results на прогон).
+ * Клиент Reporter API: POST /api/results (один тест), POST /api/results/batch
+ * (пачка при reporter.batch > 1) и POST /api/allure/import (один zip архива
+ * allure-results на прогон).
  */
 public final class ReporterClient {
 
@@ -50,49 +52,215 @@ public final class ReporterClient {
     /** ISO 8601 с offset — сервер хранит TIMESTAMPTZ, импорт матчится по точному времени. */
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
-    private static final MediaType ZIP = MediaType.parse("application/zip");
-    private static final OkHttpClient CLIENT = new OkHttpClient();
+    private static final Pattern REJECTED = Pattern.compile("\"rejected\"\\s*:\\s*(\\d+)");
+
+    /**
+     * Стенды часто отдают самоподписанный сертификат. relaxedHTTPSValidation
+     * отключает проверку цепочки и hostname для HTTPS; для продакшена конфиг
+     * нужно убрать.
+     */
+    private static final RestAssuredConfig CONFIG = RestAssuredConfig.newConfig()
+            .sslConfig(SSLConfig.sslConfig().relaxedHTTPSValidation());
+
+    /** -Dreporter.allure=false — не отправлять архив allure-results, только статусы формы. */
+    private static final boolean ALLURE_ENABLED =
+            Boolean.parseBoolean(System.getProperty("reporter.allure", "true"));
+
+    /**
+     * -Dreporter.batch=N: накопить N запусков и отправить их одним
+     * POST /api/results/batch. 1 (по умолчанию) — запрос на каждый тест.
+     */
+    private static final int BATCH_SIZE = batchSize();
 
     private static final Set<String> UPLOADED = ConcurrentHashMap.newKeySet();
     private static final AtomicBoolean UPLOAD_SCHEDULED = new AtomicBoolean();
+    private static final AtomicBoolean SHUTDOWN_HOOK = new AtomicBoolean();
     private static final Object LOCK = new Object();
+    /** Запуски, ожидающие пакетной отправки; доступ — под PENDING. */
+    private static final List<RunData> PENDING = new ArrayList<>();
+    /** Старт прогона для архива; читается shutdown hook после UPLOAD_SCHEDULED. */
+    private static volatile long archiveSinceMillis;
+
+    static {
+        if (!ALLURE_ENABLED) {
+            System.out.println("[reporter] allure-архив отключён (reporter.allure=false)");
+        }
+    }
 
     private ReporterClient() {
     }
 
-    /** Один завершённый запуск → одна строка в отчёте. */
+    /** Один завершённый запуск → одна строка в отчёте (или в пачке при reporter.batch > 1). */
     public static boolean postRun(RunData run) {
-        FormBody.Builder form = new FormBody.Builder()
-                .add("projectName", PROJECT_NAME)
-                .add("path", run.path)
-                .add("suiteName", orEmpty(run.suiteName))
-                .add("caseName", orEmpty(run.caseName))
-                .add("status", run.status)
-                .add("owner", orEmpty(run.owner))
-                .add("circuit", ENVIRONMENT)
-                .add("message", orEmpty(run.message))
-                .add("startDate", format(run.start))
-                .add("endDate", format(run.end != null ? run.end : run.start));
+        if (BATCH_SIZE <= 1) {
+            return postSingle(run);
+        }
+        ensureShutdownHook();
+        synchronized (PENDING) {
+            PENDING.add(run);
+            if (PENDING.size() < BATCH_SIZE) {
+                return true;
+            }
+            return postBatch(drainPending());
+        }
+    }
+
+    /**
+     * Отправляет накопленные запуски. Вызывается в конце плана/suite и из
+     * shutdown hook — до импорта архива, чтобы тот дополнил уже отправленные
+     * строки, а не создал дубли.
+     */
+    public static boolean flushRuns() {
+        synchronized (PENDING) {
+            if (PENDING.isEmpty()) {
+                return true;
+            }
+            return postBatch(drainPending());
+        }
+    }
+
+    private static RequestSpecification request() {
+        return RestAssured.given().config(CONFIG);
+    }
+
+    private static boolean isSuccessful(Response response) {
+        int status = response.statusCode();
+        return status >= 200 && status < 300;
+    }
+
+    /** Тело формы; повторяющийся ключ «tag» сохраняется. */
+    private static String form(RunData run) {
+        StringBuilder form = new StringBuilder()
+                .append("projectName=").append(encode(PROJECT_NAME))
+                .append("&path=").append(encode(run.path))
+                .append("&suiteName=").append(encode(orEmpty(run.suiteName)))
+                .append("&caseName=").append(encode(orEmpty(run.caseName)))
+                .append("&status=").append(encode(run.status))
+                .append("&owner=").append(encode(orEmpty(run.owner)))
+                .append("&circuit=").append(encode(ENVIRONMENT))
+                .append("&message=").append(encode(orEmpty(run.message)))
+                .append("&startDate=").append(encode(format(run.start)))
+                .append("&endDate=").append(encode(format(run.end != null ? run.end : run.start)));
 
         for (String tag : run.tags) {
-            form.add("tag", tag);
+            form.append("&tag=").append(encode(tag));
         }
+        return form.toString();
+    }
 
-        Request request = new Request.Builder()
-                .url(API_URL + "/api/results")
-                .post(form.build())
-                .build();
+    /** Форма контракта «один тест» (reporter.batch=1). */
+    private static boolean postSingle(RunData run) {
+        try {
+            Response response = request()
+                    .contentType("application/x-www-form-urlencoded")
+                    .body(form(run))
+                    .post(API_URL + "/api/results");
 
-        try (Response response = CLIENT.newCall(request).execute()) {
-            String body = response.body() != null ? response.body().string() : "";
-            if (!response.isSuccessful()) {
-                System.err.println("[reporter] POST /api/results failed: HTTP " + response.code() + " " + body);
+            boolean ok = isSuccessful(response);
+            if (!ok) {
+                System.err.println("[reporter] POST /api/results failed: HTTP "
+                        + response.statusCode() + " " + response.asString());
             }
-            return response.isSuccessful();
-        } catch (IOException e) {
+            return ok;
+        } catch (RuntimeException e) {
             System.err.println("[reporter] POST /api/results failed: " + e);
             return false;
         }
+    }
+
+    /** Один POST /api/results/batch на всю пачку. */
+    private static boolean postBatch(List<RunData> runs) {
+        try {
+            Response response = request()
+                    .contentType("application/json")
+                    .body(json(runs))
+                    .post(API_URL + "/api/results/batch");
+
+            String body = response.asString();
+            if (!isSuccessful(response)) {
+                System.err.println("[reporter] POST /api/results/batch failed: HTTP "
+                        + response.statusCode() + " " + body);
+                return false;
+            }
+            int rejected = rejectedCount(body);
+            if (rejected > 0) {
+                int errorsAt = body.indexOf("\"errors\"");
+                String details = errorsAt >= 0 ? body.substring(errorsAt) : body;
+                System.err.println("[reporter] POST /api/results/batch: rejected "
+                        + rejected + " of " + runs.size() + " runs: " + details);
+            }
+            return true;
+        } catch (RuntimeException e) {
+            System.err.println("[reporter] POST /api/results/batch failed: " + e);
+            return false;
+        }
+    }
+
+    private static int rejectedCount(String body) {
+        Matcher matcher = REJECTED.matcher(body);
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
+    }
+
+    /** JSON пишется вручную: в клиенте нет Jackson, а поля контракта плоские. */
+    private static String json(List<RunData> runs) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < runs.size(); i++) {
+            RunData run = runs.get(i);
+            if (i > 0) {
+                out.append(',');
+            }
+            out.append("{\"projectName\":\"").append(esc(PROJECT_NAME)).append('"')
+                    .append(",\"path\":\"").append(esc(run.path)).append('"')
+                    .append(",\"suiteName\":\"").append(esc(orEmpty(run.suiteName))).append('"')
+                    .append(",\"caseName\":\"").append(esc(orEmpty(run.caseName))).append('"')
+                    .append(",\"status\":\"").append(esc(run.status)).append('"')
+                    .append(",\"owner\":\"").append(esc(orEmpty(run.owner))).append('"')
+                    .append(",\"circuit\":\"").append(esc(ENVIRONMENT)).append('"')
+                    .append(",\"message\":\"").append(esc(orEmpty(run.message))).append('"')
+                    .append(",\"startDate\":\"").append(format(run.start)).append('"')
+                    .append(",\"endDate\":\"").append(format(run.end != null ? run.end : run.start)).append('"')
+                    .append(",\"tags\":[");
+            int tagIndex = 0;
+            for (String tag : run.tags) {
+                if (tagIndex++ > 0) {
+                    out.append(',');
+                }
+                out.append('"').append(esc(tag)).append('"');
+            }
+            out.append("]}");
+        }
+        return out.append(']').toString();
+    }
+
+    private static String esc(String value) {
+        StringBuilder out = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"':
+                    out.append("\\\"");
+                    break;
+                case '\\':
+                    out.append("\\\\");
+                    break;
+                case '\n':
+                    out.append("\\n");
+                    break;
+                case '\r':
+                    out.append("\\r");
+                    break;
+                case '\t':
+                    out.append("\\t");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+            }
+        }
+        return out.toString();
     }
 
     /**
@@ -100,11 +268,50 @@ public final class ReporterClient {
      * Surefire с rerunFailingTestsCount завершает план несколько раз, а @AfterClass
      * срабатывает в каждом классе: без флага архив ушёл бы повторно.
      * Пока JVM жива, Allure дописывает файлы — они тоже попадут в этот архив.
+     *
+     * В режиме reporter.batch > 1 тот же хук сначала отправляет остаток пачки
+     * формы, затем архив: импорт ищет уже созданные строки по path + circuit +
+     * время, и обратный порядок дал бы дубли.
      */
     public static void scheduleAllureArchive(long sinceMillis) {
+        if (!ALLURE_ENABLED) {
+            return;
+        }
         if (UPLOAD_SCHEDULED.compareAndSet(false, true)) {
-            Runtime.getRuntime().addShutdownHook(
-                    new Thread(() -> uploadAllureArchive(sinceMillis), "allure-results-upload"));
+            archiveSinceMillis = sinceMillis;
+            ensureShutdownHook();
+        }
+    }
+
+    /** Один хук на JVM — форма и архив не могут выполняться параллельно. */
+    private static void ensureShutdownHook() {
+        if (!SHUTDOWN_HOOK.compareAndSet(false, true)) {
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            flushRuns();
+            if (UPLOAD_SCHEDULED.get()) {
+                uploadAllureArchive(archiveSinceMillis);
+            }
+        }, "reporter-shutdown"));
+    }
+
+    /** Должен вызываться под PENDING. */
+    private static List<RunData> drainPending() {
+        List<RunData> batch = new ArrayList<>(PENDING);
+        PENDING.clear();
+        return batch;
+    }
+
+    private static int batchSize() {
+        String configured = System.getProperty("reporter.batch");
+        if (configured == null || configured.isBlank()) {
+            return 1;
+        }
+        try {
+            return Math.max(1, Integer.parseInt(configured.trim()));
+        } catch (NumberFormatException e) {
+            return 1;
         }
     }
 
@@ -113,6 +320,9 @@ public final class ReporterClient {
      * sinceMillis — начало прогона: файлы прошлых прогонов в переиспользуемой папке игнорируются.
      */
     public static boolean uploadAllureArchive(long sinceMillis) {
+        if (!ALLURE_ENABLED) {
+            return false;
+        }
         Path dir = resolveResultsDir();
         if (!Files.isDirectory(dir)) {
             System.err.println("[reporter] allure-results не найдены: " + dir);
@@ -134,23 +344,24 @@ public final class ReporterClient {
                         + "&launchId=" + encode(LAUNCH_ID)
                         + "&origin=" + encode(ORIGIN);
 
-                Request request = new Request.Builder()
-                        .url(url)
-                        .post(RequestBody.create(ZIP, archive))
-                        .build();
+                Response response = request()
+                        .contentType("application/zip")
+                        .body(archive)
+                        .post(url);
 
-                try (Response response = CLIENT.newCall(request).execute()) {
-                    String body = response.body() != null ? response.body().string() : "";
-                    if (!response.isSuccessful()) {
-                        System.err.println("[reporter] POST /api/allure/import failed: HTTP "
-                                + response.code() + " " + body);
-                        return false;
-                    }
-                    files.forEach(file -> UPLOADED.add(file.toAbsolutePath().toString()));
-                    System.out.println("[reporter] POST /api/allure/import: " + body);
-                    return true;
+                String body = response.asString();
+                if (!isSuccessful(response)) {
+                    System.err.println("[reporter] POST /api/allure/import failed: HTTP "
+                            + response.statusCode() + " " + body);
+                    return false;
                 }
+                files.forEach(file -> UPLOADED.add(file.toAbsolutePath().toString()));
+                System.out.println("[reporter] POST /api/allure/import: " + body);
+                return true;
             } catch (IOException e) {
+                System.err.println("[reporter] POST /api/allure/import failed: " + e);
+                return false;
+            } catch (RuntimeException e) {
                 System.err.println("[reporter] POST /api/allure/import failed: " + e);
                 return false;
             }
@@ -365,6 +576,8 @@ public class AllureResultsUploader implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
+        // При reporter.batch > 1 пачка формы уходит до импорта архива.
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(RUN_STARTED_AT);
     }
 }`
@@ -449,6 +662,7 @@ public class ResultWriter extends RunListener {
     @Override
     public void testRunFinished(Result result) {
         // Все *-result.json уже на диске: архив уйдёт на выходе JVM, один раз за прогон.
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(startedAt);
     }
 
@@ -532,7 +746,8 @@ import org.junit.runners.model.InitializationError;
 
 /**
  * Обычный BlockJUnit4ClassRunner + два RunListener:
- * Allure (пишет allure-results) и ResultWriter (форма + планирование архива в testRunFinished).
+ * Allure (пишет allure-results) и ResultWriter (форма, flush пачки и планирование
+ * архива в testRunFinished).
  */
 public class ReportingRunner extends BlockJUnit4ClassRunner {
 
@@ -751,6 +966,7 @@ public class AllureResultsUploader implements ISuiteListener {
 
     @Override
     public void onFinish(ISuite suite) {
+        ReporterClient.flushRuns();
         ReporterClient.scheduleAllureArchive(suiteStartedAt(suite));
     }
 

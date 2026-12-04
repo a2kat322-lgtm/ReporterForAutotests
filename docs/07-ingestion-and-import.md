@@ -2,7 +2,8 @@
 
 Документ описывает все способы попадания данных в систему:
 
-1. `POST /api/results` — основной поток от автоматизации.
+1. `POST /api/results` — основной поток от автоматизации (один запуск),
+   `POST /api/results/batch` — пачка запусков.
 2. `POST /api/allure/import` — импорт архива `allure-results` (шаги, скриншоты, параметры).
 3. `POST /api/tests/harvest` — автосбор каталога из уже сохранённых запусков (UI вызывает сам).
 4. `POST /api/tests` — ручное создание теста каталога.
@@ -10,9 +11,9 @@
 
 ## 1. `POST /api/results` — контракт запуска
 
-Автоматизация отправляет **один запрос на один завершённый тест**. Формат тела —
-`application/x-www-form-urlencoded` (как в Java/CI), JSON тоже принимается. Лимит тела — 10 МБ,
-частота — 50 запросов/сек и 5000/мин.
+Автоматизация отправляет **один запрос на один завершённый тест** (или пачку на
+`POST /api/results/batch`, см. ниже). Формат тела — `application/x-www-form-urlencoded`
+(как в Java/CI), JSON тоже принимается. Лимит тела — 10 МБ, частота — 50 запросов/сек и 5000/мин.
 
 ### Поля
 
@@ -30,6 +31,9 @@
 | `circuit` | нет | `lower(trim)` | 120 |
 | `message` | нет | `trim` | без обрезки (TEXT); пишется в `TestResultDetail.message` |
 | `tags` | нет | см. ниже | до 100 элементов в UI-каталоге, в запуске без жёсткого лимита |
+
+Ключи `tags` и `tag` равнозначны: форма и Java-клиент шлют повторяющийся `tag`, JSON-тела и
+примеры — массив `tags`. Если переданы оба, используется `tags`.
 
 Неизвестные поля **игнорируются** (контракт внешний). Пустые строки превращаются в `null`.
 
@@ -152,14 +156,72 @@ curl -X POST http://localhost:3001/api/results \
 pwsh -File scripts/send-test-runs.ps1 -DryRun   # только печать payload'ов
 pwsh -File scripts/send-test-runs.ps1            # отправка на http://localhost:3001/api
 pwsh -File scripts/send-test-runs.ps1 -BaseUrl http://localhost:3001/api
+pwsh -File scripts/send-test-runs.ps1 -Batch     # все запуски одним POST /results/batch
+pwsh -File scripts/send-test-runs.ps1 -Batch -Project demo-batch   # не трогать default workspace
 ```
 
 Скрипт завершается с кодом `1`, если хотя бы один положительный кейс не принят или отрицательный
-кейс не вернул `400`.
+кейс не вернул `400`. Режим `-Batch` дополнительно проверяет пачку: полный приём 12 запусков,
+частичный приём (2 валидных + 1 невалидный → `rejected = 1`) и `400`, когда невалиден весь массив.
+`-Project` задаёт `projectName` для всех запусков (удобно для одноразового demo-workspace).
 
 > Замечание: комментарий в скрипте утверждает, что более поздний `broken` «должен победить»
 > ранний `passed`. Фактическая логика отчёта (`ReportsService.findResults`) предпочитает успешный
 > запуск. Ожидайте `passed` в отчёте, если в окне есть успешный прогон.
+
+### Пакетная отправка: `POST /api/results/batch`
+
+Пачка — это JSON-массив объектов с теми же полями и нормализацией, что у одиночного запуска
+(см. таблицу выше); формат `application/x-www-form-urlencoded` для неё не поддерживается.
+
+- максимум **1000** запусков в запросе (тело — до 10 МБ);
+- валидация индивидуальная: валидные запуски сохраняются, невалидные попадают в `errors`
+  с индексом; HTTP `201`;
+- если невалиден весь массив — `400`, ничего не сохраняется;
+- проект (`projectName`) ищется/создаётся один раз на каждое уникальное имя в пачке;
+- rate limit тот же, что у одиночного запуска: 50/сек и 5000/мин (батч — один запрос).
+
+```json
+[
+  {
+    "projectName": "myapp",
+    "path": "com.acme.shop.auth.LoginValidCredentialsTest",
+    "status": "passed",
+    "startDate": "2026-10-17T09:00:00Z",
+    "endDate": "2026-10-17T09:00:03Z",
+    "suiteName": "Auth",
+    "tags": ["auth", "smoke"]
+  },
+  {
+    "projectName": "myapp",
+    "path": "com.acme.shop.payments.RefundPermissionTest",
+    "status": "failed",
+    "startDate": "2026-10-17T09:00:05Z",
+    "message": "expected: <403> but was: <500>"
+  }
+]
+```
+
+Ответ `201` — квитанция по каждому принятому запуску и список отклонённых:
+
+```json
+{
+  "received": 2,
+  "rejected": 0,
+  "results": [
+    { "index": 0, "id": 101, "path": "com.acme.shop.auth.LoginValidCredentialsTest", "status": "passed", "workspaceId": 2, "projectName": "myapp" },
+    { "index": 1, "id": 102, "path": "com.acme.shop.payments.RefundPermissionTest", "status": "failed", "workspaceId": 2, "projectName": "myapp" }
+  ],
+  "errors": []
+}
+```
+
+При частичном приёме `received`/`rejected` показывают, сколько сохранено и отклонено, а `errors`
+содержит `{ "index": 1, "message": "..." }` для каждой невалидной записи. `index` — позиция в
+исходном массиве.
+
+Документация клиента — [12-client-integration.md](12-client-integration.md): свойство `reporter.batch`
+заставляет Java-клиент копить запуски и присылать их пачкой, хвост отправляется в конце прогона.
 
 ## 2. Импорт `allure-results`
 

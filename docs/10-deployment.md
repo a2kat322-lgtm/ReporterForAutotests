@@ -325,7 +325,8 @@ sudo docker exec -it reporter-postgres psql -U reporter -d reporter -c 'SELECT c
 служебный `default` на чистой установке не создаётся.
 
 Дальше workspace появляется при создании в интерфейсе или автоматически при `POST /api/results`
-с `projectName`. Запуск без `projectName` (и legacy-импорт) создаёт `default` по требованию.
+(или `/api/results/batch`) с `projectName`. Запуск без `projectName` (и legacy-импорт) создаёт
+`default` по требованию.
 
 ### Если миграции уже применялись старой версией
 
@@ -805,7 +806,7 @@ sudo mv /var/www/reporter.prev /var/www/reporter
 - **Обновления** — регулярно `apt upgrade`, `npm audit` для зависимостей, следите за версиями
   Node.js/PostgreSQL.
 - **Лимиты** — глобально 10 запросов/сек на IP; для массовой отправки результатов используйте
-  `/api/results` (50/сек, 5000/мин).
+  `/api/results` (50/сек, 5000/мин) или `/api/results/batch` — пачка одним запросом, лимит тот же.
 - **Логи** — не логируйте тела запросов с персональными данными; Nginx access log уже содержит IP.
 - **Резервные копии** — шифруйте и храните вне сервера.
 - **Дополнительно** — `fail2ban`, запрет паролей SSH, отдельный пользователь БД для приложения

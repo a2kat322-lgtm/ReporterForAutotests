@@ -18,6 +18,17 @@ export class ResultsController {
     return this.resultsService.ingestRun(body)
   }
 
+  /**
+   * Batch variant for CI: one JSON array carries the runs of a whole class or
+   * suite, so the reporter does not open one HTTP request per test. Valid runs
+   * are stored, invalid ones are reported back in `errors`.
+   */
+  @Post('batch')
+  @Throttle({ short: { limit: 50, ttl: 1000 }, long: { limit: 5000, ttl: 60_000 } })
+  ingestBatch(@Body() body: unknown) {
+    return this.resultsService.ingestBatch(body)
+  }
+
   /** Detail payload used by the report drawer (steps, attachments, parameters). */
   @Get(':resultId/details')
   findDetails(@Param('resultId', ParseBigIntPipe) resultId: bigint) {

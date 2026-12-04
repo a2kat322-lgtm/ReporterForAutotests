@@ -178,7 +178,7 @@ sequenceDiagram
     participant R as ResultsRepository
     participant DB as PostgreSQL
 
-    CI->>RC: POST /api/results (form-urlencoded)
+    CI->>RC: POST /api/results (form-urlencoded) или /results/batch (JSON)
     RC->>RS: ingestRun(raw body)
     RS->>RS: normalize(): path/status/dates/tags/projectName
     RS->>WS: findOrCreateByName(projectName ?? 'default')
@@ -193,13 +193,17 @@ sequenceDiagram
 же тест может запускаться многократно). Идемпотентны только операции каталога (upsert по
 `(workspaceId, resultPath)`) и legacy-импорт (проверка `path + startDate`).
 
+`POST /api/results/batch` — тот же путь, но тело — JSON-массив: `normalize` вызывается для каждого
+элемента, валидные запуски пишутся одним `INSERT` (`ResultsRepository.createMany`) в одной
+транзакции с детализацией, отклонённые возвращаются в `errors` по индексам.
+
 ## Сквозные механизмы
 
 | Механизм | Реализация | Комментарий |
 | --- | --- | --- |
 | Сериализация BigInt | `BigInt.prototype.toJSON = Number` в `main.ts` | все ID в JSON — числа |
 | Валидация DTO | глобальный `ValidationPipe` (`whitelist`, `transform`, `forbidNonWhitelisted`) | неизвестные поля → `400` |
-| Ручная валидация | `POST /api/results` без DTO | контракт внешний, лишние поля игнорируются |
+| Ручная валидация | `POST /api/results` и `/results/batch` без DTO | контракт внешний, лишние поля игнорируются |
 | Ограничение частоты | `ThrottlerModule` + `ThrottlerGuard` глобально | переопределения на `results`, `harvest`, `import` |
 | Плановые задачи | `ScheduleModule` (глобально) | `AttachmentStorageService.removeExpired` — раз в час и при старте; `ReportScheduleRunner.tick` — раз в минуту создаёт отчёты по расписаниям периодов |
 | Ошибки | `NotFoundException` / `BadRequestException` Nest | `RecordNotFoundError` → `404`, SQLSTATE `23505` → `409` |

@@ -53,6 +53,7 @@
 | `PATCH` | `/reports/results/feedback` | обратная связь по падению для группы запусков | `200` |
 | `DELETE` | `/reports/:reportId` | удалить отчёт | `200` |
 | `POST` | `/results` | принять запуск от автоматизации | `201` |
+| `POST` | `/results/batch` | принять пачку запусков (JSON-массив) | `201` |
 | `GET` | `/results/:resultId/details` | шаги, вложения, параметры запуска | `200` |
 | `POST` | `/allure/import` | импорт zip-архива `allure-results` | `201` |
 | `GET` | `/launches` | история загруженных архивов (опц. `?workspaceId=`) | `200` |
@@ -602,6 +603,55 @@ curl -X POST http://localhost:3001/api/results \
 
 Ошибки `400`: нет `path`, неверный `status`, отсутствует/невалиден `startDate`, `endDate < startDate`.
 Rate limit: 50/сек, 5000/мин.
+
+### `POST /results/batch`
+
+Пакетный вариант для CI: один JSON-массив несёт запуски целого класса или suite, чтобы не открывать
+HTTP-запрос на каждый тест. Тело — **только JSON-массив** тех же объектов, что и у `POST /results`;
+`application/x-www-form-urlencoded` для пачки не поддерживается. Максимум — **1000** запусков в одном
+запросе (лимит тела — 10 МБ).
+
+Валидация индивидуальная: валидные запуски сохраняются, невалидные перечисляются в `errors` с
+индексом в исходном массиве — одна плохая запись не отменяет всю пачку. Если невалиден **весь**
+массив, ответ — `400` с тем же списком ошибок и ничего не сохраняется.
+
+```bash
+curl -X POST http://localhost:3001/api/results/batch \
+  -H "Content-Type: application/json" \
+  -d '[{"projectName":"myapp","path":"com.acme.shop.auth.LoginTest","status":"passed","startDate":"2026-10-17T09:00:00Z","circuit":"stage"},{"projectName":"myapp","path":"com.acme.shop.auth.LogoutTest","status":"failed","startDate":"2026-10-17T09:00:05Z","circuit":"stage","message":"expected 200"}]'
+```
+
+Ответ `201`:
+
+```json
+{
+  "received": 2,
+  "rejected": 0,
+  "results": [
+    { "index": 0, "id": 101, "path": "com.acme.shop.auth.LoginTest", "status": "passed", "workspaceId": 2, "projectName": "myapp" },
+    { "index": 1, "id": 102, "path": "com.acme.shop.auth.LogoutTest", "status": "failed", "workspaceId": 2, "projectName": "myapp" }
+  ],
+  "errors": []
+}
+```
+
+Частичный приём (`201`, `rejected > 0`):
+
+```json
+{
+  "received": 1,
+  "rejected": 1,
+  "results": [
+    { "index": 0, "id": 103, "path": "com.acme.shop.auth.LoginTest", "status": "passed", "workspaceId": 2, "projectName": "myapp" }
+  ],
+  "errors": [
+    { "index": 1, "message": "status must be one of passed, failed, broken, skipped" }
+  ]
+}
+```
+
+Тело не массив, пустой массив, больше 1000 элементов или все элементы невалидны — `400`.
+Rate limit: 50/сек, 5000/мин (один батч считается одним запросом).
 
 ### `GET /results/:resultId/details`
 

@@ -35,6 +35,40 @@ export class ResultsRepository {
   }
 
   /**
+   * Batch variant of `create`: one INSERT for every run plus one INSERT for the
+   * failure messages, both in a single transaction. PostgreSQL returns the rows
+   * of a multi-row VALUES insert in the order of the VALUES list, so the detail
+   * rows are zipped with the input runs by index.
+   *
+   * The caller caps a batch at 1000 runs, which keeps the statement well below
+   * the 65535 bind-parameter limit (~13 parameters per row).
+   */
+  createMany(runs: NormalizedRun[]) {
+    if (!runs.length) return Promise.resolve([])
+    const updatedAt = new Date()
+    return this.database.db.transaction(async (tx) => {
+      const saved = await tx
+        .insert(testResults)
+        .values(runs.map(({ message, ...run }) => ({ ...run, updatedAt })))
+        .returning({
+          id: testResults.id,
+          path: testResults.path,
+          status: testResults.status,
+          workspaceId: testResults.workspaceId,
+          projectName: testResults.projectName,
+        })
+      const details = saved.flatMap((row, index) => {
+        const message = runs[index]?.message
+        return message ? [{ resultId: row.id, message }] : []
+      })
+      if (details.length) {
+        await tx.insert(testResultDetails).values(details)
+      }
+      return saved
+    })
+  }
+
+  /**
    * One run with the detail the drawer needs. The API contract is unchanged:
    * the split into `TestResultDetail` is an internal storage decision, so the
    * merged object keeps `message`, `steps`, `attachments`, `parameters`, `links`
