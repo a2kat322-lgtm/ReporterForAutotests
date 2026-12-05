@@ -26,7 +26,7 @@ export default function PeriodAnalytics({ data, period, navigate, reload }) {
 
   const { kpi, reports, matrix, owners, suites } = analytics
   const lifecycle = analytics.lifecycle || { stableGreen: 0, stableRed: 0, recovered: 0, regressed: 0, neverRun: 0, other: 0 }
-  const failureAging = analytics.failureAging || { totalCurrentFailures: 0, buckets: [], mttrMedianMs: null, mttrCount: 0 }
+  const failureAging = analytics.failureAging || { totalCurrentFailures: 0, buckets: [] }
   const showReports = () => navigate({ page: 'reports', periodId: period.id, period })
 
   return (

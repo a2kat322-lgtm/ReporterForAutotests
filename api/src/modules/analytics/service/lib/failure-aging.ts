@@ -1,9 +1,14 @@
 import { AutomatedTest } from '../../../../common/database/schema'
 import { RunSummary } from '../../../results/dto/run-summary'
 import { FailureAgeBucket, PeriodFailureAging } from '../../dto/analytics.types'
-import { isFailure, percentile } from './analytics.utils'
+import { isFailure } from './analytics.utils'
 
-export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], periodEnd: Date): PeriodFailureAging {
+export function buildFailureAging(
+  catalog: AutomatedTest[],
+  runs: RunSummary[],
+  periodStart: Date,
+  periodEnd: Date,
+): PeriodFailureAging {
   const runsByPath = new Map<string, RunSummary[]>()
   for (const run of runs) {
     const bucket = runsByPath.get(run.path)
@@ -18,7 +23,6 @@ export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], 
     { label: '>7д', maxDays: Number.POSITIVE_INFINITY },
   ]
   const counts = definitions.map(() => 0)
-  const mttrs: number[] = []
   let totalCurrentFailures = 0
 
   for (const test of catalog) {
@@ -36,15 +40,12 @@ export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], 
         if (run.status === 'passed') break
         if (isFailure(run.status)) streakStart = run
       }
-      const ageDays = Math.max(0, periodEnd.valueOf() - streakStart.startDate.valueOf()) / 86_400_000
+      // Only the days inside the period count: a streak that started before the
+      // period began is measured from the period start, not from its real age.
+      const ageStart = Math.max(streakStart.startDate.valueOf(), periodStart.valueOf())
+      const ageDays = Math.max(0, periodEnd.valueOf() - ageStart) / 86_400_000
       const bucketIndex = definitions.findIndex((definition) => ageDays < definition.maxDays)
       counts[bucketIndex < 0 ? counts.length - 1 : bucketIndex] += 1
-    }
-
-    const firstFailure = pathRuns.find((run) => isFailure(run.status))
-    if (firstFailure) {
-      const nextPass = pathRuns.find((run) => run.status === 'passed' && run.startDate > firstFailure.startDate)
-      if (nextPass) mttrs.push(nextPass.startDate.valueOf() - firstFailure.startDate.valueOf())
     }
   }
 
@@ -56,7 +57,5 @@ export function buildFailureAging(catalog: AutomatedTest[], runs: RunSummary[], 
   return {
     totalCurrentFailures,
     buckets,
-    mttrMedianMs: percentile(mttrs, 0.5),
-    mttrCount: mttrs.length,
   }
 }

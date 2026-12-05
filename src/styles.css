@@ -551,3 +551,17 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .schedule-footer{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
 .schedule-footer-left{display:flex;align-items:center;gap:8px;min-width:0}
 .schedule-footer-right{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+
+/* Report summary: counts and percentages sit under the bar, because a handful
+   of failed tests is only a couple of pixels wide inside the segment. The bar
+   stays a visual scale; the line below always shows the exact numbers. */
+.reports-summary-row{grid-template-columns:minmax(120px,220px) minmax(0,1fr) minmax(42px,max-content);align-items:start}
+.reports-summary-content{display:flex;flex-direction:column;gap:6px;min-width:0}
+.reports-summary-breakdown{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;color:var(--text-muted);font-size:12px;line-height:18px}
+.reports-summary-stat{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.reports-summary-stat i{flex:none;width:7px;height:7px;border-radius:50%}
+.reports-summary-stat strong{color:var(--text);font-weight:700}
+.reports-summary-percent{color:var(--text-dim)}
+.reports-summary-label,.reports-summary-total{line-height:18px}
+.reports-summary-total{white-space:nowrap}
+@media(max-width:600px){.reports-summary-row{grid-template-columns:90px minmax(0,1fr) minmax(42px,max-content);gap:8px}}

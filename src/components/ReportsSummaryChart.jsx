@@ -1,5 +1,5 @@
 import { Card, Empty, Progress, Typography } from 'antd'
-import { dateOnly, timeOfDay } from '../utils/format'
+import { dateOnly, formatCount, timeOfDay } from '../utils/format'
 
 const segments = [
   { key: 'passed', label: 'Passed', color: '#4ade80' },
@@ -7,6 +7,18 @@ const segments = [
   { key: 'broken', label: 'Broken', color: '#fbbf24' },
   { key: 'skipped', label: 'Skipped', color: '#9ca0af' },
 ]
+
+// A failed test in a report of thousands is a fraction of a pixel on the bar,
+// so the numbers live under the bar instead of inside the segments.
+const percentFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
+
+function formatPercent(value, total) {
+  if (!total || !value) return '0%'
+  const percent = value / total * 100
+  if (percent < 0.1) return '<0,1%'
+  if (percent < 10) return `${percentFormat.format(percent)}%`
+  return `${Math.round(percent)}%`
+}
 
 const { Text } = Typography
 
@@ -43,38 +55,46 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
         </div>
       )}
       {summaries.length ? (
-        <div className="reports-summary-chart" role="img" aria-label="Количество результатов тестов по каждому отчёту">
+        <div className="reports-summary-chart" role="list" aria-label="Количество результатов тестов по каждому отчёту">
           {orderedReports.map((report) => {
             const summary = summaryById.get(String(report.id)) || { counts: {}, total: 0 }
+            const total = summary.total || 0
+            const parts = segments
+              .map((segment) => ({ ...segment, value: summary.counts[segment.key] || 0 }))
+              .filter((segment) => segment.value > 0)
             return (
-              <div className="reports-summary-row" key={report.id}>
+              <div className="reports-summary-row" role="listitem" key={report.id}>
                 <div className="reports-summary-label" title={report.name}>{report.name}</div>
-                <div className="reports-summary-bar" title={`${summary.total} тестов всего`}>
-                  {segments.map(({ key, color, label }) => {
-                    const value = summary.counts[key] || 0
-                    if (!value) return null
-                    const percentage = summary.total ? Math.round((value / summary.total) * 100) : 0
-                    return (
+                <div className="reports-summary-content">
+                  <div className="reports-summary-bar" title={`${formatCount(total)} тестов всего`} aria-hidden="true">
+                    {parts.map(({ key, color, value, label }) => (
                       <span
                         key={key}
                         className="reports-summary-segment"
                         style={{ width: `${(value / maxTotal) * 100}%`, backgroundColor: color }}
-                        title={`${label}: ${value} (${percentage}%)`}
-                      >
-                        <span>{value} · {percentage}%</span>
-                      </span>
-                    )
-                  })}
+                        title={`${label}: ${formatCount(value)} (${formatPercent(value, total)})`}
+                      />
+                    ))}
+                  </div>
+                  {parts.length > 0 && (
+                    <div className="reports-summary-breakdown">
+                      {parts.map(({ key, color, label, value }) => (
+                        <span className="reports-summary-stat" key={key}>
+                          <i style={{ backgroundColor: color }} aria-hidden="true" />
+                          {label}
+                          <strong>{formatCount(value)}</strong>
+                          <span className="reports-summary-percent">{formatPercent(value, total)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <Text type="secondary" className="reports-summary-total">{summary.total}</Text>
+                <Text type="secondary" className="reports-summary-total">{formatCount(total)}</Text>
               </div>
             )
           })}
         </div>
       ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Пока нет данных о результатах" />}
-      <div className="reports-summary-legend">
-        {segments.map(({ label, color }) => <span key={label}><i style={{ backgroundColor: color }} />{label}</span>)}
-      </div>
     </Card>
   )
 }

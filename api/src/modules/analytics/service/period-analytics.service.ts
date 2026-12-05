@@ -73,7 +73,7 @@ export class PeriodAnalyticsService {
       suites: buildSuites(visibleCatalog, entries),
       failures: buildFailures(environmentRuns),
       lifecycle: buildLifecycle(visibleCatalog, environmentRuns),
-      failureAging: buildFailureAging(visibleCatalog, environmentRuns, periodEnd),
+      failureAging: buildFailureAging(visibleCatalog, environmentRuns, periodStart, periodEnd),
     }
   }
 }

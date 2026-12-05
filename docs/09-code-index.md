@@ -60,7 +60,7 @@
 | `components/RunDetails.jsx` | 102 | форма обратной связи по падению | `FailureFeedbackFields` (+ чекбокс «Ко всем с такой же ошибкой»), `failureReasons` |
 | `components/ResultsChart.jsx` | 65 | SVG-донат результатов | `default ResultsChart`; в правом верхнем углу карточки — причины падения с количеством |
 | `components/ResultsExplorer.jsx` | 113 | результаты отчёта/прогона | `default ResultsExplorer`; `ResultsChart` + фильтры + `SuiteTable`; по умолчанию `failed` + `broken`, чекбокс «Требуют анализа»; группы ошибок для формы падения |
-| `components/ReportsSummaryChart.jsx` | 77 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы |
+| `components/ReportsSummaryChart.jsx` | 103 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы, числа и проценты под полосой |
 | `components/CatalogTableParts.jsx` | 109 | колонки каталога | `toDtoPayload`, `getCaseColumns`, `getSuiteColumns`, `caseEmptyText`, `catalogEmptyText` |
 | `components/catalog/` | 2 файла, ~64 | таблица каталога | `CatalogTable.jsx` (раскрывающиеся наборы), `catalogUtils.js` (`groupCatalog`, `compareCatalogNames`) |
 | `components/TestCatalogModal.jsx` | 192 | модальное окно каталога | `default TestCatalogModal`; автосбор по окну периода, только тесты с запусками в периоде, видимость |

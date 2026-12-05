@@ -1,6 +1,5 @@
 import { Card, Empty, Typography } from 'antd'
 import { ColumnChart } from '../../../components/charts'
-import { formatDuration } from '../../../utils/format'
 
 const { Text } = Typography
 
@@ -10,7 +9,7 @@ export default function FailureAgingChart({ aging }) {
     <Card
       title="Возраст текущих падений"
       className="analytics-card"
-      extra={<Text type="secondary">MTTR {formatDuration(aging.mttrMedianMs)} · n={aging.mttrCount}</Text>}
+      extra={<Text type="secondary">дни внутри периода</Text>}
     >
       {aging.totalCurrentFailures ? (
         <ColumnChart rows={data} labelKey="label" valueKey="count" color="#fb7185" height={280} />
