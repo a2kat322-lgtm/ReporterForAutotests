@@ -708,3 +708,16 @@ h1,h2,h3,h4,h5,h6,strong,b{font-weight:600}
 .nav-item .anticon{color:var(--text-dim)}
 .nav-item:hover .anticon,.nav-item.active .anticon{color:var(--link)}
 .nav-item.muted .anticon{color:var(--text-disabled)}
+/* Report summary: counts and percentages sit under the bar, because a handful
+   of failed tests is only a couple of pixels wide inside the segment. The bar
+   stays a visual scale; the line below always shows the exact numbers. */
+.reports-summary-row{grid-template-columns:minmax(120px,220px) minmax(0,1fr) minmax(42px,max-content);align-items:start}
+.reports-summary-content{display:flex;flex-direction:column;gap:6px;min-width:0}
+.reports-summary-breakdown{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;color:var(--text-muted);font-size:12px;line-height:18px}
+.reports-summary-stat{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.reports-summary-stat i{flex:none;width:8px;height:8px;border-radius:50%}
+.reports-summary-stat strong{color:var(--text);font-weight:600}
+.reports-summary-percent{color:var(--text-dim)}
+.reports-summary-label,.reports-summary-total{line-height:18px}
+.reports-summary-total{white-space:nowrap}
+@media(max-width:600px){.reports-summary-row{grid-template-columns:90px minmax(0,1fr) minmax(42px,max-content);gap:8px}}

@@ -133,10 +133,8 @@ export interface FailureAgeBucket {
 export interface PeriodFailureAging {
   /** Paths whose latest run is failed/broken. */
   totalCurrentFailures: number
+  /** Current red streaks bucketed by the days they span inside the period. */
   buckets: FailureAgeBucket[]
-  /** Median first failure → first subsequent pass, in milliseconds. */
-  mttrMedianMs: number | null
-  mttrCount: number
 }
 
 export interface PeriodAnalytics {

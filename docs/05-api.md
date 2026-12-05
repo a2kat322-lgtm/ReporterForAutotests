@@ -517,9 +517,7 @@ Read-only агрегат по всему периоду: KPI, сравнение
   },
   "failureAging": {
     "totalCurrentFailures": 3,
-    "buckets": [{ "label": "<1д", "count": 0 }, { "label": "1–3д", "count": 1 }, { "label": "3–7д", "count": 1 }, { "label": ">7д", "count": 1 }],
-    "mttrMedianMs": 172800000,
-    "mttrCount": 4
+    "buckets": [{ "label": "<1д", "count": 0 }, { "label": "1–3д", "count": 1 }, { "label": "3–7д", "count": 1 }, { "label": ">7д", "count": 1 }]
   }
 }
 ```
@@ -554,10 +552,9 @@ Read-only агрегат по всему периоду: KPI, сравнение
     раньше были падения), `regressed` (последний failed/broken, раньше был passed),
     `neverRun` (нет запусков), `other` (например, только skipped).
 11. `failureAging.totalCurrentFailures` — пути, у которых последний запуск failed/broken;
-    `buckets` — возраст текущей красной серии от последнего pass до конца периода.
-12. `failureAging.mttrMedianMs` — медиана «первое падение → первый следующий pass»;
-    `mttrCount` — сколько путей дали такой интервал.
-14. `suites` и `owners` — аккумулированный лучший результат теста по всем отчётам: статус
+    `buckets` — сколько дней текущая серия падений занимает **внутри периода**: начало серии
+    ограничено `period.startedAt`, конец — `period.endedAt`; серия не прерывается на `skipped`.
+12. `suites` и `owners` — аккумулированный лучший результат теста по всем отчётам: статус
     теста — лучший из выбранных статусов отчётов (`passed` > `failed` > `broken` > `skipped` >
     `no_run`). Поэтому `passed` (PASS/SUCCESS в UI) — тесты, прошедшие хотя бы раз,
     `passRate = passed / total`, `p90` — по запуску с этим лучшим статусом (при равенстве
