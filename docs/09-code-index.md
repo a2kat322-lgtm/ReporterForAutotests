@@ -57,7 +57,7 @@
 | `components/PageHeading.jsx` | 16 | заголовок страницы | `default PageHeading` |
 | `components/StatusTag.jsx` | 15 | тег статуса | `default StatusTag` |
 | `components/ReportTables.jsx` | 214 | таблицы наборов/кейсов | `SuiteTable`, `CaseTable`; внутри `getCaseColumns`; пробрасывает группы ошибок в форму падения |
-| `components/RunDetails.jsx` | 102 | форма обратной связи по падению | `FailureFeedbackFields` (+ чекбокс «Ко всем с такой же ошибкой»), `failureReasons` |
+| `components/RunDetails.jsx` | 147 | форма обратной связи по падению | `FailureFeedbackFields` (+ кнопка «Ко всем с такой же ошибкой» и боковое уведомление о групповой записи), `failureReasons` |
 | `components/ResultsChart.jsx` | 65 | SVG-донат результатов | `default ResultsChart`; в правом верхнем углу карточки — причины падения с количеством |
 | `components/ResultsExplorer.jsx` | 113 | результаты отчёта/прогона | `default ResultsExplorer`; `ResultsChart` + фильтры + `SuiteTable`; по умолчанию `failed` + `broken`, чекбокс «Требуют анализа»; группы ошибок для формы падения |
 | `components/ReportsSummaryChart.jsx` | 103 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы, числа и проценты под полосой |

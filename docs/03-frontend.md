@@ -202,9 +202,10 @@ TypeScript: только `.jsx`/`.js`. Роутинг, тема и загруз�
 - `SuiteTable` (из `ReportTables.jsx`) — раскрывающиеся наборы; внутри `CaseTable`:
   - название кейса, метка «не зарегистрирован» при `inCatalog === false`;
   - статус, владелец, длительность;
-  - inline-поля обратной связи по падению (только для `failed`/`broken`) и чекбокс
-    «Ко всем с такой же ошибкой» — причина и комментарий сразу сохраняются всем кейсам отчёта
-    с той же нормализованной ошибкой (`groupFailuresBySignature` → `PATCH /reports/results/feedback`);
+  - inline-поля обратной связи по падению (только для `failed`/`broken`) и кнопка
+    «Ко всем с такой же ошибкой» — нажатие сразу сохраняет причину и комментарий всем кейсам отчёта
+    с той же нормализованной ошибкой (`groupFailuresBySignature` → `PATCH /reports/results/feedback`),
+    а пока кнопка нажата, туда же уходят и последующие правки;
   - кнопка «Детали» (`resultId != null`) открывает `ResultDetailsDrawer`: дерево шагов с
     длительностями и статусами, скриншоты/файлы вложений, параметры, стектрейс и ссылки из
     `GET /results/:resultId/details`; `@TmsLink` выводится отдельным блоком «TMS» (без `url` —
@@ -369,11 +370,11 @@ Run-агрегаты (`runCount`, `latestStatus`, `staleGreen`, `flaky`, `recent
 | `PageHeading.jsx` | заголовок страницы | `eyebrow`, `title`, `description`, слот `action` |
 | `StatusTag.jsx` | статус теста | `passed/failed/broken/skipped/no_run` → цвет и иконка |
 | `ResultsExplorer.jsx` | результаты отчёта/прогона | общий блок: `ResultsChart`, четыре фильтра, счётчик «Показано …», `SuiteTable`; при включённой настройке — `ExperimentalReportView`; фильтры локальны для страницы и не влияют на кольцо и причины падения |
-| `report-experimental/` | Allure-style вид отчёта | `ExperimentalReportView` (фильтры, сортировка, выбор кейса), `SuiteTree` (дерево наборов, кнопка копирования путей отфильтрованных кейсов), `TestDetailsPane` (вкладки, шаги с успешными ветками свёрнутыми, форма падения с чекбоксом «Ко всем с такой же ошибкой»), `meta.jsx` (статусы и длительности) |
+| `report-experimental/` | Allure-style вид отчёта | `ExperimentalReportView` (фильтры, сортировка, выбор кейса), `SuiteTree` (дерево наборов, кнопка копирования путей отфильтрованных кейсов), `TestDetailsPane` (вкладки, шаги с успешными ветками свёрнутыми, форма падения с кнопкой «Ко всем с такой же ошибкой»), `meta.jsx` (статусы и длительности) |
 | `SettingsPage.jsx` | настройки | тумблер «Allure style таблицы» через `useSettings()`; `StorageCard` для размеров и очистки данных |
 | `StorageCard.jsx` | управление хранилищем | `Select` workspace, `GET /storage/usage` (с `beforeDate` для предпросмотра), полоса и таблица размеров, `POST /storage/purge` с подтверждением по имени пространства; сжатие `POST /storage/compact` + опрос `GET /storage/compact` |
 | `ReportTables.jsx` | таблицы отчёта | `SuiteTable`, `CaseTable`, бейджи статусов набора, fallback `getDurationMs` |
-| `RunDetails.jsx` | форма обратной связи по падению | `FailureFeedbackFields` — `Select` причин + комментарий (сохранение по `onChange`/`onBlur`) и чекбокс «Ко всем с такой же ошибкой»: групповая запись по сигнатуре ошибки |
+| `RunDetails.jsx` | форма обратной связи по падению | `FailureFeedbackFields` — `Select` причин + комментарий (сохранение по `onChange`/`onBlur`) и кнопка «Ко всем с такой же ошибкой»: групповая запись по сигнатуре ошибки, нажатая кнопка держит режим для последующих правок; успешная групповая запись подтверждается всплывающим уведомлением с тем, что записано и у скольких кейсов |
 | `ResultsChart.jsx` | донат результатов | чистая SVG, `stroke-dasharray` на `pathLength="100"`, без библиотеки графиков; в правом верхнем углу карточки — причины падения с количеством |
 | `ReportsSummaryChart.jsx` | сводка по отчётам | CSS-полосы, нормализация по максимальному `total`; числа и проценты статусов — под полосой |
 | `pages/report-dashboard/` | аналитика отчёта | `ReportDashboard` (композиция), `metrics.js` (`buildReportMetrics`), секции `OwnerSection` / `AnalysisSection` / `SlowTests` и таблицы/графики в `components/*` |

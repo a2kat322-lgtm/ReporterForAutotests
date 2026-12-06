@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Checkbox, Input, Select, Space, Tooltip, message } from 'antd'
+import { App, Button, Input, Select, Space, Tooltip } from 'antd'
 import { updateResultFeedback, updateResultsFeedback } from '../services/dataService'
 import { normalizeErrorMessage } from '../utils/errorSignature'
 
@@ -12,13 +12,46 @@ const failureReasons = [
   { value: 'Другое', label: 'Другое' },
 ]
 
+// One slot for every feedback popup: a later save (or an error) replaces the
+// previous notice instead of stacking another one.
+const feedbackNoticeKey = 'failure-feedback'
+
+/** «у 1 теста», «у 2 тестов» — родительный падеж после «у». */
+function testsGenitive(count) {
+  const mod10 = count % 10
+  const mod100 = count % 100
+  return `${count} ${mod10 === 1 && mod100 !== 11 ? 'теста' : 'тестов'}`
+}
+
+/**
+ * Popup text for a group write: what exactly was written and to how many runs.
+ * Both fields are optional, so the summary names only the ones that carry text.
+ */
+function buildBulkNotice(values, updated) {
+  const reason = String(values.failureReason || '').trim()
+  const hasComment = Boolean(String(values.failureComment || '').trim())
+  const count = testsGenitive(Number(updated) || 0)
+  const written = reason && hasComment
+    ? `Причина «${reason}» и комментарий сохранены`
+    : reason
+      ? `Причина «${reason}» сохранена`
+      : hasComment
+        ? 'Комментарий сохранён'
+        : 'Причина и комментарий сохранены'
+  return {
+    message: 'Результат анализа применён ко всем тестам с аналогичной ошибкой',
+    description: `${written} у ${count}.`,
+  }
+}
+
 /**
  * Failure feedback of one run. With `signatureGroups` (ids of the report runs
  * grouped by normalized error) the form can write the same reason and comment
- * to the whole error group: the checkbox applies the current values right away
- * and keeps applying them on later edits.
+ * to the whole error group: the button applies the current values right away
+ * and keeps applying them while it is pressed.
  */
 export function FailureFeedbackFields({ test, reload, signatureGroups, compact = false }) {
+  const { notification } = App.useApp()
   const [comment, setComment] = useState(test.failureComment || '')
   const [saving, setSaving] = useState(false)
   const [applyToAll, setApplyToAll] = useState(false)
@@ -41,20 +74,27 @@ export function FailureFeedbackFields({ test, reload, signatureGroups, compact =
     try {
       if (useBulk) {
         const { updated } = await updateResultsFeedback(sameErrorIds, values)
-        message.success(`Причина и комментарий сохранены у ${updated} тестов с такой же ошибкой`)
+        // The same key replaces the notice on later edits instead of stacking
+        // one popup per keystroke.
+        notification.success({ key: feedbackNoticeKey, ...buildBulkNotice(values, updated) })
       } else {
+        // A single run is saved silently: the form shows the value, and a
+        // toast here would duplicate the group notice on an apply-to-all click.
         await updateResultFeedback(test.resultId, values)
-        message.success('Обратная связь по падению сохранена')
       }
       reload()
     } catch (error) {
-      message.error(error.message)
+      notification.error({
+        key: feedbackNoticeKey,
+        message: 'Не удалось сохранить обратную связь',
+        description: error.message,
+      })
     } finally {
       setSaving(false)
     }
   }
 
-  // Checking the box applies what is already in the form to the whole group;
+  // Pressing the button applies what is already in the form to the whole group;
   // an empty form only turns the mode on and waits for the first edit.
   function toggleBulk(checked) {
     setApplyToAll(checked)
@@ -86,16 +126,21 @@ export function FailureFeedbackFields({ test, reload, signatureGroups, compact =
           if (comment !== (test.failureComment || '')) save({ failureReason: test.failureReason, failureComment: comment })
         }}
       />
+      {/* A span keeps the tooltip alive while the button is disabled. */}
       <Tooltip title={canApplyToAll
         ? 'Причина и комментарий сохранятся у всех упавших и сломанных тестов отчёта с такой же ошибкой'
         : 'Других тестов отчёта с такой же ошибкой нет'}>
-        <Checkbox
-          checked={applyToAll}
-          disabled={!canApplyToAll || saving}
-          onChange={(event) => toggleBulk(event.target.checked)}
-        >
-          Ко всем с такой же ошибкой{canApplyToAll ? ` (${otherCount})` : ''}
-        </Checkbox>
+        <span style={{ display: 'inline-flex' }}>
+          <Button
+            size={compact ? 'small' : 'middle'}
+            type={applyToAll ? 'primary' : 'default'}
+            disabled={!canApplyToAll || saving}
+            aria-pressed={applyToAll}
+            onClick={() => toggleBulk(!applyToAll)}
+          >
+            Ко всем с такой же ошибкой{canApplyToAll ? ` (${otherCount})` : ''}
+          </Button>
+        </span>
       </Tooltip>
     </Space>
   )
