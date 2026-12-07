@@ -1,6 +1,7 @@
+import { normalizeMessage } from '../../../../common/text/error-signature'
 import { RunSummaryWithMessage } from '../../../results/dto/run-summary'
 import { FailureReasonRow, FailureSignatureRow, PeriodFailures } from '../../dto/analytics.types'
-import { isFailure, normalizeMessage, ratio } from './analytics.utils'
+import { isFailure, ratio } from './analytics.utils'
 
 export function buildFailures(runs: RunSummaryWithMessage[]): PeriodFailures {
   const failedRuns = runs.filter((run) => isFailure(run.status))

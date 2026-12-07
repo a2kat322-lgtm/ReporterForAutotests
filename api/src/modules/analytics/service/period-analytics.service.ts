@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { rangeEnd, rangeStart } from '../../../common/dates/day-range'
+import { FeedbackInheritanceIndex } from '../../../common/feedback/feedback-inheritance'
 import { PeriodsService } from '../../periods/service/periods.service'
 import { ReportsRepository } from '../../reports/repository/reports.repository'
 import { ResultsRepository } from '../../results/repository/results.repository'
@@ -59,6 +60,24 @@ export class PeriodAnalyticsService {
 
     const entries = buildEntries(orderedReports, environmentRuns)
     for (const entry of entries) fillStatus(entry, visibleCatalog)
+
+    // The report view carries feedback of the same error over from an earlier
+    // report. Analysis coverage must follow the same rule, otherwise a
+    // carried-over failure still counts as unanalyzed in the period.
+    const inheritance = new FeedbackInheritanceIndex()
+    const runsByEnd = [...environmentRuns].sort((left, right) => left.endDate.valueOf() - right.endDate.valueOf())
+    let inheritedUpTo = 0
+    for (const entry of entries) {
+      while (inheritedUpTo < runsByEnd.length && runsByEnd[inheritedUpTo].endDate < entry.start) {
+        inheritance.add(runsByEnd[inheritedUpTo])
+        inheritedUpTo += 1
+      }
+      for (const [path, run] of entry.selected) {
+        const feedback = inheritance.lookup(run)
+        if (!feedback) continue
+        entry.selected.set(path, { ...run, ...feedback })
+      }
+    }
 
     const reportRows = buildReportRows(entries, visibleCatalog, environmentRuns)
     const flakyPaths = collectFlakyPaths(environmentRuns, visiblePaths)

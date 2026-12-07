@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
+import { FeedbackInheritanceIndex } from '../../../common/feedback/feedback-inheritance'
 import { PeriodsService } from '../../periods/service/periods.service'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { ReportResultRow } from '../../results/dto/run-payload'
@@ -200,9 +201,13 @@ export class ReportsService {
     const environment = report.period.environment.trim()
     const start = rangeStart(report.startDate, report.startTime)
     const end = rangeEnd(report.endDate, report.endTime)
-    const [catalog, runs] = await Promise.all([
+    const periodStart = rangeStart(report.period.startedAt, report.period.startedAtTime)
+    const [catalog, runs, analyzedFailures] = await Promise.all([
       this.testsRepository.findForEnvironment(environment, report.period.workspaceId, start, end),
       this.resultsRepository.findRunsCoveringWindow(report.period.workspaceId, start, end, environment),
+      // Analyzed failures that ended before this report. They feed the carried-over
+      // feedback below; runs without a reaction can never be a source.
+      this.resultsRepository.findAnalyzedFailures(report.period.workspaceId, periodStart, start, environment),
     ])
 
     const latestRunByPath = new Map<string, RunSummary>()
@@ -241,6 +246,27 @@ export class ReportsService {
       const pathRuns = runsByPath.get(test.resultPath) ?? []
       rows.push(toRow(test, run ?? null, pathRuns, messages))
     }
+
+    // The nearest earlier analyzed failure of the same test with the same
+    // normalized error carries its reason and comment into this report. Own
+    // feedback wins; there is no separate "cleared" marker, so after clearing
+    // both fields the carried-over value is shown again on the next read.
+    const inheritance = new FeedbackInheritanceIndex()
+    for (const run of analyzedFailures) inheritance.add(run)
+
+    for (const row of rows) {
+      const feedback = inheritance.lookup({
+        path: row.path,
+        status: row.status,
+        message: row.message,
+        failureReason: row.failureReason,
+        failureComment: row.failureComment,
+      })
+      if (!feedback) continue
+      row.failureReason = feedback.failureReason
+      row.failureComment = feedback.failureComment
+    }
+
     return rows
   }
 }

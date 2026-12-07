@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common'
-import { and, asc, count, desc, eq, gte, inArray, lte, max, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, max, or, sql } from 'drizzle-orm'
 import { DatabaseService } from '../../../common/database/database.service'
 import { RecordNotFoundError } from '../../../common/database/errors'
 import { testResultDetails, testResults } from '../../../common/database/schema'
 import { TestStatus } from '../../../common/database/enums'
 import { NormalizedRun } from '../dto/run-payload'
-import { RunSummary, runSummarySelect } from '../dto/run-summary'
+import { RunSummary, RunSummaryWithMessage, runSummarySelect } from '../dto/run-summary'
 
 /** Statuses whose failure text is needed by the failure analytics. */
 const FAILURE_STATUSES: TestStatus[] = [TestStatus.failed, TestStatus.broken]
@@ -186,6 +186,35 @@ export class ResultsRepository {
         ),
       )
     return new Map(rows.map((row) => [row.id.toString(), row.message ?? null]))
+  }
+
+  /**
+   * Analyzed failures that ended before `before` inside the period, with their
+   * failure text. The report view uses them as the source of carried-over
+   * feedback, so only the runs that already have a reaction are loaded.
+   */
+  async findAnalyzedFailures(
+    workspaceId: bigint,
+    periodStart: Date,
+    before: Date,
+    environment?: string,
+  ): Promise<RunSummaryWithMessage[]> {
+    const circuit = environment?.trim().toLowerCase()
+    return this.database.db
+      .select({ ...runSummarySelect, message: testResultDetails.message })
+      .from(testResults)
+      .leftJoin(testResultDetails, eq(testResultDetails.resultId, testResults.id))
+      .where(
+        and(
+          eq(testResults.workspaceId, workspaceId),
+          inArray(testResults.status, FAILURE_STATUSES),
+          gte(testResults.endDate, periodStart),
+          lt(testResults.endDate, before),
+          or(isNotNull(testResults.failureReason), isNotNull(testResults.failureComment)),
+          circuit ? eq(testResults.circuit, circuit) : undefined,
+        ),
+      )
+      .orderBy(desc(testResults.startDate), desc(testResults.id))
   }
 
   /**
