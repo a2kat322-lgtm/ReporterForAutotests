@@ -118,10 +118,6 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
-        <Col xs={24}><TimelineSection results={rows} onOpenDetails={setDetailsId} /></Col>
-      </Row>
-
-      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24} lg={8}><StatusChart counts={metrics.counts} total={metrics.total} showNoRun={false} /></Col>
         <Col xs={24} lg={16}><DurationStats metrics={metrics} /></Col>
       </Row>
@@ -132,6 +128,10 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24}><Card title="Наборы" className="analytics-card"><SuiteTable suites={metrics.suites} showNoRun={false} /></Card></Col>
+      </Row>
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+        <Col xs={24}><TimelineSection results={rows} onOpenDetails={setDetailsId} /></Col>
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
