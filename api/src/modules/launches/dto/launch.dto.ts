@@ -50,6 +50,9 @@ export interface LaunchAttempt {
   startDate: Date
   endDate: Date
   durationMs: number
+  /** Allure `labels.host` / `labels.thread`; the timeline lane of this attempt. */
+  host: string | null
+  thread: string | null
 }
 
 /**
@@ -70,6 +73,9 @@ export interface LaunchRunRow {
   epic: string | null
   owner: string | null
   circuit: string | null
+  /** Worker of the last attempt; the timeline uses the per-attempt values. */
+  host: string | null
+  thread: string | null
   message: string | null
   failureReason: string | null
   failureComment: string | null

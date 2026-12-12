@@ -62,6 +62,8 @@ function StatusDots({ statuses, caption }) {
 
 function Overview({ test, details, loading, error, reload, signatureGroups }) {
   const steps = Array.isArray(details?.steps) ? details.steps : []
+  const beforeSteps = Array.isArray(details?.beforeSteps) ? details.beforeSteps : []
+  const afterSteps = Array.isArray(details?.afterSteps) ? details.afterSteps : []
   const attachments = Array.isArray(details?.attachments) ? details.attachments : []
   const parameters = Array.isArray(details?.parameters) ? details.parameters : []
   const trace = details?.statusDetails?.trace
@@ -69,6 +71,9 @@ function Overview({ test, details, loading, error, reload, signatureGroups }) {
   const tags = Array.isArray(test.tags) ? test.tags : []
   const links = Array.isArray(details?.links) ? details.links : []
   const tmsLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'tms')
+  // @Issue and @Issues both arrive as `type = "issue"`: a repeatable annotation
+  // produces one link per issue, so the report lists them all together.
+  const issueLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'issue')
 
   return (
     <>
@@ -87,6 +92,12 @@ function Overview({ test, details, loading, error, reload, signatureGroups }) {
             <dd className="allure-meta-tms"><LinkList links={tmsLinks} /></dd>
           </>
         ) : null}
+        {issueLinks.length ? (
+          <>
+            <dt>Issues</dt>
+            <dd className="allure-meta-issues"><LinkList links={issueLinks} /></dd>
+          </>
+        ) : null}
       </dl>
 
       {isFailure && test.resultId != null ? (
@@ -100,6 +111,15 @@ function Overview({ test, details, loading, error, reload, signatureGroups }) {
         <section className="allure-section">
           <div className="allure-section-title">Сообщение об ошибке</div>
           <pre className="allure-pre">{test.message}</pre>
+        </section>
+      ) : null}
+
+      {beforeSteps.length ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Подготовка (before)</div>
+          <ol className="step-list">
+            {beforeSteps.map((step, index) => <StepNode key={index} step={step} collapsePassed />)}
+          </ol>
         </section>
       ) : null}
 
@@ -121,6 +141,15 @@ function Overview({ test, details, loading, error, reload, signatureGroups }) {
           </Text>
         )}
       </section>
+
+      {afterSteps.length ? (
+        <section className="allure-section">
+          <div className="allure-section-title">Завершение (after)</div>
+          <ol className="step-list">
+            {afterSteps.map((step, index) => <StepNode key={index} step={step} collapsePassed />)}
+          </ol>
+        </section>
+      ) : null}
 
       {parameters.length ? (
         <section className="allure-section">

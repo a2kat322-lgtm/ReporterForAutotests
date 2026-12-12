@@ -4,9 +4,12 @@ import { AnalyticsStatus, ReportComparisonRow } from '../../dto/analytics.types'
 import { ReportEntry } from './entries'
 import { durationOf, isFailure, percentile, ratio } from './analytics.utils'
 
-export function buildReportRows(entries: ReportEntry[], catalog: AutomatedTest[], runs: RunSummary[]): ReportComparisonRow[] {
+export function buildReportRows(
+  entries: ReportEntry[],
+  catalog: AutomatedTest[],
+  flakyPaths: Set<string>,
+): ReportComparisonRow[] {
   const rows: ReportComparisonRow[] = []
-  const visiblePaths = new Set(catalog.map((test) => test.resultPath))
   let previous = new Map<string, AnalyticsStatus>()
 
   for (const entry of entries) {
@@ -48,7 +51,7 @@ export function buildReportRows(entries: ReportEntry[], catalog: AutomatedTest[]
       effectivePassRate: ratio(entry.counts.passed, executed),
       coverage: ratio(executed, catalog.length),
       p90: percentile(durations, 0.9),
-      flaky: countFlaky(runs, entry.start, entry.end, visiblePaths),
+      flaky: countFlaky(entry, flakyPaths),
       newFailures,
       fixed,
       analysisRate: ratio(analyzed, failedTotal),
@@ -58,9 +61,25 @@ export function buildReportRows(entries: ReportEntry[], catalog: AutomatedTest[]
   return rows
 }
 
-export function collectFlakyPaths(runs: RunSummary[], visiblePaths: Set<string>): Set<string> {
+/**
+ * Flaky paths by the report results: the test passed in one report and
+ * failed/broken in another. Reruns inside one report window do not count — the
+ * report selects a single status per test (`passed` wins), so a failure that a
+ * retry fixed never makes the test flaky in the period.
+ */
+export function collectFlakyPaths(entries: ReportEntry[], visiblePaths: Set<string>): Set<string> {
+  const flags = new Map<string, { passed: boolean; failed: boolean }>()
+  for (const entry of entries) {
+    for (const [path, status] of entry.statusByPath) {
+      if (!visiblePaths.has(path)) continue
+      const current = flags.get(path) ?? { passed: false, failed: false }
+      if (status === 'passed') current.passed = true
+      else if (isFailure(status)) current.failed = true
+      flags.set(path, current)
+    }
+  }
   const flaky = new Set<string>()
-  for (const [path, flag] of runFlags(runs, visiblePaths)) {
+  for (const [path, flag] of flags) {
     if (flag.passed && flag.failed) flaky.add(path)
   }
   return flaky
@@ -92,18 +111,12 @@ function runFlags(runs: RunSummary[], visiblePaths: Set<string>) {
   return flags
 }
 
-export function countFlaky(runs: RunSummary[], start: Date, end: Date, visiblePaths: Set<string>): number {
-  const flags = new Map<string, { passed: boolean; failed: boolean }>()
-  for (const run of runs) {
-    if (!visiblePaths.has(run.path) || run.startDate > end || run.endDate < start) continue
-    const current = flags.get(run.path) ?? { passed: false, failed: false }
-    if (run.status === 'passed') current.passed = true
-    else if (isFailure(run.status)) current.failed = true
-    flags.set(run.path, current)
-  }
+/** Flaky tests of the period that have a row (`no_run` is not shown) in the report. */
+export function countFlaky(entry: ReportEntry, flakyPaths: Set<string>): number {
+  if (!flakyPaths.size) return 0
   let count = 0
-  for (const flag of flags.values()) {
-    if (flag.passed && flag.failed) count += 1
+  for (const [path, status] of entry.statusByPath) {
+    if (status !== 'no_run' && flakyPaths.has(path)) count += 1
   }
   return count
 }

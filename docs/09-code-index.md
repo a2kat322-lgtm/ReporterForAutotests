@@ -9,9 +9,9 @@
 | Область | Файлов | Строк | Комментарий |
 | --- | ---: | ---: | --- |
 | `src/` (frontend) | 88 | ~9 100 | React-компоненты, страницы, сервис, SVG-графики, стили |
-| `api/src/` (backend) | 88 | ~6 950 | 11 доменных модулей, 13 контроллеров, 13 сервисов, 10 репозиториев |
-| `api/db/` | 11 | ~362 | SQL-миграции `migrations/*.sql` (baseline и накопительные) |
-| **Итого** | **187** | **~16 400** | плюс `scripts/`, конфиги и документация |
+| `api/src/` (backend) | 89 | ~6 990 | 11 доменных модулей, 13 контроллеров, 13 сервисов, 10 репозиториев |
+| `api/db/` | 12 | ~385 | SQL-миграции `migrations/*.sql` (baseline и накопительные) |
+| **Итого** | **187** | **~16 445** | плюс `scripts/`, конфиги и документация |
 
 Дополнительно: `scripts/send-test-runs.ps1` (136 строк) — демо-генератор запусков;
 `vite.config.js`, `docker-compose.yml`, `index.html`, `package.json`, `api/package.json`,
@@ -46,12 +46,12 @@
 | `pages/RunsHistoryPage.jsx` | 186 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
 | `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer`, кнопка «Открыть аналитику» |
 | `pages/LaunchAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/launch-analytics/` |
-| `pages/launch-analytics/` | 4 файла, ~270 | аналитика прогона | `LaunchAnalytics.jsx` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `RetriesTable.jsx`, `index.js`; разделы переиспользуются из `report-dashboard` |
+| `pages/launch-analytics/` | 6 файлов, ~440 | аналитика прогона | `LaunchAnalytics.jsx` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `TimelineSection.jsx` + `timeline.js` (таймлайн: группировка по `host/thread`, fallback — упаковка интервалов), `RetriesTable.jsx`, `index.js`; разделы переиспользуются из `report-dashboard` |
 | `pages/ReportDashboard.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/report-dashboard/` |
 | `pages/report-dashboard/` | 15 файлов, ~720 | аналитика отчёта | `ReportDashboard.jsx` (композиция страницы), `metrics.js` (`buildReportMetrics`), `constants.js`, `utils.js`; `components/*` — секции (`OwnerSection`, `AnalysisSection`, `SlowTests`) и таблицы/графики |
 | `pages/PeriodAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/period-analytics/` |
 | `pages/period-analytics/` | 13 файлов, ~710 | аналитика периода | `PeriodAnalytics.jsx`, `constants.js`, `utils.js`; `components/*` — графики, `PeriodMatrix`, `ReportComparison`, таблицы владельцев/наборов |
-| `components/charts/` | 10 файлов, ~560 | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart`; общие `chartUtils.js` и `ChartPrimitives.jsx` |
+| `components/charts/` | 11 файлов, ~800 | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart`, `TimelineChart`; общие `chartUtils.js` и `ChartPrimitives.jsx` |
 | `components/MetricCard.jsx` | 11 | плитка KPI | общая для аналитики отчёта и периода |
 | `components/Shell.jsx` | 148 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
 | `components/PageHeading.jsx` | 16 | заголовок страницы | `default PageHeading` |
@@ -80,7 +80,7 @@ main.jsx → App.jsx → Dashboard.jsx
                          ├─ ReportPage → ResultsExplorer → ResultsChart, ReportTables → RunDetails
                          ├─ RunsHistoryPage (lazy) → таблица прогонов
                          ├─ LaunchReportPage (lazy) → ResultsExplorer
-                         ├─ LaunchAnalytics (lazy) → launch-analytics/{metrics, RetriesTable} + report-dashboard/*
+                         ├─ LaunchAnalytics (lazy) → launch-analytics/{metrics, TimelineSection, timeline, RetriesTable} + report-dashboard/*
                          ├─ ReportDashboard (lazy) → report-dashboard/{metrics, components}
                          └─ PeriodAnalytics (lazy) → period-analytics/components
 ```
@@ -115,13 +115,14 @@ pass rate и покрытие, длительности, нормализова�
 | `config/app.config.ts` | 36 | env-конфиг | `appConfig` (`port`, `host`, `corsOrigin`, `timeZone`, `enableLegacyImport`, `trustProxy`, ...) |
 | `common/database/database.module.ts` | 9 | глобальный Database-модуль | `DatabaseModule` |
 | `common/database/database.service.ts` | 43 | `pg.Pool` + Drizzle, сырой SQL | `DatabaseService` (`db`, `pool`, `rows`, `run`, `onModuleDestroy`) |
-| `common/database/schema.ts` | 276 | схема Drizzle: таблицы, enum, типы | `workspaces`, `periods`, `reports`, `reportSchedules`, `automatedTests`, `testResults`, `testResultDetails`, `allureLaunches`, `Period`, `ReportSchedule`, `TestResult`, `NewTestResult` |
+| `common/database/schema.ts` | 282 | схема Drizzle: таблицы, enum, типы | `workspaces`, `periods`, `reports`, `reportSchedules`, `automatedTests`, `testResults`, `testResultDetails`, `allureLaunches`, `Period`, `ReportSchedule`, `TestResult`, `NewTestResult` |
 | `common/database/enums.ts` | 21 | enum-значения и типы | `TestStatus`, `RunOrigin`, `TEST_STATUSES`, `RUN_ORIGINS` |
 | `common/database/errors.ts` | 40 | ошибки БД → HTTP-сигналы | `RecordNotFoundError`, `isUniqueViolation`, `isForeignKeyViolation`, `violatedConstraint` (SQLSTATE читается из `cause` обёртки Drizzle) |
 | `common/database/utils.ts` | 4 | хелперы | `withoutUndefined` |
 | `common/dates/day-range.ts` | 251 | границы дня и окна в `APP_TIME_ZONE`, разбор дат и времени | `parseDateOnly`, `parseDateTime`, `parseRangeBoundary`, `dateInZone`, `timeInZone`, `dayStart`, `dayEnd`, `rangeStart`, `rangeEnd`, `appTimeZone` |
 | `common/text/error-signature.ts` | 26 | нормализация текста ошибки | `normalizeMessage` (id, line numbers, URL, числа) |
 | `common/feedback/feedback-inheritance.ts` | 67 | перенос обратной связи по падению между отчётами периода | `FeedbackInheritanceIndex` (`add`, `lookup`), `feedbackOf`, `isFailureRun`, `FeedbackRun`, `FeedbackValues` |
+| `common/reports/run-selection.ts` | 34 | выбор запуска для строки отчёта и «последнего исполненного» запуска (пропуск не перекрывает падение) | `preferRun`, `latestExecutedRun` |
 | `common/pipes/parse-bigint.pipe.ts` | 13 | валидация числового path-параметра | `ParseBigIntPipe` |
 
 ### Модули
@@ -189,8 +190,8 @@ pass rate и покрытие, длительности, нормализова�
 | `POST /import` | `ImportController::importLegacy` | `ImportService.importLegacy` |
 
 `results-summary` возвращает `{ reportSummaries: [{ reportId, counts, total }], cumulative: { passed, total } }`.
-Счётчики включают только тесты, запускавшиеся в окне отчёта, по правилу «последний запуск, но
-`passed` побеждает».
+Счётчики включают только тесты, запускавшиеся в окне отчёта, по правилу «`passed` побеждает, затем
+падение побеждает `skipped`».
 
 `analytics` возвращает `{ period, kpi, reports, matrix, owners, suites, failures, lifecycle, failureAging }`.
 Матрица компактна: ячейки — коды `p/f/b/s/n`.

@@ -8,8 +8,13 @@ import type { ZipEntry } from './zip-reader'
  * The parser is intentionally tolerant: the format is external and evolves
  * between Allure versions, so unknown fields are ignored, broken files become
  * warnings instead of failing the whole archive, and no field is trusted to be
- * present. Containers (`*-container.json`) are not used yet: they only describe
- * fixtures, while the report shows the case steps.
+ * present.
+ *
+ * Containers (`*-container.json`) hold the `before`/`after` fixtures of a test:
+ * a container names its tests in `children` (some exports also list container
+ * UUIDs in `beforeStages`/`afterStages` on the result). The fixtures are
+ * returned separately from the case steps, so the report can show setup and
+ * teardown without mixing them into the test body.
  */
 
 export type NormalizedStatus = 'passed' | 'failed' | 'broken' | 'skipped'
@@ -48,6 +53,25 @@ export interface ParsedStep {
   trace: string | null
 }
 
+/**
+ * Fixtures of one `*-container.json`: the setup (`befores`) and teardown
+ * (`afters`) step trees. A container is linked to test results by its
+ * `children` UUID list (and, in some exports, by `beforeStages`/`afterStages`
+ * on the result itself).
+ */
+export interface ParsedContainer {
+  befores: ParsedStep[]
+  afters: ParsedStep[]
+}
+
+/** Container with the metadata needed to attach it to a result. */
+interface ContainerRecord extends ParsedContainer {
+  uuid: string
+  /** Earliest `start` of the container, used to keep fixture order stable. */
+  start: number | null
+  children: string[]
+}
+
 export interface ParsedStatusDetails {
   message: string | null
   trace: string | null
@@ -64,12 +88,23 @@ export interface ParsedResult {
   /** Allure `labels.epic`; the report filters by it. */
   epic: string | null
   owner: string | null
+  /**
+   * Allure `labels.host` / `labels.thread`. The timeline groups executions by
+   * this pair, exactly like the original Allure report.
+   */
+  host: string | null
+  thread: string | null
   status: NormalizedStatus
   message: string | null
   startDate: Date
   endDate: Date
   tags: string[]
+  /** Case steps: what the test body executed. */
   steps: ParsedStep[]
+  /** Steps of the `before` fixtures (`setUp`, `@BeforeEach`, ...). */
+  beforeSteps: ParsedStep[]
+  /** Steps of the `after` fixtures (`tearDown`, `@AfterEach`, ...). */
+  afterSteps: ParsedStep[]
   attachments: AttachmentRef[]
   parameters: ParsedParameter[]
   links: ParsedLink[]
@@ -102,9 +137,7 @@ function ms(value: unknown): number | null {
 function normalizeStatus(value: unknown): NormalizedStatus {
   const status = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (status === 'passed' || status === 'failed' || status === 'broken' || status === 'skipped') return status
-  // `unknown` (unfinished run) and unexpected values are reported as broken so
-  // they stay visible in the report instead of disappearing.
-  return 'broken'
+  return 'skipped'
 }
 
 function parseAttachmentRefs(value: unknown): AttachmentRef[] {
@@ -185,8 +218,66 @@ function parseSteps(value: unknown, depth: number): ParsedStep[] {
   return steps
 }
 
-function parseResult(value: Record<string, unknown>): ParsedResult | null {
-  const externalId = text(value.uuid, 128) ?? text(value.historyId, 128)
+/**
+ * Fixtures of the containers attached to one result. Allure links a container
+ * to its tests through `children`; the `beforeStages`/`afterStages` UUID lists
+ * on the result are accepted too, because some exports carry them. Duplicate
+ * links are collapsed, and containers are ordered by their start time so a
+ * class-level fixture stays before a per-test one.
+ */
+function collectFixtures(
+  stages: unknown,
+  side: keyof ParsedContainer,
+  direct: Map<string, ContainerRecord>,
+  byChild: Map<string, ContainerRecord[]>,
+  resultUuid: string,
+): ParsedStep[] {
+  const seen = new Set<string>()
+  const linked: ContainerRecord[] = []
+  const add = (record: ContainerRecord | undefined) => {
+    if (!record || seen.has(record.uuid)) return
+    seen.add(record.uuid)
+    linked.push(record)
+  }
+
+  if (Array.isArray(stages)) {
+    for (const stage of stages.slice(0, MAX_STEPS_PER_LEVEL)) {
+      if (typeof stage === 'string') add(direct.get(stage))
+    }
+  }
+  for (const record of byChild.get(resultUuid) ?? []) add(record)
+
+  linked.sort((a, b) => (a.start ?? Number.MAX_SAFE_INTEGER) - (b.start ?? Number.MAX_SAFE_INTEGER))
+  const steps: ParsedStep[] = []
+  for (const record of linked) steps.push(...record[side])
+  return steps.slice(0, MAX_STEPS_PER_LEVEL)
+}
+
+function parseContainer(value: Record<string, unknown>): ContainerRecord | null {
+  const uuid = text(value.uuid, 128)
+  if (!uuid) return null
+  const children: string[] = []
+  if (Array.isArray(value.children)) {
+    for (const child of value.children.slice(0, MAX_STEPS_PER_LEVEL)) {
+      if (typeof child === 'string') children.push(child)
+    }
+  }
+  return {
+    uuid,
+    start: ms(value.start),
+    children,
+    befores: parseSteps(value.befores, 0),
+    afters: parseSteps(value.afters, 0),
+  }
+}
+
+function parseResult(
+  value: Record<string, unknown>,
+  containers: Map<string, ContainerRecord>,
+  containersByChild: Map<string, ContainerRecord[]>,
+): ParsedResult | null {
+  const resultUuid = text(value.uuid, 128)
+  const externalId = resultUuid ?? text(value.historyId, 128)
   if (!externalId) return null
 
   const start = ms(value.start)
@@ -215,6 +306,12 @@ function parseResult(value: Record<string, unknown>): ParsedResult | null {
     // and posted runs land in the same catalog entry.
     ? `${testClass}#${testMethod}`.slice(0, 300)
     : fallbackPath.replace(/\(\)$/, '').slice(0, 300)
+
+  // Current Allure writes worker metadata as labels; older exports may put the
+  // same names on the result itself. The timeline uses host + thread to rebuild
+  // the worker rows of the original Allure report.
+  const host = (label('host') ?? text(value.host, 200))?.slice(0, 200) ?? null
+  const thread = (label('thread') ?? text(value.thread, 200))?.slice(0, 200) ?? null
 
   const rawDetails = (value.statusDetails ?? {}) as Record<string, unknown>
   const message = text(rawDetails.message, 20_000)
@@ -245,12 +342,16 @@ function parseResult(value: Record<string, unknown>): ParsedResult | null {
     caseName: (label('story') ?? text(value.name, 300))?.slice(0, 300) ?? null,
     epic: label('epic')?.slice(0, 200) ?? null,
     owner: label('owner')?.slice(0, 120) ?? null,
+    host,
+    thread,
     status: normalizeStatus(value.status),
     message,
     startDate,
     endDate,
     tags,
     steps: parseSteps(value.steps, 0),
+    beforeSteps: collectFixtures(value.beforeStages, 'befores', containers, containersByChild, resultUuid ?? externalId),
+    afterSteps: collectFixtures(value.afterStages, 'afters', containers, containersByChild, resultUuid ?? externalId),
     attachments: parseAttachmentRefs(value.attachments),
     parameters: parseParameters(value.parameters),
     links: parseLinks(value.links),
@@ -270,6 +371,33 @@ export function parseAllureArchive(entries: ZipEntry[]): ParsedArchive {
 
   const results: ParsedResult[] = []
   const warnings: string[] = []
+
+  // Containers are the second half of a test: they are read first because a
+  // result is linked to them by UUID (`children`, or `beforeStages` /
+  // `afterStages` on the result). A broken or missing container costs the
+  // fixtures of that test, not the import.
+  const containers = new Map<string, ContainerRecord>()
+  const containersByChild = new Map<string, ContainerRecord[]>()
+  for (const entry of entries) {
+    if (!basename(entry.name).endsWith('-container.json')) continue
+    let raw: unknown
+    try {
+      raw = JSON.parse(entry.data.toString('utf8'))
+    } catch {
+      warnings.push(`${entry.name}: not valid JSON, fixtures skipped`)
+      continue
+    }
+    if (!raw || typeof raw !== 'object') continue
+    const parsed = parseContainer(raw as Record<string, unknown>)
+    if (!parsed) continue
+    containers.set(parsed.uuid, parsed)
+    for (const child of parsed.children) {
+      const list = containersByChild.get(child)
+      if (list) list.push(parsed)
+      else containersByChild.set(child, [parsed])
+    }
+  }
+
   for (const entry of entries) {
     const name = basename(entry.name)
     if (!name.endsWith('-result.json')) continue
@@ -284,7 +412,7 @@ export function parseAllureArchive(entries: ZipEntry[]): ParsedArchive {
       warnings.push(`${entry.name}: unexpected JSON shape, skipped`)
       continue
     }
-    const result = parseResult(raw as Record<string, unknown>)
+    const result = parseResult(raw as Record<string, unknown>, containers, containersByChild)
     if (!result) {
       warnings.push(`${entry.name}: no uuid or start timestamp, skipped`)
       continue

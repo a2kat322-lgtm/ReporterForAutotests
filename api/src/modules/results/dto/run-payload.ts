@@ -63,17 +63,14 @@ export interface BatchIngestResult {
   errors: BatchRunError[]
 }
 
-/** Row type of a run insert (without the detail-only `message`). */
 export type NewRunRow = Omit<typeof testResults.$inferInsert, 'updatedAt'>
 
-/** A row of the merged report view: one catalog test with its latest run, or a run without a catalog entry. */
 export interface ReportResultRow {
   rowKey: string | number
   path: string
   name: string
   suiteName: string | null
   caseName: string | null
-  /** Allure `labels.epic` of the selected run; `null` for runs without it. */
   epic: string | null
   owner: string | null
   circuit: string | null
@@ -89,9 +86,7 @@ export interface ReportResultRow {
   catalogId: number | null
   fullResponsibility: string | null
   resultId: number | null
-  /** How many runs of this path overlap the report window. */
   runCount: number
-  /** Chronological first/last run statuses; null when there were no runs. */
   firstStatus: TestStatus | null
   latestStatus: TestStatus | null
   firstStartDate: Date | null
@@ -104,13 +99,9 @@ export interface ReportResultRow {
   failedRuns: number
   everPassed: boolean
   everFailed: boolean
-  /** Both passed and failed/broken runs in the window. */
   flaky: boolean
-  /** Report view says passed, but the chronologically latest run failed/broke. */
   staleGreen: boolean
-  /** First run failed/broke and the latest run passed. */
   retryFixed: boolean
-  /** First run passed and the latest run failed/broke. */
   regressed: boolean
   /** Latest statuses, newest first (up to five). */
   recentStatuses: TestStatus[]

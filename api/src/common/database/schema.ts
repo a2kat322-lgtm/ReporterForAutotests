@@ -183,6 +183,10 @@ export const testResults = pgTable(
     epic: varchar('epic', { length: 200 }),
     owner: varchar('owner', { length: 120 }),
     circuit: varchar('circuit', { length: 120 }),
+    /** Allure `labels.host`; a timeline lane is the `host + thread` pair. */
+    host: varchar('host', { length: 200 }),
+    /** Allure `labels.thread`; the worker that executed the result. */
+    thread: varchar('thread', { length: 200 }),
     failureReason: varchar('failureReason', { length: 120 }),
     failureComment: text('failureComment'),
     startDate: timestamptz('startDate').notNull(),
@@ -212,6 +216,13 @@ export const testResultDetails = pgTable('TestResultDetail', {
     .references(() => testResults.id, { onDelete: 'cascade' }),
   message: text('message'),
   steps: jsonb('steps').notNull().default(sql`'[]'::jsonb`),
+  /**
+   * Allure `before`/`after` fixtures: setup and teardown step trees from the
+   * containers a result references. Kept apart from `steps` (the test body), so
+   * the detail card can show them as separate sections.
+   */
+  beforeSteps: jsonb('beforeSteps').notNull().default(sql`'[]'::jsonb`),
+  afterSteps: jsonb('afterSteps').notNull().default(sql`'[]'::jsonb`),
   attachments: jsonb('attachments').notNull().default(sql`'[]'::jsonb`),
   parameters: jsonb('parameters').notNull().default(sql`'[]'::jsonb`),
   links: jsonb('links').notNull().default(sql`'[]'::jsonb`),

@@ -63,6 +63,17 @@ interface StoredStep {
   steps: StoredStep[]
 }
 
+/** Step trees and attachments of one result, attachments already persisted. */
+interface StoredDetail {
+  /** Case steps (the test body). */
+  steps: StoredStep[]
+  /** Steps of the `before` fixtures. */
+  beforeSteps: StoredStep[]
+  /** Steps of the `after` fixtures. */
+  afterSteps: StoredStep[]
+  attachments: StoredAttachment[]
+}
+
 /**
  * Imports an `allure-results` archive (one ZIP, one CI run) into the regular
  * `TestResult` table, so imported runs are shown by the existing report pages
@@ -145,9 +156,16 @@ export class AllureImportService {
     const usedCandidates = new Set<bigint>()
 
     for (const result of archive.results) {
-      const steps = await this.storeSteps(result.steps, archive, warnings)
-      const attachments = await this.storeAttachments(result.attachments, archive, warnings)
-      attachmentCount += attachments.length + countStepAttachments(steps)
+      const detail: StoredDetail = {
+        steps: await this.storeSteps(result.steps, archive, warnings),
+        beforeSteps: await this.storeSteps(result.beforeSteps, archive, warnings),
+        afterSteps: await this.storeSteps(result.afterSteps, archive, warnings),
+        attachments: await this.storeAttachments(result.attachments, archive, warnings),
+      }
+      attachmentCount += detail.attachments.length
+        + countStepAttachments(detail.steps)
+        + countStepAttachments(detail.beforeSteps)
+        + countStepAttachments(detail.afterSteps)
 
       const candidate = this.pickCandidate(candidatesByPath.get(result.path), usedCandidates, result.startDate)
       if (candidate) {
@@ -157,10 +175,10 @@ export class AllureImportService {
             `${result.path}: imported status "${result.status}" differs from the posted status "${candidate.status}", the posted status is kept`,
           )
         }
-        await this.repository.enrich(candidate.id, this.toResultUpdate(result, launchId, candidate), this.toDetailUpdate(result, steps, attachments, candidate))
+        await this.repository.enrich(candidate.id, this.toResultUpdate(result, launchId, candidate), this.toDetailUpdate(result, detail, candidate))
         enriched += 1
       } else {
-        rows.push(this.toRow(result, workspace.id, workspace.name, environment, launchId, steps, attachments))
+        rows.push(this.toRow(result, workspace.id, workspace.name, environment, launchId, detail))
       }
 
       if (!catalog.has(result.path)) {
@@ -235,8 +253,7 @@ export class AllureImportService {
     projectName: string,
     environment: string,
     launchId: string,
-    steps: StoredStep[],
-    attachments: StoredAttachment[],
+    detail: StoredDetail,
   ): ImportedRun {
     const row: Omit<NewTestResult, 'updatedAt'> = {
       workspaceId,
@@ -248,13 +265,15 @@ export class AllureImportService {
       epic: result.epic,
       owner: result.owner,
       circuit: environment,
+      host: result.host,
+      thread: result.thread,
       startDate: result.startDate,
       endDate: result.endDate,
       tags: result.tags as unknown,
       externalId: result.externalId,
       launchId,
     }
-    return { result: row, detail: this.toDetail(result, steps, attachments) }
+    return { result: row, detail: this.toDetail(result, detail) }
   }
 
   /**
@@ -263,12 +282,13 @@ export class AllureImportService {
    */
   private toDetail(
     result: ParsedResult,
-    steps: StoredStep[],
-    attachments: StoredAttachment[],
+    detail: StoredDetail,
     candidate?: MergeCandidate,
   ): DetailData | null {
-    const empty = steps.length === 0
-      && attachments.length === 0
+    const empty = detail.steps.length === 0
+      && detail.beforeSteps.length === 0
+      && detail.afterSteps.length === 0
+      && detail.attachments.length === 0
       && result.parameters.length === 0
       && result.links.length === 0
       && result.statusDetails == null
@@ -278,8 +298,10 @@ export class AllureImportService {
     return {
       // Fill only what the form contract does not provide.
       message: candidate?.message ?? result.message,
-      steps: steps as unknown as unknown,
-      attachments: attachments as unknown as unknown,
+      steps: detail.steps as unknown as unknown,
+      beforeSteps: detail.beforeSteps as unknown as unknown,
+      afterSteps: detail.afterSteps as unknown as unknown,
+      attachments: detail.attachments as unknown as unknown,
       parameters: result.parameters as unknown as unknown,
       links: result.links as unknown as unknown,
       statusDetails: result.statusDetails
@@ -327,19 +349,23 @@ export class AllureImportService {
       caseName: candidate.caseName ?? result.caseName,
       epic: candidate.epic ?? result.epic,
       owner: candidate.owner ?? result.owner,
+      // Worker metadata is Allure-owned; the form contract has no such fields.
+      host: result.host ?? undefined,
+      thread: result.thread ?? undefined,
       tags: postedTags.length ? undefined : (result.tags as unknown as unknown),
     }
   }
 
   private toDetailUpdate(
     result: ParsedResult,
-    steps: StoredStep[],
-    attachments: StoredAttachment[],
+    detail: StoredDetail,
     candidate: MergeCandidate,
   ): DetailData {
     return {
-      steps: steps as unknown as unknown,
-      attachments: attachments as unknown as unknown,
+      steps: detail.steps as unknown as unknown,
+      beforeSteps: detail.beforeSteps as unknown as unknown,
+      afterSteps: detail.afterSteps as unknown as unknown,
+      attachments: detail.attachments as unknown as unknown,
       parameters: result.parameters as unknown as unknown,
       links: result.links as unknown as unknown,
       statusDetails: result.statusDetails

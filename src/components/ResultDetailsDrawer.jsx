@@ -69,16 +69,16 @@ export function AttachmentList({ attachments }) {
 }
 
 function LinkChip({ link }) {
+  const kind = String(link.type || '').toLowerCase()
   const url = typeof link.url === 'string' && /^https?:\/\//i.test(link.url) ? link.url : null
   const label = link.name || link.url || 'ссылка'
   if (!url) {
-    // Allure writes no URL when @TmsLink has neither `url` nor a configured
-    // `allure.link.tms.pattern`; show the identifier instead of a dead link.
+    // Allure writes no URL when @TmsLink/@Issue have neither `url` nor a
+    // configured `allure.link.tms.pattern` / `allure.link.issue.pattern`;
+    // show the identifier instead of a dead link.
+    const pattern = kind === 'tms' || kind === 'issue' ? ` или pattern allure.link.${kind}.pattern` : ''
     return (
-      <span
-        className="detail-link detail-link-static"
-        title="URL не задан: укажите url в аннотации или pattern allure.link.tms.pattern"
-      >
+      <span className="detail-link detail-link-static" title={`URL не задан: укажите url в аннотации${pattern}`}>
         <LinkOutlined /> {label}
       </span>
     )
@@ -178,14 +178,18 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
   }, [open, resultId])
 
   const steps = Array.isArray(details?.steps) ? details.steps : []
+  const beforeSteps = Array.isArray(details?.beforeSteps) ? details.beforeSteps : []
+  const afterSteps = Array.isArray(details?.afterSteps) ? details.afterSteps : []
   const attachments = Array.isArray(details?.attachments) ? details.attachments : []
   const parameters = Array.isArray(details?.parameters) ? details.parameters : []
   const tags = Array.isArray(details?.tags) ? details.tags : []
   const links = Array.isArray(details?.links) ? details.links : []
   const tmsLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'tms')
-  const otherLinks = links.filter((link) => String(link.type || '').toLowerCase() !== 'tms')
+  const issueLinks = links.filter((link) => String(link.type || '').toLowerCase() === 'issue')
+  const otherLinks = links.filter((link) => !['tms', 'issue'].includes(String(link.type || '').toLowerCase()))
   const trace = details?.statusDetails?.trace
-  const hasDetail = steps.length > 0 || attachments.length > 0 || parameters.length > 0
+  const hasDetail = steps.length > 0 || beforeSteps.length > 0 || afterSteps.length > 0
+    || attachments.length > 0 || parameters.length > 0
     || links.length > 0 || Boolean(trace)
 
   return (
@@ -235,10 +239,26 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
             </section>
           ) : null}
 
+          {issueLinks.length ? (
+            <section className="result-detail-section">
+              <Title level={5}>Issues</Title>
+              <LinkList links={issueLinks} />
+            </section>
+          ) : null}
+
           {otherLinks.length ? (
             <section className="result-detail-section">
               <Title level={5}>Ссылки</Title>
               <LinkList links={otherLinks} />
+            </section>
+          ) : null}
+
+          {beforeSteps.length ? (
+            <section className="result-detail-section">
+              <Title level={5}>Подготовка (before)</Title>
+              <ol className="step-list">
+                {beforeSteps.map((step, index) => <StepNode key={index} step={step} />)}
+              </ol>
             </section>
           ) : null}
 
@@ -247,6 +267,15 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
               <Title level={5}>Шаги</Title>
               <ol className="step-list">
                 {steps.map((step, index) => <StepNode key={index} step={step} />)}
+              </ol>
+            </section>
+          ) : null}
+
+          {afterSteps.length ? (
+            <section className="result-detail-section">
+              <Title level={5}>Завершение (after)</Title>
+              <ol className="step-list">
+                {afterSteps.map((step, index) => <StepNode key={index} step={step} />)}
               </ol>
             </section>
           ) : null}

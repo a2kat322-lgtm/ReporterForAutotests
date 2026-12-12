@@ -254,14 +254,16 @@ Invoke-RestMethod -Method Post `
 | `labels.story` / `name` | `caseName` |
 | `labels.epic` | `epic` (фильтр на странице отчёта) |
 | `labels.owner` | `owner` |
+| `labels.host` / `labels.thread` | `host` / `thread` — воркер для таймлайна (Allure Timeline) |
 | `labels.tag` | `tags` |
-| `status` (`unknown` → `broken`) | `status` |
+| `status` (`skipped`, `unknown` или нет поля → `skipped`) | `status` |
 | `statusDetails.message` | `TestResultDetail.message` |
 | `statusDetails` (`trace`, `known`, `muted`, `flaky`) | `TestResultDetail.statusDetails` |
 | `start` / `stop` (мс) | `startDate` / `endDate` |
 | `steps` (вложенные, с `attachments`) | `TestResultDetail.steps` JSONB; файлы — в хранилище |
+| `*-container.json` `befores` / `afters` (контейнер связан с запуском через `children`; также принимаются `beforeStages` / `afterStages`) | `TestResultDetail.beforeSteps` / `afterSteps` JSONB: шаги и вложения фикстур, отдельно от шагов тела теста |
 | `parameters` | `TestResultDetail.parameters` |
-| `links` (`@TmsLink`, `@Issue`, `@Link`) | `TestResultDetail.links` JSONB: `{ name, url, type }`; `@TmsLink` без `url` показывается в карточке как текст |
+| `links` (`@TmsLink`, `@Issue`/`@Issues`, `@Link`) | `TestResultDetail.links` JSONB: `{ name, url, type }`; ссылка без `url` показывается в карточке как текст (для `issue` — `allure.link.issue.pattern`, для `tms` — `allure.link.tms.pattern`) |
 | `attachments` | `TestResultDetail.attachments` + файлы на диске |
 
 Правила и ограничения:
@@ -274,12 +276,24 @@ Invoke-RestMethod -Method Post `
   архив нужен только для детального разбора.
 - **Один архив — один прогон.** Повторная загрузка того же архива не создаёт дублей
   (уникальный `(workspaceId, externalId)`), в ответе `imported = 0`, `duplicates = N`.
+- **Таймлайн как в Allure.** `labels.host` + `labels.thread` пишутся в `TestResult.host/thread`;
+  страница прогона группирует попытки по этой паре, как оригинальный Allure Timeline. Если адаптер
+  меток не пишет (или архив старый), `host/thread` остаются `NULL` и дорожки восстанавливаются по
+  интервалам. Повторная загрузка уже импортированного архива **не обновляет** существующие строки
+  (`onConflictDoNothing`): для бэкфилла старых прогонов нужен отдельный upsert/скрипт, обычный
+  повторный импорт вернёт `imported = 0`.
 - **Ретраи — это отдельные результаты.** Allure пишет отдельный `*-result.json` на каждую попытку,
   и импорт сохраняет все попытки (у каждой свой `uuid` → `externalId`). В отчёте прогона они
   сворачиваются в одну строку теста: статус и время берутся из последней попытки, вся цепочка
   отдаётся в `attempts` и видна на вкладке «Повторы»; `counts`/`total` прогона считают уникальные
   тесты, а `totalResults` — попытки. В отчёте периода для одного `path` и так выбирается один запуск,
   поэтому дублей там нет.
+- **Пропущенные тесты — это `skipped`, а не `broken`.** Allure пишет `skipped` для
+  `@Disabled`/`@Ignore` и упавших assumption, а для тестов, выключенных аннотацией
+  (`enabled = false` в TestNG), статус не пишет вовсе. Результат без статуса и со статусом
+  `unknown` импортируется как `skipped`: игнорируемый тест не считается падением и не портит
+  failure-аналитику, но остаётся видимым в отчёте. `broken` ставится только тогда, когда Allure
+  сам его записал.
 - **Каталог регистрируется автоматически** для отсутствующих путей с членством в окружении
   (`source = 'allure'`). Без этого импортированные запуски не попали бы в отчёт.
 - **`environment` обязателен** и должен совпадать с окружением периода, иначе запуски не видны в его
@@ -288,7 +302,18 @@ Invoke-RestMethod -Method Post `
   хотя вложенные каталоги тоже находятся (поиск по имени файла).
 - Битый `*-result.json` пропускается с предупреждением, отсутствующее вложение не ломает импорт
   (в `warnings` попадает запись, вложение помечается как отсутствующее).
-- Контейнеры (`*-container.json`, шаги фикстур) пока не импортируются.
+- Контейнеры (`*-container.json`) читаются первыми: контейнер ссылается на запуски своим `children`
+  (дополнительно принимаются `beforeStages`/`afterStages` результата). Шаги его фикстур
+  (`befores`/`afters`) сохраняются в `beforeSteps`/`afterSteps` и показываются в карточке запуска
+  секциями «Подготовка (before)» и «Завершение (after)», не смешиваясь с шагами тела теста.
+  Несколько контейнеров одного запуска упорядочиваются по `start`. Если контейнер битый или
+  отсутствует, теряются только его фикстуры, а результат импортируется (битый JSON попадает в
+  `warnings`).
+- **Встроенные фикстуры Allure 3.** Часть адаптеров пишет `before`/`after` не в контейнер, а прямо
+  в `steps` результата шагами с именем `Before: …`/`After: …`. Импорт сохраняет их как есть (они
+  остаются в `steps` в БД), а `GET /results/:resultId/details` при чтении переносит их в
+  `beforeSteps`/`afterSteps` и убирает маркер из имени. Так работают и старые импортированные
+  строки — повторная загрузка архива не нужна.
 - Лимит архива — 512 МиБ (`ALLURE_IMPORT_MAX_BYTES`), rate limit 2/10 сек и 30/мин.
 - Вложения хранятся в `ATTACHMENTS_DIR` (по умолчанию `api/storage/attachments`) под именем
   `sha256` — одинаковые файлы не дублируются; отдаются через `GET /api/attachments/:key`.
@@ -318,8 +343,8 @@ Invoke-RestMethod -Method Post `
 Как это обеспечено:
 
 - списки запусков (отчёт, аналитика, автосбор каталога) выбирают только сводные колонки и **не тянут**
-  `steps`/`attachments`/`parameters`/`statusDetails` — иначе на 2000 запусков по 100 шагов запрос
-  приносил бы 27 МБ вместо 1 МБ (~1.2 с вместо ~50 мс на уровень ORM);
+  `steps`/`beforeSteps`/`afterSteps`/`attachments`/`parameters`/`statusDetails` — иначе на 2000
+  запусков по 100 шагов запрос приносил бы 27 МБ вместо 1 МБ (~1.2 с вместо ~50 мс на уровень ORM);
 - вставка идёт батчами по 500 строк (лимит параметров PostgreSQL — 65 535);
 - дополнение уже отправленных запусков — отдельный `UPDATE` на строку, поэтому время растёт
   линейно (2000 строк ≈ 3 с); при переходе на 10 000+ тестов это первое, что стоит

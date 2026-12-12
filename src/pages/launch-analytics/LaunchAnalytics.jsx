@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert, Button, Card, Col, Row, Space, Tag, Typography } from 'antd'
 import { ArrowLeftOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
 import MetricCard from '../../components/MetricCard'
+import ResultDetailsDrawer from '../../components/ResultDetailsDrawer'
 import { envColors, runOriginMeta } from '../../constants'
 import { formatDate, formatDuration } from '../../utils/format'
 import { buildLaunchMetrics } from './metrics'
+import TimelineSection from './TimelineSection'
 import { showRate } from '../report-dashboard/utils'
 import StatusChart from '../report-dashboard/components/StatusChart'
 import DurationStats from '../report-dashboard/components/DurationStats'
@@ -26,6 +28,7 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
   // A fresh `[]` literal on every render would invalidate the metrics memo below.
   const rows = useMemo(() => results || [], [results])
   const metrics = useMemo(() => buildLaunchMetrics(rows, launch), [rows, launch])
+  const [detailsId, setDetailsId] = useState(null)
   const showLaunch = () => navigate({ page: 'launch', launchId: launch.id })
   const origin = runOriginMeta[launch.origin] ?? runOriginMeta.unknown
 
@@ -115,6 +118,10 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
       </Row>
 
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
+        <Col xs={24}><TimelineSection results={rows} onOpenDetails={setDetailsId} /></Col>
+      </Row>
+
+      <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24} lg={8}><StatusChart counts={metrics.counts} total={metrics.total} showNoRun={false} /></Col>
         <Col xs={24} lg={16}><DurationStats metrics={metrics} /></Col>
       </Row>
@@ -138,6 +145,8 @@ export default function LaunchAnalytics({ launch, results, navigate, reload }) {
       <Row gutter={[12, 12]} className="analytics-charts" style={{ marginTop: 12 }}>
         <Col xs={24}><RetriesTable rows={metrics.retryRows} retryFixed={metrics.retryFixed} regressed={metrics.regressed} /></Col>
       </Row>
+
+      <ResultDetailsDrawer resultId={detailsId} open={detailsId != null} onClose={() => setDetailsId(null)} />
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { RecordNotFoundError, isUniqueViolation } from '../../../common/database/errors'
 import { FeedbackInheritanceIndex } from '../../../common/feedback/feedback-inheritance'
+import { preferRun } from '../../../common/reports/run-selection'
 import { PeriodsService } from '../../periods/service/periods.service'
 import { ResultsRepository } from '../../results/repository/results.repository'
 import { ReportResultRow } from '../../results/dto/run-payload'
@@ -62,10 +63,7 @@ export class ReportsService {
       const latestRunByPath = new Map<string, RunSummary>()
       for (const run of runs) {
         if (run.startDate > end || run.endDate < start) continue
-        const current = latestRunByPath.get(run.path)
-        if (!current || (current.status !== 'passed' && run.status === 'passed')) {
-          latestRunByPath.set(run.path, run)
-        }
+        latestRunByPath.set(run.path, preferRun(latestRunByPath.get(run.path), run))
       }
       // Only tests that actually ran in this report's window are counted: the
       // report no longer pads itself with catalog entries that never executed.
@@ -217,12 +215,10 @@ export class ReportsService {
       if (pathRuns) pathRuns.push(run)
       else runsByPath.set(run.path, [run])
 
-      const current = latestRunByPath.get(run.path)
-      // runs are sorted by startDate desc; keep a passing run so a later
-      // failure does not override an earlier pass in the report view.
-      if (!current || (current.status !== 'passed' && run.status === 'passed')) {
-        latestRunByPath.set(run.path, run)
-      }
+      // Runs are newest first; `preferRun` keeps a pass over a later failure and
+      // a failure over a later skip, so the report row shows the last real
+      // outcome of the test.
+      latestRunByPath.set(run.path, preferRun(latestRunByPath.get(run.path), run))
     }
 
     // Only the selected run and the chronologically latest run of a path are

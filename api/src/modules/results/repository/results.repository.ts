@@ -10,6 +10,45 @@ import { RunSummary, RunSummaryWithMessage, runSummarySelect } from '../dto/run-
 /** Statuses whose failure text is needed by the failure analytics. */
 const FAILURE_STATUSES: TestStatus[] = [TestStatus.failed, TestStatus.broken]
 
+/**
+ * Allure 3 writes the `before`/`after` fixtures of a test as ordinary steps
+ * named `Before: …` / `After: …` in the result, unlike Allure 2, which puts
+ * them into a container. Rows imported before containers were supported keep
+ * that shape, so the details endpoint moves such steps into the fixture arrays
+ * it already returns; otherwise setup and teardown would be listed as part of
+ * the test body.
+ */
+const FIXTURE_STEP_PATTERN = /^\s*(before|after)\s*:\s*/i
+
+interface SplitSteps {
+  steps: unknown[]
+  before: unknown[]
+  after: unknown[]
+}
+
+/** Splits `Before: …` / `After: …` steps out of the top-level step list. */
+function splitFixtureSteps(value: unknown): SplitSteps {
+  const result: SplitSteps = { steps: [], before: [], after: [] }
+  if (!Array.isArray(value)) return result
+  for (const step of value) {
+    const name = step && typeof step === 'object' ? (step as { name?: unknown }).name : null
+    if (typeof name !== 'string') {
+      result.steps.push(step)
+      continue
+    }
+    const match = FIXTURE_STEP_PATTERN.exec(name)
+    if (!match) {
+      result.steps.push(step)
+      continue
+    }
+    // The section header already says "before"/"after", so the marker is
+    // dropped from the step name.
+    const target = match[1].toLowerCase() === 'before' ? result.before : result.after
+    target.push({ ...(step as Record<string, unknown>), name: name.slice(match[0].length) })
+  }
+  return result
+}
+
 @Injectable()
 export class ResultsRepository {
   constructor(private readonly database: DatabaseService) {}
@@ -71,8 +110,12 @@ export class ResultsRepository {
   /**
    * One run with the detail the drawer needs. The API contract is unchanged:
    * the split into `TestResultDetail` is an internal storage decision, so the
-   * merged object keeps `message`, `steps`, `attachments`, `parameters`, `links`
-   * and `statusDetails` as flat fields.
+   * merged object keeps `message`, `steps`, `beforeSteps`, `afterSteps`,
+   * `attachments`, `parameters`, `links` and `statusDetails` as flat fields.
+   *
+   * `beforeSteps`/`afterSteps` merge two sources: the container fixtures stored
+   * by the importer and the inline `Before: …`/`After: …` steps of Allure 3
+   * archives (see `splitFixtureSteps`).
    */
   async findById(id: bigint) {
     const rows = await this.database.db
@@ -84,10 +127,15 @@ export class ResultsRepository {
     const row = rows[0]
     if (!row) return null
     const { detail } = row
+    const split = splitFixtureSteps(detail?.steps)
+    const storedBefore = Array.isArray(detail?.beforeSteps) ? detail.beforeSteps : []
+    const storedAfter = Array.isArray(detail?.afterSteps) ? detail.afterSteps : []
     return {
       ...row.result,
       message: detail?.message ?? null,
-      steps: detail?.steps ?? [],
+      steps: split.steps,
+      beforeSteps: [...storedBefore, ...split.before],
+      afterSteps: [...storedAfter, ...split.after],
       attachments: detail?.attachments ?? [],
       parameters: detail?.parameters ?? [],
       links: detail?.links ?? [],

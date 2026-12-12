@@ -12,6 +12,8 @@ const PURGE_BATCH = 2000
 /** A detail row still carries the Allure payload and is worth rewriting. */
 const PAYLOAD_PRESENT = sql`(
   d."steps" <> '[]'::jsonb
+  OR d."beforeSteps" <> '[]'::jsonb
+  OR d."afterSteps" <> '[]'::jsonb
   OR d."attachments" <> '[]'::jsonb
   OR d."parameters" <> '[]'::jsonb
   OR d."links" <> '[]'::jsonb
@@ -20,6 +22,8 @@ const PAYLOAD_PRESENT = sql`(
 
 const PAYLOAD_BYTES = sql`(
   COALESCE(pg_column_size(d."steps"), 0)
+  + COALESCE(pg_column_size(d."beforeSteps"), 0)
+  + COALESCE(pg_column_size(d."afterSteps"), 0)
   + COALESCE(pg_column_size(d."attachments"), 0)
   + COALESCE(pg_column_size(d."parameters"), 0)
   + COALESCE(pg_column_size(d."links"), 0)
@@ -147,6 +151,8 @@ export class StorageRepository {
         )
         UPDATE "TestResultDetail" d
         SET "steps" = '[]'::jsonb,
+            "beforeSteps" = '[]'::jsonb,
+            "afterSteps" = '[]'::jsonb,
             "attachments" = '[]'::jsonb,
             "parameters" = '[]'::jsonb,
             "links" = '[]'::jsonb,
@@ -231,7 +237,11 @@ export class StorageRepository {
              count(*) FILTER (WHERE d."steps" <> '[]'::jsonb)::bigint AS "withSteps",
              COALESCE(sum(COALESCE(pg_column_size(d."message"), 0)), 0)::bigint AS "messageBytes",
              COALESCE(sum(${PAYLOAD_BYTES}) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "payloadBytes",
-             COALESCE(sum(COALESCE(pg_column_size(d."steps"), 0)) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "stepsBytes",
+             COALESCE(sum(
+               COALESCE(pg_column_size(d."steps"), 0)
+               + COALESCE(pg_column_size(d."beforeSteps"), 0)
+               + COALESCE(pg_column_size(d."afterSteps"), 0)
+             ) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "stepsBytes",
              COALESCE(sum(COALESCE(pg_column_size(d."attachments"), 0)) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "attachmentsBytes",
              COALESCE(sum(COALESCE(pg_column_size(d."parameters"), 0)) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "parametersBytes",
              COALESCE(sum(COALESCE(pg_column_size(d."links"), 0)) FILTER (WHERE ${PAYLOAD_PRESENT}), 0)::bigint AS "linksBytes",

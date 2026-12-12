@@ -31,6 +31,10 @@ export interface MergeCandidate {
 export interface DetailData {
   message?: string | null
   steps?: unknown
+  /** Allure `before` fixtures (setup), kept out of `steps`. */
+  beforeSteps?: unknown
+  /** Allure `after` fixtures (teardown), kept out of `steps`. */
+  afterSteps?: unknown
   attachments?: unknown
   parameters?: unknown
   links?: unknown
@@ -145,6 +149,8 @@ export class AllureRepository {
       resultId,
       message: detail.message ?? null,
       steps: detail.steps ?? [],
+      beforeSteps: detail.beforeSteps ?? [],
+      afterSteps: detail.afterSteps ?? [],
       attachments: detail.attachments ?? [],
       parameters: detail.parameters ?? [],
       links: detail.links ?? [],

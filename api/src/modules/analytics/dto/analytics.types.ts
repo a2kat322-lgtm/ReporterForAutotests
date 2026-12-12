@@ -38,6 +38,7 @@ export interface ReportComparisonRow {
   effectivePassRate: number
   coverage: number
   p90: number | null
+  /** Flaky tests of the period (KPI `flaky`) that have a row in this report. */
   flaky: number
   newFailures: number
   fixed: number
@@ -107,7 +108,11 @@ export interface MatrixRow {
    * behind a passing run of the same report window.
    */
   failed: boolean
-  /** Both a passed and a failed/broken run in the period (KPI `flaky`). */
+  /**
+   * Passed in one report and failed/broken in another — the same rule as the KPI
+   * `flaky`. Reruns inside one report window do not count: the report shows the
+   * status it selected (`passed` wins).
+   */
   flaky: boolean
 }
 

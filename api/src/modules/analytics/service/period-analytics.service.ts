@@ -79,9 +79,12 @@ export class PeriodAnalyticsService {
       }
     }
 
-    const reportRows = buildReportRows(entries, visibleCatalog, environmentRuns)
-    const flakyPaths = collectFlakyPaths(environmentRuns, visiblePaths)
+    // Flakiness comes from the report results, not from individual runs: a test
+    // that failed and then passed on a rerun inside one report is not flaky in
+    // the period, because that report shows `passed`.
+    const flakyPaths = collectFlakyPaths(entries, visiblePaths)
     const failurePaths = collectFailurePaths(environmentRuns, visiblePaths)
+    const reportRows = buildReportRows(entries, visibleCatalog, flakyPaths)
 
     return {
       period,

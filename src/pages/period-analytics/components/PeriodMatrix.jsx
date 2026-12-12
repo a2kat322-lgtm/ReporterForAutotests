@@ -17,10 +17,10 @@ const hasFailureCell = (cells) => cells.some(isFailureCell)
 const isFlakyRow = (cells) => cells.includes('p') && cells.some(isFailureCell)
 
 /**
- * `flaky` приходит с сервера и считается по запускам периода — шире, чем ячейки:
- * правило «прошедший запуск побеждает» может скрыть падение за прошедшим запуском
- * того же окна, поэтому флаки-тест бывает со всеми ячейками `p`. Фолбэк на
- * ячейки — для ответа API без этого поля.
+ * `flaky` приходит с сервера и совпадает с ячейками: флаки — тест, прошедший
+ * в одном отчёте и упавший в другом. Перепрогоны внутри отчёта флаки не дают:
+ * отчёт показывает выбранный статус (`passed` побеждает). Фолбэк на ячейки —
+ * для ответа API без этого поля.
  */
 const rowFlaky = (row) => row.flaky ?? isFlakyRow(row.cells)
 
@@ -50,22 +50,13 @@ export default function PeriodMatrix({ matrix }) {
     return matrix.rows.filter((row) => {
       if (suite && row.suiteName !== suite) return false
       // Фильтры складываются: «Не прошедшие» — по ячейкам отчётов,
-      // «Флаки» — по запускам периода (шире ячеек, см. `rowFlaky`).
+      // «Флаки» — тест с `p` в одном отчёте и `f`/`b` в другом.
       if (failedOnly && !hasFailureCell(row.cells)) return false
       if (flakyOnly && !rowFlaky(row)) return false
       if (!needle) return true
       return `${row.name} ${row.path} ${row.suiteName} ${row.owner || ''}`.toLowerCase().includes(needle)
     })
   }, [matrix.rows, query, suite, failedOnly, flakyOnly])
-
-  // Флаки, которые прошли во всех отчётах: «Не прошедшие» их скрывает, и без
-  // подсказки счётчик KPI «Флаки» снова выглядит противоречащим фильтру.
-  const flakyFilteredOut = useMemo(
-    () => (flakyOnly && failedOnly
-      ? matrix.rows.filter((row) => rowFlaky(row) && !hasFailureCell(row.cells)).length
-      : 0),
-    [matrix.rows, failedOnly, flakyOnly],
-  )
 
   const groups = useMemo(() => {
     const bySuite = new Map()
@@ -150,14 +141,14 @@ export default function PeriodMatrix({ matrix }) {
           <Checkbox
             checked={failedOnly}
             onChange={(event) => setFailedOnly(event.target.checked)}
-            title="Тесты, которые хотя бы в одном отчёте не прошли (failed/broken). Флаки, прошедшие во всех отчётах, сюда не попадают"
+            title="Тесты, которые хотя бы в одном отчёте не прошли (failed/broken)"
           >
             Не прошедшие
           </Checkbox>
           <Checkbox
             checked={flakyOnly}
             onChange={(event) => setFlakyOnly(event.target.checked)}
-            title="Тесты, которые в периоде и проходили, и падали — как KPI «Флаки». Фильтр складывается с «Не прошедшими»"
+            title="Тесты, которые в одном отчёте проходили, а в другом падали — как KPI «Флаки». Перепрогоны внутри отчёта не считаются. Фильтр складывается с «Не прошедшими»"
           >
             Флаки
           </Checkbox>
@@ -166,7 +157,6 @@ export default function PeriodMatrix({ matrix }) {
         </Space>
         <Text type="secondary">
           Показано <strong>{rows.length}</strong> из {matrix.rows.length}
-          {flakyFilteredOut ? ` · ещё ${flakyFilteredOut} флаки прошли все отчёты и скрыты «Не прошедшими»` : ''}
         </Text>
       </div>
       {rows.length ? (
@@ -208,42 +198,34 @@ export default function PeriodMatrix({ matrix }) {
                       {isCollapsed ? 'показать' : 'скрыть'}
                     </span>
                   </button>
-                  {!isCollapsed && group.items.slice(0, limit).map((row) => {
-                    const flaky = rowFlaky(row)
-                    return (
-                      <Fragment key={row.path}>
-                        <div className="period-matrix-test" title={row.path}>
-                          <Text ellipsis={{ tooltip: row.path }}>{row.name}</Text>
-                          <span>
-                            <Text type="secondary">{row.suiteName}</Text>
-                            {row.owner ? <Text type="secondary"> · {row.owner}</Text> : null}
-                            {flaky && !isFlakyRow(row.cells) ? (
-                              <Tag color="orange" title="В периоде были и прошедшие, и упавшие запуски — в каждом отчёте выбран прошедший запуск">
-                                флаки
-                              </Tag>
-                            ) : null}
-                            {row.failed && !flaky && !hasFailureCell(row.cells) ? (
-                              <Tag color="red" title="Падал в периоде, но не попал в окна отчётов">падал</Tag>
-                            ) : null}
-                          </span>
-                        </div>
-                        {row.cells.map((code, index) => {
-                          const meta = CELL_META[code] || CELL_META.n
-                          const column = columns[index]
-                          return (
-                            <div
-                              className={`period-matrix-status ${meta.className}`}
-                              key={`${row.path}-${column.reportId}`}
-                              title={`${column.name} (${formatBoundary(column.startDate, column.startTime)} — ${formatBoundary(column.endDate, column.endTime)}): ${meta.label}`}
-                              aria-label={`${column.name}: ${meta.label}`}
-                            >
-                              {meta.symbol}
-                            </div>
-                          )
-                        })}
-                      </Fragment>
-                    )
-                  })}
+                  {!isCollapsed && group.items.slice(0, limit).map((row) => (
+                    <Fragment key={row.path}>
+                      <div className="period-matrix-test" title={row.path}>
+                        <Text ellipsis={{ tooltip: row.path }}>{row.name}</Text>
+                        <span>
+                          <Text type="secondary">{row.suiteName}</Text>
+                          {row.owner ? <Text type="secondary"> · {row.owner}</Text> : null}
+                          {row.failed && !hasFailureCell(row.cells) ? (
+                            <Tag color="red" title="В периоде были упавшие запуски, но в отчётах выбран прошедший: перепрогон внутри окна или запуск вне окон отчётов">падал</Tag>
+                          ) : null}
+                        </span>
+                      </div>
+                      {row.cells.map((code, index) => {
+                        const meta = CELL_META[code] || CELL_META.n
+                        const column = columns[index]
+                        return (
+                          <div
+                            className={`period-matrix-status ${meta.className}`}
+                            key={`${row.path}-${column.reportId}`}
+                            title={`${column.name} (${formatBoundary(column.startDate, column.startTime)} — ${formatBoundary(column.endDate, column.endTime)}): ${meta.label}`}
+                            aria-label={`${column.name}: ${meta.label}`}
+                          >
+                            {meta.symbol}
+                          </div>
+                        )
+                      })}
+                    </Fragment>
+                  ))}
                   {!isCollapsed && rest > 0 && (
                     <button
                       type="button"

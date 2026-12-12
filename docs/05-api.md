@@ -312,15 +312,15 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 | `fullResponsibility` | string \| null | ответственность из каталога |
 | `resultId` | number \| null | ID выбранного запуска |
 | `runCount` | number | сколько запусков пути попало в окно отчёта |
-| `firstStatus`, `latestStatus` | enum \| null | хронологически первый и последний статус запуска |
+| `firstStatus`, `latestStatus` | enum \| null | хронологически первый статус и последний **не** `skipped` (если все запуски пропущены — `skipped`) |
 | `firstStartDate`, `latestStartDate` | ISO \| null | окно первого и последнего запуска |
 | `firstFailedStartDate`, `latestFailedStartDate` | ISO \| null | первое и последнее падение |
 | `latestResultId` | number \| null | ID последнего запуска (для drill-down) |
 | `passedRuns`, `failedRuns` | number | число успешных и упавших/сломанных запусков |
 | `everPassed`, `everFailed`, `flaky` | boolean | были ли успехи/падения и оба одновременно |
-| `staleGreen` | boolean | отчёт показывает `passed`, но последний запуск — `failed/broken` |
-| `retryFixed` | boolean | первый запуск упал, последний прошёл |
-| `regressed` | boolean | первый запуск прошёл, последний упал |
+| `staleGreen` | boolean | отчёт показывает `passed`, но последний не `skipped` запуск — `failed/broken` |
+| `retryFixed` | boolean | первый запуск упал, последний исполненный прошёл (`skipped` не учитывается) |
+| `regressed` | boolean | первый запуск прошёл, последний исполненный упал (`skipped` не учитывается) |
 | `recentStatuses` | enum[] | до пяти последних статусов, новые первыми |
 | `latestMessage`, `latestFailureReason` | string \| null | сообщение последнего запуска и причина последнего падения |
 
@@ -331,7 +331,10 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 2. Скрытые (`visible = false`) тесты исключаются вместе с их запусками.
 3. Запуски берутся с пересечением интервала с **инклюзивным** окном отчёта
    (`00:00:00.000` первого дня … `23:59:59.999` последнего).
-4. Для пути выбирается последний успешный запуск; если успешных нет — последний запуск.
+4. Для пути выбирается запуск по старшинству статуса: `passed` побеждает любое падение,
+   `failed`/`broken` побеждает `skipped`, внутри одного статуса побеждает более поздний запуск.
+   Пропуск (`skipped`) не перекрывает падение — игнорируемый тест не скрывает ошибку; `skipped`
+   остаётся строкой отчёта, только если других запусков в окне нет.
 5. Каждая строка отчёта опирается на реальный запуск; тест без запуска в окне не возвращается.
 6. Обратная связь переносится вперёд внутри периода: если у выбранного запуска нет
    `failureReason` и `failureComment`, а в более раннем отчёте периода этот же `path` падал с той же
@@ -341,8 +344,8 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
    раннего отчёта снова.
 
 Поля `runCount`…`latestFailureReason` считаются по **всем** запускам пути в окне, поэтому
-позволяют отличить `status` отчёта (правило «passed побеждает») от фактического последнего
-результата (`latestStatus`), увидеть флаки, ретраи и `staleGreen`.
+позволяют отличить `status` отчёта (правило «`passed` побеждает») от фактического последнего
+результата (`latestStatus`, без учёта `skipped`), увидеть флаки, ретраи и `staleGreen`.
 
 ### `PATCH /reports/results/:resultId/feedback`
 
@@ -543,27 +546,34 @@ Read-only агрегат по всему периоду: KPI, сравнение
 2. Запуски — все `TestResult` workspace за период `period.startedAt…endedAt` (границы окна —
    в `APP_TIME_ZONE`: без времени сутки целиком, с временем — точная минута); для KPI и матрицы
    учитываются только `circuit = period.environment`.
-3. Статус отчёта — по тому же правилу, что `GET /reports/:id/results`: последний запуск, но
-   `passed` побеждает. Поэтому `reports[].counts` сходится с `results-summary`.
+3. Статус отчёта — по тому же правилу, что `GET /reports/:id/results`: `passed` побеждает, затем
+   падение побеждает `skipped`, затем более поздний запуск. Поэтому `reports[].counts` сходится с
+   `results-summary`.
 4. `passRate` — `passed / catalog` (накопительный, как в сводке); `effectivePassRate` —
    `passed / executed`; `coverage` — `executed / catalog`.
-5. `flaky` — у пути в периоде есть и `passed`, и `failed/broken`. `newFailures` — регресс
-   (`passed` в предыдущем отчёте → `failed/broken` в этом), `fixed` — обратный переход.
+5. `flaky` — у пути в периоде есть `passed` в одном отчёте и `failed/broken` в другом; сравниваются
+   выбранные статусы отчётов, поэтому перепрогон внутри одного отчёта флаки не создаёт.
+   `reports[].flaky` — сколько таких тестов есть в отчёте (`no_run` не считается);
+   `newFailures` — регресс (`passed` в предыдущем отчёте → `failed/broken` в этом),
+   `fixed` — обратный переход.
 6. `alwaysFailed` — все запуски пути в периоде `failed/broken`; `neverPassed` — путь ни разу не
    показан как `passed` ни в одном отчёте.
 7. `p90` — ближайший ранг по длительностям выбранных запусков (`durationMs > 0`).
 8. Матрица: `cells[i]` соответствует `columns[i]`, коды `p/f/b/s/n` — passed/failed/broken/
-   skipped/no_run. Ячейка — выбранный запуск отчёта (поздний, но прошедший запуск побеждает),
-   поэтому `failed`/`flaky` строки считаются по всем запускам периода, как KPI: `failed` —
-   есть хотя бы один `failed/broken`, `flaky` — есть и `passed`, и `failed/broken`. Флаги шире
-   ячеек: падение может быть скрыто прошедшим запуском того же отчёта.
+   skipped/no_run. Ячейка — выбранный запуск отчёта (`passed` побеждает, падение побеждает
+   `skipped`). `flaky` строки — тест прошёл в одном отчёте и упал в другом, как KPI, поэтому
+   флаки-строка всегда видна в ячейках. `failed` считается по всем запускам периода и шире
+   ячеек: падение может быть скрыто прошедшим запуском того же отчёта (перепрогон) или лежать
+   вне окон отчётов.
 9. `failures.signatures` — топ-10 по нормализованному сообщению (нижний регистр; удалены
    timestamp, UUID, hex, `file:line`, числа и URL), `share` — доля от всех упавших запусков.
 10. `lifecycle` — взаимоисключающие категории по всем запускам пути:
-    `stableGreen` (все passed), `stableRed` (все failed/broken), `recovered` (последний passed,
-    раньше были падения), `regressed` (последний failed/broken, раньше был passed),
-    `neverRun` (нет запусков), `other` (например, только skipped).
-11. `failureAging.totalCurrentFailures` — пути, у которых последний запуск failed/broken;
+    `stableGreen` (все passed), `stableRed` (все failed/broken), `recovered` (последний исполненный
+    passed, раньше были падения), `regressed` (последний исполненный failed/broken, раньше был
+    passed), `neverRun` (нет запусков), `other` (например, только `skipped`). Пропуски не считаются
+    последним исполненным запуском и не переводят тест в `recovered`/`regressed`.
+11. `failureAging.totalCurrentFailures` — пути, у которых последний исполненный запуск failed/broken
+    (`skipped` после падения не закрывает текущее падение);
     `buckets` — сколько дней текущая серия падений занимает **внутри периода**: начало серии
     ограничено `period.startedAt`, конец — `period.endedAt`; серия не прерывается на `skipped`.
 12. `suites` и `owners` — аккумулированный лучший результат теста по всем отчётам: статус
@@ -667,9 +677,16 @@ Rate limit: 50/сек, 5000/мин (один батч считается одн�
 ### `GET /results/:resultId/details`
 
 Полная карточка запуска для отчёта: `steps` (дерево шагов с вложенными шагами и вложениями),
-`attachments`, `parameters`, `links` (`@TmsLink`/`@Issue`/`@Link`), `statusDetails` (`message`,
+`beforeSteps` и `afterSteps` (шаги `before`/`after`-фикстур, отдельно от шагов тела теста),
+`attachments`, `parameters`, `links` (`@TmsLink`/`@Issue`/`@Issues`/`@Link`), `statusDetails` (`message`,
 `trace`), `launchId`, `externalId`. Запуски, отправленные формой, возвращают пустые массивы и
 `statusDetails: null`.
+
+Фикстуры собираются из двух форматов: контейнеров (`*-container.json`, `befores`/`afters`; контейнер
+привязан к запуску через `children`, `beforeStages`/`afterStages` также принимаются) и встроенных
+шагов Allure 3, которые лежат прямо в `steps` с именем `Before: …`/`After: …`. В ответе такие шаги
+уже перенесены в `beforeSteps`/`afterSteps`, а маркер `Before:`/`After:` из имени убран — секция
+карточки сама говорит, куда относится шаг. Поэтому `steps` содержит только шаги тела теста.
 
 ### `POST /allure/import`
 
@@ -713,15 +730,24 @@ curl -X POST "http://localhost:3001/api/allure/import?workspaceId=1&environment=
 
 - **уже отправленный запуск дополняется, а не дублируется.** Если `ResultWriter` (или любой клиент
   формы) уже прислал запуск с тем же `path`, `circuit` и временем старта (±10 с), импорт пишет
-  `steps`, `attachments`, `parameters`, `statusDetails`, `externalId`, `launchId` в эту строку и
-  увеличивает `enriched`. Статус, время, окружение и проект остаются от формы, поэтому отчёт и
-  метрики ретраев/флаки не меняются;
+  `steps`, `beforeSteps`, `afterSteps`, `attachments`, `parameters`, `statusDetails`, `externalId`,
+  `launchId` в эту строку и увеличивает `enriched`. Статус, время, окружение и проект остаются от
+  формы, поэтому отчёт и метрики ретраев/флаки не меняются;
+- **шаги `before`/`after` отделяются от тела теста.** Их источники: контейнеры (`*-container.json`
+  с фикстурами `befores`/`afters`; результат связан с контейнером через его `children`, а списки
+  `beforeStages`/`afterStages` принимаются как дополнительный вариант) и встроенные шаги Allure 3 с
+  именем `Before: …`/`After: …` прямо в `steps`. В обоих случаях шаги и вложения хранятся/отдаются
+  отдельно от шагов тела теста и показываются в карточке запуска секциями «Подготовка (before)» и
+  «Завершение (after)». Битый контейнер стоит только своих фикстур: результат импортируется, файл
+  попадает в `warnings`;
 - **один архив = один прогон.** Повторная загрузка того же архива не создаёт дублей:
   `imported = 0`, `duplicates = N` (уникальность по `(workspaceId, externalId)`);
 - отсутствующие пути автоматически попадают в каталог с членством в окружении `environment`
   (`source = 'allure'`), иначе запуски были бы не видны в отчётах;
 - `path` собирается как `testClass#testMethod` из labels (как у JUnit-расширения), иначе берётся
   `fullName`;
+- статус берётся из Allure как есть: `skipped`, `unknown` и отсутствие статуса дают `skipped`
+  (игнорируемые тесты и прерванные прогоны не попадают в `broken`);
 - `suiteName` ← label `feature`, `caseName` ← label `story` (или `name`), `epic` ← label `epic`,
   `owner` ← label `owner`, теги ← labels `tag`;
 - лимит архива — 512 МиБ (`ALLURE_IMPORT_MAX_BYTES`), rate limit 2/10 сек и 30/мин;
@@ -807,6 +833,8 @@ Query `workspaceId` необязателен (без него — все workspa
       "epic": "ТК",
       "owner": "qa",
       "circuit": "dso",
+      "host": "ci-runner-1",
+      "thread": "2",
       "message": "Ожидался код 200",
       "failureReason": null,
       "failureComment": null,
@@ -822,14 +850,18 @@ Query `workspaceId` необязателен (без него — все workspa
           "status": "failed",
           "startDate": "2026-11-02T20:55:11.142Z",
           "endDate": "2026-11-02T20:55:11.198Z",
-          "durationMs": 56
+          "durationMs": 56,
+          "host": "ci-runner-1",
+          "thread": "1"
         },
         {
           "resultId": 6334,
           "status": "failed",
           "startDate": "2026-11-02T20:55:12.142Z",
           "endDate": "2026-11-02T20:55:12.198Z",
-          "durationMs": 56
+          "durationMs": 56,
+          "host": "ci-runner-1",
+          "thread": "2"
         }
       ]
     }
@@ -844,6 +876,11 @@ Allure-style отчёте показывает этот список. Строк
 скрытые в каталоге тесты остаются видимыми (`inCatalog` всегда `true`, потому что импорт
 регистрирует пути). Сообщение об ошибке читается только для последней попытки, если она
 `failed`/`broken`. Неизвестный `launchId` → `404`.
+
+`host`/`thread` — Allure `labels.host`/`labels.thread`: строка отдаёт значения последней попытки,
+а `attempts` — каждой. По паре `host + thread` страница прогона строит дорожки таймлайна, как
+оригинальный Allure Timeline. У запусков, отправленных формой, и у старых импортов оба поля
+`null`.
 
 ---
 
@@ -895,8 +932,9 @@ Query: `workspaceId` (обязателен), `beforeDate` (необязател�
 ```
 
 - `runs.bytes` — `sum(pg_column_size(TestResult))` по строкам пространства; `details.messageBytes` —
-  текст причины падения (остаётся после очистки детализации); `details.payloadBytes` — шаги,
-  вложения, параметры, ссылки и `statusDetails` (пустые JSON-массивы не считаются).
+  текст причины падения (остаётся после очистки детализации); `details.payloadBytes` — шаги (включая
+  `before`/`after`-фикстуры), вложения, параметры, ссылки и `statusDetails` (пустые JSON-массивы не
+  считаются).
 - Блоки `older` появляются только при `beforeDate`: это срез `startDate < YYYY-MM-DDT00:00:00Z`.
   Сама дата в срез не входит. В отличие от окон отчётов (`APP_TIME_ZONE`), очистка хранилища
   использует UTC-границу — это указано в интерфейсе.
@@ -925,8 +963,9 @@ curl -X POST http://localhost:3001/api/storage/purge \
 | `scope` | `details` \| `runs` | да | что удалять |
 | `beforeDate` | `YYYY-MM-DD` | нет | только запуски со `startDate` раньше 00:00 UTC этой даты; без поля — вся история |
 
-- `scope = "details"` — очищаются JSON-поля `steps`, `attachments`, `parameters`, `links` и
-  `statusDetails`; строка `TestResult` и `message` остаются, отчёты продолжают работать.
+- `scope = "details"` — очищаются JSON-поля `steps`, `beforeSteps`, `afterSteps`, `attachments`,
+  `parameters`, `links` и `statusDetails`; строка `TestResult` и `message` остаются, отчёты
+  продолжают работать.
   Обход идёт пакетами по 2 000 строк, ответ возвращается после завершения.
 - `scope = "runs"` — удаляются строки `TestResult` (детализация каскадом) и строки `AllureLaunch`,
   у которых не осталось ни одного запуска; при `beforeDate` удаляются только прогоны,

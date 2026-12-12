@@ -65,7 +65,7 @@ export class LaunchesRepository {
 
   findRuns(launchId: string) {
     return this.database.db
-      .select(runSummarySelect)
+      .select({ ...runSummarySelect, host: testResults.host, thread: testResults.thread })
       .from(testResults)
       .where(eq(testResults.launchId, launchId))
       .orderBy(asc(testResults.suiteName), asc(testResults.caseName), asc(testResults.startDate))

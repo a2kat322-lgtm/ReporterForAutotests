@@ -1,4 +1,5 @@
 import { AutomatedTest } from '../../../common/database/schema'
+import { latestExecutedRun } from '../../../common/reports/run-selection'
 import { RunSummary } from '../../results/dto/run-summary'
 import { ReportResultRow } from '../../results/dto/run-payload'
 
@@ -6,15 +7,7 @@ function isFailure(status: RunSummary['status']): boolean {
   return status === 'failed' || status === 'broken'
 }
 
-/**
- * Builds one report row from the catalog entry, the selected run (report rule:
- * latest run, but an earlier passed run wins) and all runs of this path inside
- * the report window. The selected run drives `status`; the run aggregates drive
- * staleness, flakiness and retry analytics.
- *
- * `messages` holds the failure text loaded separately from `TestResultDetail`
- * for the rows that actually display it — the run scan itself never reads it.
- */
+
 export function toRow(
   test: AutomatedTest | null,
   run: RunSummary | null,
@@ -33,7 +26,8 @@ export function toRow(
   const passedRuns = ordered.filter((item) => item.status === 'passed').length
   const failedRuns = ordered.filter((item) => isFailure(item.status)).length
   const status = run?.status ?? 'no_run'
-  const latestStatus = latest?.status ?? null
+  const latestExecuted = latestExecutedRun(ordered)
+  const latestStatus = latestExecuted?.status ?? null
 
   return {
     rowKey: run?.id != null ? Number(run.id) : `catalog-${test?.id}`,
@@ -71,8 +65,8 @@ export function toRow(
     everFailed: failedRuns > 0,
     flaky: passedRuns > 0 && failedRuns > 0,
     staleGreen: status === 'passed' && (latestStatus === 'failed' || latestStatus === 'broken'),
-    retryFixed: Boolean(first && latest && isFailure(first.status) && latest.status === 'passed'),
-    regressed: Boolean(first && latest && first.status === 'passed' && isFailure(latest.status)),
+    retryFixed: Boolean(first && latestExecuted && isFailure(first.status) && latestExecuted.status === 'passed'),
+    regressed: Boolean(first && latestExecuted && first.status === 'passed' && isFailure(latestExecuted.status)),
     recentStatuses: ordered.slice(-5).reverse().map((item) => item.status),
     latestMessage: messageOf(latest),
     latestFailureReason: latestFailed?.failureReason ?? null,

@@ -76,7 +76,7 @@ export default function SuiteTree({
   async function copyPaths() {
     const paths = [...new Set(suites.flatMap((suite) => suite.tests.map((test) => test.path)).filter(Boolean))]
     if (!paths.length) return
-    const copied = await copyText(paths.join(', '))
+    const copied = await copyText(paths.join(','))
     if (copied) message.success(`Скопировано путей: ${paths.length}`)
     else message.error('Не удалось скопировать пути')
   }

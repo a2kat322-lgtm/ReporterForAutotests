@@ -33,7 +33,7 @@ const columns = [
   { title: 'PASS RATE', dataIndex: 'passRate', key: 'passRate', width: 84, align: 'right', sorter: (a, b) => a.passRate - b.passRate, render: pct },
   { title: 'COVERAGE', dataIndex: 'coverage', key: 'coverage', width: 84, align: 'right', sorter: (a, b) => a.coverage - b.coverage, render: pct },
   { title: 'P90', dataIndex: 'p90', key: 'p90', width: 80, align: 'right', sorter: (a, b) => (a.p90 || 0) - (b.p90 || 0), render: formatDuration },
-  { title: 'FLAKY', dataIndex: 'flaky', key: 'flaky', width: 60, align: 'right', sorter: (a, b) => a.flaky - b.flaky, render: (value) => value ? <Tag color="orange">{value}</Tag> : <Text type="secondary">—</Text> },
+  { title: 'FLAKY', dataIndex: 'flaky', key: 'flaky', width: 60, align: 'right', sorter: (a, b) => a.flaky - b.flaky, render: (value) => value ? <Tag color="orange" title="Флаки-тесты периода, попавшие в этот отчёт: в одном отчёте проходили, в другом падали">{value}</Tag> : <Text type="secondary">—</Text> },
   { title: 'РЕГРЕССЫ', dataIndex: 'newFailures', key: 'newFailures', width: 88, align: 'right', sorter: (a, b) => a.newFailures - b.newFailures, render: (value) => value ? <Tag color="red">{value}</Tag> : <Text type="secondary">—</Text> },
   { title: 'FIXED', dataIndex: 'fixed', key: 'fixed', width: 72, align: 'right', sorter: (a, b) => a.fixed - b.fixed, render: (value) => value ? <Tag color="green">{value}</Tag> : <Text type="secondary">—</Text> },
   { title: 'АНАЛИЗ', dataIndex: 'analysisRate', key: 'analysisRate', width: 76, align: 'right', sorter: (a, b) => a.analysisRate - b.analysisRate, render: pct },

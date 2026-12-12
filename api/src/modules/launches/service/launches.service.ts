@@ -9,6 +9,9 @@ import { LaunchesRepository } from '../repository/launches.repository'
 const MAX_LAUNCH_ID_LENGTH = 128
 const FAILURE_STATUSES: TestStatus[] = [TestStatus.failed, TestStatus.broken]
 
+/** Run row plus the Allure worker labels selected only by the launch page. */
+type LaunchRun = RunSummary & { host: string | null; thread: string | null }
+
 function emptyCounts(): LaunchStatusCounts {
   return { passed: 0, failed: 0, broken: 0, skipped: 0 }
 }
@@ -61,7 +64,7 @@ export class LaunchesService {
     if (!launch) throw new NotFoundException('Launch not found')
 
     const runs = await this.launchesRepository.findRuns(id)
-    const attemptsByPath = new Map<string, RunSummary[]>()
+    const attemptsByPath = new Map<string, LaunchRun[]>()
     for (const run of runs) {
       const attempts = attemptsByPath.get(run.path)
       if (attempts) attempts.push(run)
@@ -94,6 +97,8 @@ export class LaunchesService {
         epic: last.epic,
         owner: last.owner,
         circuit: last.circuit,
+        host: last.host,
+        thread: last.thread,
         message: messages.get(last.id.toString()) ?? null,
         failureReason: last.failureReason,
         failureComment: last.failureComment,
@@ -112,6 +117,8 @@ export class LaunchesService {
           startDate: run.startDate,
           endDate: run.endDate,
           durationMs: Math.max(0, run.endDate.getTime() - run.startDate.getTime()),
+          host: run.host,
+          thread: run.thread,
         })),
       }
     })

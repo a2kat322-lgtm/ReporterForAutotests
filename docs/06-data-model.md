@@ -178,6 +178,8 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 | `epic` | `VARCHAR(200)` | NULL; Allure `labels.epic` — верхний уровень иерархии Behaviour |
 | `owner` | `VARCHAR(120)` | NULL |
 | `circuit` | `VARCHAR(120)` | NULL; CHECK `circuit IS NULL OR circuit = lower(circuit)` |
+| `host` | `VARCHAR(200)` | NULL; Allure `labels.host` — машина, на которой выполнялся запуск |
+| `thread` | `VARCHAR(200)` | NULL; Allure `labels.thread` — воркер; пара `host + thread` задаёт дорожку таймлайна |
 | `failureReason` | `VARCHAR(120)` | NULL |
 | `failureComment` | `TEXT` | NULL |
 | `startDate` / `endDate` | `TIMESTAMPTZ(3)` | NOT NULL |
@@ -190,6 +192,11 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 аналитика — сотни тысяч), поэтому в ней остались только поля, нужные для таблицы и агрегатов.
 `epic` хранится здесь же, а не в `TestResultDetail`: страница отчёта фильтрует по нему каждую
 строку, и отдельная догрузка добавила бы запрос на каждый отчёт.
+
+`host`/`thread` тоже лежат на горячей строке, но в общий `runSummarySelect` не входят: их читает
+только выборка одного прогона (`LaunchesRepository.findRuns`). Так отчёты и аналитика не тянут
+две дополнительные колонки на каждом скане, а таймлайн получает воркеры всех попыток одним
+запросом.
 
 Индексы:
 
@@ -210,10 +217,12 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 | --- | --- | --- |
 | `resultId` | `BIGINT` | PK, FK → `TestResult.id`, `ON DELETE CASCADE` |
 | `message` | `TEXT` | NULL; текст ошибки от формы или из `allure-results` |
-| `steps` | `JSONB` | NOT NULL, default `'[]'`; дерево шагов из `allure-results` |
+| `steps` | `JSONB` | NOT NULL, default `'[]'`; дерево шагов из `allure-results` (тело теста; встроенные шаги Allure 3 `Before: …`/`After: …` лежат здесь, API отдаёт их отдельно) |
+| `beforeSteps` | `JSONB` | NOT NULL, default `'[]'`; шаги `before`-фикстур из контейнеров `*-container.json` |
+| `afterSteps` | `JSONB` | NOT NULL, default `'[]'`; шаги `after`-фикстур из контейнеров |
 | `attachments` | `JSONB` | NOT NULL, default `'[]'`; метаданные вложений (`name`, `type`, `size`, `key`) |
 | `parameters` | `JSONB` | NOT NULL, default `'[]'`; параметры параметризованного запуска |
-| `links` | `JSONB` | NOT NULL, default `'[]'`; ссылки Allure: `[{ name, url, type }]` (`tms`, `issue`, `link`) |
+| `links` | `JSONB` | NOT NULL, default `'[]'`; ссылки Allure: `[{ name, url, type }]` (`tms`, `issue`, `link`); `@Issues` даёт несколько записей `type = "issue"` |
 | `statusDetails` | `JSONB` | NULL; `{ message, trace, known, muted, flaky }` |
 
 Почему отдельно: списковые запросы (`findRunsCoveringWindow`) отдают тысячи строк запусков, а
@@ -229,19 +238,23 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 - `GET /api/results/:resultId/details` склеивает обе таблицы обратно в плоский объект, поэтому
   контракт API не менялся.
 
-`steps`, `attachments`, `parameters`, `links`, `statusDetails` заполняются только импортом
-`allure-results`; у запусков, отправленных формой, их нет. Файлы вложений в PostgreSQL **не
+`steps`, `beforeSteps`, `afterSteps`, `attachments`, `parameters`, `links`, `statusDetails`
+заполняются только импортом `allure-results`; у запусков, отправленных формой, их нет. Файлы вложений в PostgreSQL **не
 хранятся**: в JSONB лежат метаданные с ключом `sha256`, сами байты — в `ATTACHMENTS_DIR`
 (по умолчанию `api/storage/attachments`, каталог нужно бэкапить отдельно от БД). Байты живут по
 жёсткому TTL (`ATTACHMENT_TTL_HOURS`, 48 ч): API удаляет их по возрасту, поэтому метаданные старых
 запусков переживают свои файлы.
 
+Встроенные шаги Allure 3 `Before: …`/`After: …` хранятся в `steps` как есть: `findById` в
+`ResultsRepository` переносит их в `beforeSteps`/`afterSteps` при чтении, поэтому старые строки не
+требуют повторного импорта.
+
 Объём этих данных и очистку даёт модуль `storage` («Настройки» → «Хранилище»,
 `GET /storage/usage` и `POST /storage/purge`; контракт — в [05-api.md](05-api.md)). Размер —
 оценка по `pg_column_size` строк workspace (страницы и индексы не учитываются). Очистка
-`scope = "details"` зануляет `steps`/`attachments`/`parameters`/`links`/`statusDetails`, но
-сохраняет `message`; `scope = "runs"` удаляет строки `TestResult`, а `TestResultDetail` уходят
-каскадом. Файлы таблиц после очистки не уменьшаются — место возвращает только перезапись
+`scope = "details"` зануляет `steps`/`beforeSteps`/`afterSteps`/`attachments`/`parameters`/`links`/
+`statusDetails`, но сохраняет `message`; `scope = "runs"` удаляет строки `TestResult`, а
+`TestResultDetail` уходят каскадом. Файлы таблиц после очистки не уменьшаются — место возвращает только перезапись
 (`VACUUM FULL`: кнопка «Сжать» в карточке или `npm run storage:compact`;
 см. [10-deployment.md](10-deployment.md)).
 
@@ -319,9 +332,9 @@ CHECK-ограничениями `ReportSchedule`. Прогоняйте её п�
    пересекается с окном, и `circuit = environment` (точное совпадение, оба в нижнем регистре).
    Сортировка `startDate DESC`.
 3. Скрытые записи каталога (`visible = false`) отбрасываются.
-4. Для каждого `path` выбирается одна строка:
-   - самый поздний запуск;
-   - если он не `passed`, но в окне есть более ранний `passed` — показывается последний `passed`.
+4. Для каждого `path` выбирается одна строка по старшинству статуса: `passed` побеждает любое
+   падение, `failed`/`broken` побеждает `skipped`, внутри одного статуса побеждает более поздний
+   запуск. Поэтому `skipped` остаётся строкой отчёта, только если других запусков в окне нет.
 5. Строка отчёта собирается из каталога и запуска: значения запуска приоритетны. Тест без запуска
    в окне в выборку не попадает, поэтому `no_run` в строках отчёта не встречается.
 6. `durationMs = max(0, endDate - startDate)`.
@@ -402,6 +415,12 @@ CHECK-ограничениями `ReportSchedule`. Прогоняйте её п�
 Миграция `20261129010000_report_schedule_weekdays` сужает периодичность до `daily` и `weekdays`:
 значения `weekly`/`monthly` сводятся к `daily`, колонки `weekday`/`dayOfMonth` и их
 CHECK-ограничения удаляются, `ReportSchedule_frequency_check` пересоздаётся.
+
+Миграция `20261211120000_result_detail_fixtures_and_host_thread` добавляет в `TestResultDetail`
+колонки `beforeSteps` и `afterSteps` (`JSONB`, default `'[]'`) — шаги `before`/`after`-фикстур из
+Allure-контейнеров, которые раньше не импортировались, — и в `TestResult` колонки `host`/`thread`
+для дорожек таймлайна. Существующие строки получают пустые массивы и `NULL`; фикстуры и воркеры
+появляются после повторного импорта архива.
 
 ### Порядок миграций
 
