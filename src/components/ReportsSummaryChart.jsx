@@ -1,5 +1,5 @@
 import { Card, Empty, Progress, Typography } from 'antd'
-import { dateOnly, formatCount, timeOfDay } from '../utils/format'
+import { dateOnly, formatCount, percentOf, timeOfDay } from '../utils/format'
 
 const segments = [
   { key: 'passed', label: 'Passed', color: '#4ade80' },
@@ -47,7 +47,7 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
             <Text type="secondary">{cumulative.passed} из {cumulative.total} пройдено</Text>
           </div>
           <Progress
-            percent={cumulative.total ? Math.round(cumulative.passed / cumulative.total * 100) : 0}
+            percent={percentOf(cumulative.passed, cumulative.total) ?? 0}
             strokeColor="#4ade80"
             trailColor="var(--track)"
             showInfo

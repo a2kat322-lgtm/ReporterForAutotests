@@ -1,11 +1,16 @@
 import { FAILURE_STATUSES, statuses } from './constants'
+import { percentOf } from '../../utils/format'
 
 export function emptyCounts() {
   return Object.fromEntries(statuses.map(({ key }) => [key, 0]))
 }
 
+/**
+ * Percent of `part` of `total`, cut to hundredths instead of rounded: 5 failed
+ * tests out of 1760 give `99.71`, not a misleading `100`. `null` for no data.
+ */
 export function rate(part, total) {
-  return total ? Math.round(part / total * 100) : null
+  return percentOf(part, total)
 }
 
 export function showRate(value) {

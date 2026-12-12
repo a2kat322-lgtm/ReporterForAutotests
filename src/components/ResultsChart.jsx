@@ -1,4 +1,5 @@
 import { Card } from 'antd'
+import { formatPercent } from '../utils/format'
 
 const resultSegments = [
   { key: 'passed', label: 'Passed', color: '#4ade80' },
@@ -25,7 +26,9 @@ export default function ResultsChart({ counts, total, reasons = [] }) {
     offset += total ? (value / total) * 100 : 0
     return { ...segment, value, dash, offset: -currentOffset }
   })
-  const passedRate = total ? Math.round((counts.passed / total) * 100) : 0
+  // Hundredths, not whole percents: a handful of failures in a large run must
+  // stay visible instead of rounding up to a misleading `100%`.
+  const passedRate = total ? formatPercent(counts.passed, total) : '0%'
   const failureTotal = (counts.failed || 0) + (counts.broken || 0)
 
   return (
@@ -38,7 +41,10 @@ export default function ResultsChart({ counts, total, reasons = [] }) {
               <circle key={key} cx="60" cy="60" r="48" fill="none" stroke={color} strokeWidth="12" strokeDasharray={dash} strokeDashoffset={dashOffset} pathLength="100" />
             ))}
           </svg>
-          <div className="results-donut-center"><strong>{passedRate}%</strong><span>пройдено</span></div>
+          <div className="results-donut-center">
+            <strong className={passedRate.length > 5 ? 'results-donut-rate-long' : undefined}>{passedRate}</strong>
+            <span>пройдено</span>
+          </div>
         </div>
         <div className="results-legend">
           <div className="results-legend-title">Результаты тестов <span>всего {total}</span></div>

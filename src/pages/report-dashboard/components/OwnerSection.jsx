@@ -1,5 +1,5 @@
 import { Card, Table, Tag, Typography } from 'antd'
-import { formatDuration } from '../../../utils/format'
+import { formatDuration, formatPercent } from '../../../utils/format'
 
 const { Text } = Typography
 
@@ -14,8 +14,8 @@ export default function OwnerSection({ owners, showHistory = true }) {
       align: 'right',
       sorter: (a, b) => a.counts.passed - b.counts.passed,
       render: (_, row) => {
-        const percent = row.total ? Math.round(row.counts.passed / row.total * 100) : 0
-        return row.counts.passed ? <Tag color="green">{row.counts.passed} · {percent}%</Tag> : <Text type="secondary">—</Text>
+        const percent = formatPercent(row.counts.passed, row.total)
+        return row.counts.passed ? <Tag color="green">{row.counts.passed} · {percent}</Tag> : <Text type="secondary">—</Text>
       },
     },
     {
@@ -26,8 +26,8 @@ export default function OwnerSection({ owners, showHistory = true }) {
       sorter: (a, b) => (a.counts.failed + a.counts.broken) - (b.counts.failed + b.counts.broken),
       render: (_, row) => {
         const failed = row.counts.failed + row.counts.broken
-        const percent = row.total ? Math.round(failed / row.total * 100) : 0
-        return failed ? <Tag color="red">{failed} · {percent}%</Tag> : <Text type="secondary">—</Text>
+        const percent = formatPercent(failed, row.total)
+        return failed ? <Tag color="red">{failed} · {percent}</Tag> : <Text type="secondary">—</Text>
       },
     },
     {

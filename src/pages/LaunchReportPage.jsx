@@ -4,7 +4,7 @@ import { ArrowLeftOutlined, BarChartOutlined, ReloadOutlined } from '@ant-design
 import ResultsExplorer from '../components/ResultsExplorer'
 import ResultDetailsDrawer from '../components/ResultDetailsDrawer'
 import { envColors, runOriginMeta } from '../constants'
-import { formatDate, formatDuration } from '../utils/format'
+import { formatDate, formatDuration, formatPercent } from '../utils/format'
 
 const { Title, Text } = Typography
 
@@ -16,7 +16,8 @@ const { Title, Text } = Typography
 export default function LaunchReportPage({ launch, results, navigate, reload }) {
   const [detailsId, setDetailsId] = useState(null)
   const title = launch.fileName || `Прогон ${launch.id.slice(0, 8)}`
-  const passedRate = launch.total ? Math.round((launch.counts.passed / launch.total) * 100) : 0
+  // Hundredths keep a few failures in a large run visible: `99.71%`, not `100%`.
+  const passedRate = launch.total ? formatPercent(launch.counts.passed, launch.total) : '0%'
 
   return (
     <>
@@ -36,7 +37,7 @@ export default function LaunchReportPage({ launch, results, navigate, reload }) 
             <span className="dot-separator">·</span>
             <Text type="secondary">Длительность {formatDuration(launch.durationMs)}</Text>
             <span className="dot-separator">·</span>
-            <Text type="secondary">Пройдено {passedRate}%</Text>
+            <Text type="secondary">Пройдено {passedRate}</Text>
           </Space>
           <div className="launch-import-summary">
             <Text type="secondary">

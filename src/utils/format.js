@@ -125,3 +125,24 @@ export function formatBytes(bytes) {
 export function formatCount(value) {
   return Number(value ?? 0).toLocaleString('ru-RU')
 }
+
+/**
+ * Share of `part` of `total` in percent, cut to hundredths. Truncation is
+ * deliberate: rounding a run with 5 failures out of 1760 would print a
+ * misleading `100%`, while `99.71%` keeps the failures visible. `null` when
+ * the total is zero, so callers can tell «нет данных» from a real 0%.
+ */
+export function percentOf(part, total) {
+  if (part == null || !Number(total)) return null
+  const percent = (Number(part) / Number(total)) * 100
+  if (!Number.isFinite(percent)) return null
+  // The epsilon only absorbs binary noise of a clean value (99.72 stored as
+  // 99.71999999999999): it never lifts a real fraction up a hundredth.
+  return Math.floor(percent * 100 + 1e-9) / 100
+}
+
+/** `percentOf` as a label: `99.71%`, `100%`, `0%`; em dash without a total. */
+export function formatPercent(part, total) {
+  const value = percentOf(part, total)
+  return value == null ? '—' : `${value}%`
+}
