@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card, Empty, Table, Tag, Typography } from 'antd'
+import { App, Button, Card, Empty, Table, Tag, Tooltip, Typography } from 'antd'
+import { CopyOutlined } from '@ant-design/icons'
 import TableMore from '../../../components/TableMore'
+import { copyText } from '../../../utils/clipboard'
 import ErrorPareto from './ErrorPareto'
 import StatusBadge from './StatusBadge'
 import { showRate } from '../utils'
@@ -10,6 +12,11 @@ const { Text } = Typography
 // Столько строк помещается в прокрутку 520 px рядом с графиком Парето; если
 // подписей больше, появляется переключатель «Показать все».
 const SCROLL_ROWS = 10
+
+/** Unique test paths of one error signature; retries of the same test appear once. */
+function signaturePaths(row) {
+  return [...new Set((row.tests || []).map((test) => test.path).filter(Boolean))]
+}
 
 function SignatureTests({ tests }) {
   const columns = [
@@ -40,6 +47,7 @@ function SignatureTests({ tests }) {
 }
 
 export default function SignatureSection({ signatures, failedTotal, emptyText = 'В отчёте нет падений' }) {
+  const { message } = App.useApp()
   const [expandedKeys, setExpandedKeys] = useState([])
   // Режим отображения: по умолчанию список прокручивается, «Показать все» снимает высоту.
   const [expanded, setExpanded] = useState(false)
@@ -48,6 +56,14 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
   // A click on a Pareto column opens the same drill-down the table row does.
   const selectSignature = (signature) => {
     setExpandedKeys((keys) => (keys.length === 1 && keys[0] === signature ? [] : [signature]))
+  }
+
+  const copySignaturePaths = async (row) => {
+    const paths = signaturePaths(row)
+    if (!paths.length) return
+    const copied = await copyText(paths.join(','))
+    if (copied) message.success(`Скопировано путей: ${paths.length}`)
+    else message.error('Не удалось скопировать пути')
   }
 
   useEffect(() => {
@@ -71,6 +87,29 @@ export default function SignatureSection({ signatures, failedTotal, emptyText = 
     },
     { title: 'КОЛ-ВО', dataIndex: 'count', width: 84, align: 'right', sorter: (a, b) => a.count - b.count, render: (value) => <Tag color="red">{value}</Tag> },
     { title: 'ДОЛЯ', dataIndex: 'share', width: 76, align: 'right', sorter: (a, b) => a.share - b.share, render: (value) => showRate(Math.round(value * 100)) },
+    {
+      title: '',
+      key: 'actions',
+      width: 44,
+      align: 'center',
+      render: (_, row) => {
+        const paths = signaturePaths(row)
+        return (
+          <Tooltip title={paths.length ? `Скопировать пути тестов (${paths.length})` : 'Нет тестов для копирования'}>
+            <span onClick={(event) => event.stopPropagation()}>
+              <Button
+                type="text"
+                size="small"
+                icon={<CopyOutlined />}
+                disabled={!paths.length}
+                onClick={() => copySignaturePaths(row)}
+                aria-label={`Скопировать пути тестов для ошибки «${row.signature}»`}
+              />
+            </span>
+          </Tooltip>
+        )
+      },
+    },
   ]
   return (
     <Card

@@ -92,7 +92,7 @@ export default function SuiteTree({
             size="small"
             allowClear
             prefix={<SearchOutlined />}
-            placeholder="Поиск кейса"
+            placeholder="Поиск"
             className="allure-search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}

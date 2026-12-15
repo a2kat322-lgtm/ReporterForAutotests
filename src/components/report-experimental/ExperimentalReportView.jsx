@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Checkbox, Empty, Select, Typography } from 'antd'
 import SuiteTree from './SuiteTree'
 import TestDetailsPane from './TestDetailsPane'
@@ -31,7 +31,8 @@ function normalize(value) {
 
 function matchesSearch(row, needle) {
   if (!needle) return true
-  return [row.caseName, row.name, row.suiteName, row.path].some((value) => normalize(value).includes(needle))
+  return [row.caseName, row.name, row.suiteName, row.path, row.message]
+    .some((value) => normalize(value).replace(/\s+/g, ' ').includes(needle))
 }
 
 function ownerOf(row) {
@@ -146,7 +147,7 @@ export default function ExperimentalReportView({ results, reload }) {
     }
   }
 
-  const needle = normalize(search).trim()
+  const needle = normalize(search).replace(/\s+/g, ' ').trim()
 
   const base = useMemo(() => results.filter((row) => {
     if (!matchesSearch(row, needle)) return false
@@ -205,6 +206,15 @@ export default function ExperimentalReportView({ results, reload }) {
     for (const group of list) group.tests.sort(compare)
     return list
   }, [base, statuses, analysisOnly, selectedKey, orderByKey, sort])
+
+  const wasSearching = useRef(false)
+  useEffect(() => {
+    const searching = needle.length > 0
+    if (searching && !wasSearching.current) {
+      setExpanded(new Set(suites.map((suite) => suite.key)))
+    }
+    wasSearching.current = searching
+  }, [needle, suites])
 
   const visibleTests = useMemo(() => suites.flatMap((suite) => suite.tests), [suites])
   // The ring and the failure reasons describe the whole report: the filters and
