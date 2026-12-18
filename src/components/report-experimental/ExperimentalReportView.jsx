@@ -5,7 +5,7 @@ import TestDetailsPane from './TestDetailsPane'
 import ResultsChart from '../ResultsChart'
 import { buildResultsSummary, groupFailuresBySignature, needsAnalysis } from '../../utils/reportView'
 import { statusRank } from './meta'
-import { buildViewTree, collectGroupKeys, DEFAULT_VIEW, flattenTests, groupKeysForRow, leafKey, VIEW_IDS } from './views'
+import { buildViewTree, collectGroupKeys, DEFAULT_VIEW, flattenTests, leafKey, VIEW_IDS } from './views'
 
 const { Text } = Typography
 
@@ -85,7 +85,7 @@ export default function ExperimentalReportView({ results, reload }) {
   // Which Allure-style grouping is on screen; persisted per user.
   const [view, setView] = useState(readStoredView)
   // Explicit expansion state per view. Views without an entry fall back to the
-  // default: overview starts collapsed, every other view starts fully expanded.
+  // default: every view starts fully collapsed; an active search opens groups.
   const [expandedByView, setExpandedByView] = useState(() => ({}))
 
   const containerRef = useRef(null)
@@ -210,22 +210,21 @@ export default function ExperimentalReportView({ results, reload }) {
   const visibleTests = useMemo(() => flattenTests(tree), [tree])
 
   // Resolve the expansion set for the current view: explicit user state wins,
-  // otherwise overview is collapsed and every other view starts fully open.
-  // While a search is active every view starts open, including overview when
-  // the user switches to it with the query still typed.
+  // otherwise every view starts collapsed and an active search opens every
+  // group so matches are visible.
   const expanded = useMemo(() => {
     const explicit = expandedByView[view]
     if (explicit) return explicit
-    return view === DEFAULT_VIEW && !needle ? new Set() : new Set(allKeys)
+    return needle ? new Set(allKeys) : new Set()
   }, [expandedByView, view, allKeys, needle])
 
   const storeExpanded = (viewId, next) => setExpandedByView((previous) => ({ ...previous, [viewId]: next }))
 
   // Entering or leaving a search drops the stored expansion of the current
   // view: while the query is active the default rule opens every group, and
-  // clearing it restores the per-view default (overview collapsed, other views
-  // expanded). Rows that appear as the query changes stay expanded too; an
-  // explicit collapse during the search is still honored until the query ends.
+  // clearing it restores the default (every view collapsed). Rows that appear
+  // as the query changes stay expanded too; an explicit collapse during the
+  // search is still honored until the query ends.
   const wasSearching = useRef(false)
   useEffect(() => {
     const searching = needle.length > 0
@@ -281,31 +280,14 @@ export default function ExperimentalReportView({ results, reload }) {
   ))
   const changeView = (next) => {
     if (!VIEW_IDS.includes(next)) return
-    const selectedRow = selectedKey == null ? null : results.find((row) => row.rowKey === selectedKey)
-    const selectedGroups = selectedRow ? groupKeysForRow(selectedRow, next) : []
     setView(next)
     setExpandedByView((previous) => {
-      let updated = previous
-      // A pending search must keep every group of the target view open, even if
-      // the user had collapsed something there before typing the query.
-      if (needle) {
-        if (next in updated) {
-          updated = { ...updated }
-          delete updated[next]
-        }
-        return updated
-      }
-      // Otherwise open the branch of the selected case if the target view has
-      // an explicit (possibly collapsed) expansion state; views without one
-      // already start fully expanded, except overview, which starts collapsed.
-      if (selectedGroups.length) {
-        const current = updated[next] ?? (next === DEFAULT_VIEW ? new Set() : null)
-        if (current) {
-          const merged = new Set(current)
-          for (const key of selectedGroups) merged.add(key)
-          updated = { ...updated, [next]: merged }
-        }
-      }
+      // Every view opens fully collapsed; a pending search instead opens every
+      // group of the target view so the matching tests stay visible.
+      if (!needle) return { ...previous, [next]: new Set() }
+      if (!(next in previous)) return previous
+      const updated = { ...previous }
+      delete updated[next]
       return updated
     })
     try { localStorage.setItem(viewStorageKey, next) } catch { /* Storage may be unavailable. */ }

@@ -152,20 +152,6 @@ export function leafKey(row, viewId) {
 }
 
 /**
- * Group keys on the path from a view root to the leaf group of a row. Used to
- * open the branch of the selected case when the display mode changes, so the
- * selection stays visible in the tree as well as in the details pane.
- */
-export function groupKeysForRow(row, viewId) {
-  const parts = leafKey(row, viewId).split('/')
-  const keys = []
-  for (let index = 1; index < parts.length; index += 1) {
-    keys.push(parts.slice(0, index + 1).join('/'))
-  }
-  return keys
-}
-
-/**
  * Builds the nested group tree for a view. `rows` are already narrowed by the
  * search and filters; `compare` sorts tests inside each leaf group and
  * `orderByKey` maps `row.rowKey` to the pre-computed order number.
