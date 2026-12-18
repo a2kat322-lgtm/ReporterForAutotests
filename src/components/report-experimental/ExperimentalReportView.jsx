@@ -5,11 +5,12 @@ import TestDetailsPane from './TestDetailsPane'
 import ResultsChart from '../ResultsChart'
 import { buildResultsSummary, groupFailuresBySignature, needsAnalysis } from '../../utils/reportView'
 import { statusRank } from './meta'
+import { buildViewTree, collectGroupKeys, DEFAULT_VIEW, flattenTests, groupKeysForRow, leafKey, VIEW_IDS } from './views'
 
 const { Text } = Typography
-const fallbackSuite = 'Без набора'
 
 const splitStorageKey = 'reporter-for-autotests-report-split'
+const viewStorageKey = 'reporter-for-autotests-report-view'
 const defaultSplit = 42
 const minSplit = 20
 const maxSplit = 80
@@ -22,6 +23,15 @@ function readStoredSplit() {
     return Number.isFinite(value) && value >= minSplit && value <= maxSplit ? value : defaultSplit
   } catch {
     return defaultSplit
+  }
+}
+
+function readStoredView() {
+  try {
+    const value = localStorage.getItem(viewStorageKey)
+    return VIEW_IDS.includes(value) ? value : DEFAULT_VIEW
+  } catch {
+    return DEFAULT_VIEW
   }
 }
 
@@ -71,9 +81,12 @@ export default function ExperimentalReportView({ results, reload }) {
   const [epics, setEpics] = useState([])
   const [owners, setOwners] = useState([])
   const [sort, setSort] = useState({ key: 'order', dir: 'asc' })
-  // Suites start collapsed; the set holds the ones the user opened.
-  const [expanded, setExpanded] = useState(() => new Set())
   const [selectedKey, setSelectedKey] = useState(null)
+  // Which Allure-style grouping is on screen; persisted per user.
+  const [view, setView] = useState(readStoredView)
+  // Explicit expansion state per view. Views without an entry fall back to the
+  // default: overview starts collapsed, every other view starts fully expanded.
+  const [expandedByView, setExpandedByView] = useState(() => ({}))
 
   const containerRef = useRef(null)
   const [split, setSplit] = useState(readStoredSplit)
@@ -165,21 +178,21 @@ export default function ExperimentalReportView({ results, reload }) {
     return tally
   }, [base])
 
-  // Numbers in the "order" column are stable per suite: they are assigned from
-  // the unwrapped row list, so hiding statuses does not renumber the rows.
+  // Numbers in the "order" column are stable per leaf group: they are assigned
+  // from the unwrapped base rows, so hiding statuses does not renumber the rows.
   const orderByKey = useMemo(() => {
     const counters = new Map()
     const numbers = new Map()
     for (const row of base) {
-      const suiteName = row.suiteName || fallbackSuite
-      const next = (counters.get(suiteName) || 0) + 1
-      counters.set(suiteName, next)
+      const leaf = leafKey(row, view)
+      const next = (counters.get(leaf) || 0) + 1
+      counters.set(leaf, next)
       numbers.set(row.rowKey, next)
     }
     return numbers
-  }, [base])
+  }, [base, view])
 
-  const suites = useMemo(() => {
+  const tree = useMemo(() => {
     // Status chips and "требуют анализа" narrow the tree only; the ring above
     // keeps showing the whole report. The open case stays in the tree while it
     // is selected, so saving a failure reason does not make it vanish under the
@@ -190,33 +203,43 @@ export default function ExperimentalReportView({ results, reload }) {
       if (analysisOnly && !needsAnalysis(row)) return false
       return true
     })
-    const groups = new Map()
-    for (const row of visible) {
-      const suiteName = row.suiteName || fallbackSuite
-      let group = groups.get(suiteName)
-      if (!group) {
-        group = { key: `suite-${suiteName}`, suiteName, tests: [] }
-        groups.set(suiteName, group)
-      }
-      group.tests.push({ ...row, order: orderByKey.get(row.rowKey) ?? 0 })
-    }
+    return buildViewTree(visible, view, compareTests(sort), orderByKey)
+  }, [base, statuses, analysisOnly, selectedKey, view, sort, orderByKey])
 
-    const list = [...groups.values()].sort((left, right) => left.suiteName.localeCompare(right.suiteName, 'ru'))
-    const compare = compareTests(sort)
-    for (const group of list) group.tests.sort(compare)
-    return list
-  }, [base, statuses, analysisOnly, selectedKey, orderByKey, sort])
+  const allKeys = useMemo(() => collectGroupKeys(tree), [tree])
+  const visibleTests = useMemo(() => flattenTests(tree), [tree])
 
+  // Resolve the expansion set for the current view: explicit user state wins,
+  // otherwise overview is collapsed and every other view starts fully open.
+  // While a search is active every view starts open, including overview when
+  // the user switches to it with the query still typed.
+  const expanded = useMemo(() => {
+    const explicit = expandedByView[view]
+    if (explicit) return explicit
+    return view === DEFAULT_VIEW && !needle ? new Set() : new Set(allKeys)
+  }, [expandedByView, view, allKeys, needle])
+
+  const storeExpanded = (viewId, next) => setExpandedByView((previous) => ({ ...previous, [viewId]: next }))
+
+  // Entering or leaving a search drops the stored expansion of the current
+  // view: while the query is active the default rule opens every group, and
+  // clearing it restores the per-view default (overview collapsed, other views
+  // expanded). Rows that appear as the query changes stay expanded too; an
+  // explicit collapse during the search is still honored until the query ends.
   const wasSearching = useRef(false)
   useEffect(() => {
     const searching = needle.length > 0
-    if (searching && !wasSearching.current) {
-      setExpanded(new Set(suites.map((suite) => suite.key)))
+    if (searching !== wasSearching.current) {
+      setExpandedByView((previous) => {
+        if (!(view in previous)) return previous
+        const copy = { ...previous }
+        delete copy[view]
+        return copy
+      })
     }
     wasSearching.current = searching
-  }, [needle, suites])
+  }, [needle, view])
 
-  const visibleTests = useMemo(() => suites.flatMap((suite) => suite.tests), [suites])
   // The ring and the failure reasons describe the whole report: the filters and
   // the status chips only narrow the tree and the details pane, not the summary.
   const summary = useMemo(() => buildResultsSummary(results), [results])
@@ -244,18 +267,49 @@ export default function ExperimentalReportView({ results, reload }) {
     previous.includes(status) ? previous.filter((item) => item !== status) : [...previous, status]
   ))
 
-  const toggleSuite = (key) => setExpanded((previous) => {
-    const next = new Set(previous)
+  const toggleGroup = (key) => {
+    const next = new Set(expanded)
     if (next.has(key)) next.delete(key)
     else next.add(key)
-    return next
-  })
+    storeExpanded(view, next)
+  }
 
-  const expandAll = () => setExpanded(new Set(suites.map((suite) => suite.key)))
-  const collapseAll = () => setExpanded(new Set())
+  const expandAll = () => storeExpanded(view, new Set(allKeys))
+  const collapseAll = () => storeExpanded(view, new Set())
   const changeSort = (key) => setSort((previous) => (
     previous.key === key ? { key, dir: previous.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
   ))
+  const changeView = (next) => {
+    if (!VIEW_IDS.includes(next)) return
+    const selectedRow = selectedKey == null ? null : results.find((row) => row.rowKey === selectedKey)
+    const selectedGroups = selectedRow ? groupKeysForRow(selectedRow, next) : []
+    setView(next)
+    setExpandedByView((previous) => {
+      let updated = previous
+      // A pending search must keep every group of the target view open, even if
+      // the user had collapsed something there before typing the query.
+      if (needle) {
+        if (next in updated) {
+          updated = { ...updated }
+          delete updated[next]
+        }
+        return updated
+      }
+      // Otherwise open the branch of the selected case if the target view has
+      // an explicit (possibly collapsed) expansion state; views without one
+      // already start fully expanded, except overview, which starts collapsed.
+      if (selectedGroups.length) {
+        const current = updated[next] ?? (next === DEFAULT_VIEW ? new Set() : null)
+        if (current) {
+          const merged = new Set(current)
+          for (const key of selectedGroups) merged.add(key)
+          updated = { ...updated, [next]: merged }
+        }
+      }
+      return updated
+    })
+    try { localStorage.setItem(viewStorageKey, next) } catch { /* Storage may be unavailable. */ }
+  }
 
   const filtersActive = epics.length + owners.length + tags.length > 0 || analysisOnly
   const filtersContent = (
@@ -314,7 +368,9 @@ export default function ExperimentalReportView({ results, reload }) {
       >
         <section className="allure-pane allure-pane-list">
           <SuiteTree
-            suites={suites}
+            tree={tree}
+            view={view}
+            onViewChange={changeView}
             total={base.length}
             counts={counts}
             statuses={statuses}
@@ -324,7 +380,7 @@ export default function ExperimentalReportView({ results, reload }) {
             sort={sort}
             onSort={changeSort}
             expandedKeys={expanded}
-            onToggleSuite={toggleSuite}
+            onToggleSuite={toggleGroup}
             onExpandAll={expandAll}
             onCollapseAll={collapseAll}
             selectedKey={selectedTest?.rowKey ?? null}

@@ -1,4 +1,5 @@
-import { App, Button, Input, Popover, Tooltip, Typography } from 'antd'
+import { useMemo } from 'react'
+import { App, Button, Dropdown, Input, Popover, Tooltip, Typography } from 'antd'
 import {
   CaretDownOutlined,
   CaretUpOutlined,
@@ -11,6 +12,7 @@ import {
 } from '@ant-design/icons'
 import { copyText } from '../../utils/clipboard'
 import { formatTestDuration, getStatusMeta, statusOrder, StatusIcon } from './meta'
+import { flattenTests, REPORT_VIEWS } from './views'
 
 const { Text } = Typography
 
@@ -38,19 +40,97 @@ function SortButton({ column, sort, onSort }) {
   )
 }
 
-function suiteCounts(tests) {
-  const counts = {}
-  for (const test of tests) counts[test.status] = (counts[test.status] || 0) + 1
-  return counts
+function TestRow({ test, selectedKey, onSelect, depth }) {
+  const title = test.caseName || test.name || 'Unknown test'
+  const selected = test.rowKey === selectedKey
+  // A launch row keeps every attempt of its test; the row itself describes the
+  // last one, so `length - 1` is the retry count.
+  const retries = Array.isArray(test.attempts) ? test.attempts.length - 1 : 0
+  return (
+    <button
+      type="button"
+      className={`allure-test-row${selected ? ' selected' : ''}`}
+      onClick={() => onSelect(test.rowKey)}
+      aria-pressed={selected}
+      title={title}
+    >
+      <span className="allure-test-order" style={{ paddingLeft: depth * 16 }}>
+        <StatusIcon status={test.status} />
+        <span className="allure-test-order-number">#{test.order}</span>
+      </span>
+      <span className="allure-test-name">{title}</span>
+      {retries > 0 ? (
+        <Tooltip title={`Повторов: ${retries}`}>
+          <span className="allure-test-retries">×{retries}</span>
+        </Tooltip>
+      ) : null}
+      <span className="allure-test-duration">{formatTestDuration(test.durationMs)}</span>
+      <span className="allure-test-status-cell" aria-hidden="true" />
+    </button>
+  )
+}
+
+function GroupNode({ node, expandedKeys, onToggleSuite, selectedKey, onSelect, depth }) {
+  const open = expandedKeys.has(node.key)
+  return (
+    <div className="allure-suite">
+      <button
+        type="button"
+        className="allure-suite-row"
+        style={{ paddingLeft: 12 + depth * 16 }}
+        aria-expanded={open}
+        onClick={() => onToggleSuite(node.key)}
+        title={node.title || node.label}
+      >
+        <DownOutlined className={`allure-suite-caret${open ? '' : ' is-collapsed'}`} />
+        <span className="allure-suite-name">{node.label}</span>
+        <span className="allure-suite-counts">
+          {statusOrder
+            .filter((status) => node.counts[status])
+            .map((status) => {
+              const meta = getStatusMeta(status)
+              return (
+                <Tooltip key={status} title={`${meta.label}: ${node.counts[status]}`}>
+                  <span className="allure-count-chip" style={{ background: meta.color, color: meta.contrast }}>
+                    {node.counts[status]}
+                  </span>
+                </Tooltip>
+              )
+            })}
+        </span>
+      </button>
+
+      {open ? (
+        <>
+          {node.subgroups.map((child) => (
+            <GroupNode
+              key={child.key}
+              node={child}
+              expandedKeys={expandedKeys}
+              onToggleSuite={onToggleSuite}
+              selectedKey={selectedKey}
+              onSelect={onSelect}
+              depth={depth + 1}
+            />
+          ))}
+          {node.tests.map((test) => (
+            <TestRow key={test.rowKey} test={test} selectedKey={selectedKey} onSelect={onSelect} depth={depth} />
+          ))}
+        </>
+      ) : null}
+    </div>
+  )
 }
 
 /**
- * Left pane of the experimental report: a collapsible suite tree with Allure-ish
- * status chips, search and sorting. Selection is driven by `rowKey`, so it
- * survives data reloads after feedback is saved.
+ * Left pane of the experimental report: a collapsible group tree with Allure-ish
+ * status chips, search, sorting and a view switcher. Selection is driven by
+ * `rowKey`, so it survives data reloads after feedback is saved and view changes.
  */
 export default function SuiteTree({
-  suites,
+  tree,
+  view,
+  onViewChange,
   total,
   counts,
   statuses,
@@ -69,12 +149,25 @@ export default function SuiteTree({
   filtersActive,
 }) {
   const { message } = App.useApp()
+
   // Every case of the filtered tree, not only the expanded rows: the clipboard
   // gets what the current search and filters select, one `class#method` per case.
-  const hasTests = suites.some((suite) => suite.tests.length > 0)
+  const allTests = useMemo(() => flattenTests(tree), [tree])
+  const hasTests = allTests.length > 0
+
+  const currentView = REPORT_VIEWS.find((item) => item.id === view) || REPORT_VIEWS[0]
+  const viewItems = REPORT_VIEWS.map((item) => ({
+    key: item.id,
+    label: (
+      <div className="allure-view-option">
+        <span className="allure-view-option-label">{item.label}</span>
+        <span className="allure-view-option-hint">{item.hint}</span>
+      </div>
+    ),
+  }))
 
   async function copyPaths() {
-    const paths = [...new Set(suites.flatMap((suite) => suite.tests.map((test) => test.path)).filter(Boolean))]
+    const paths = [...new Set(allTests.map((test) => test.path).filter(Boolean))]
     if (!paths.length) return
     const copied = await copyText(paths.join(','))
     if (copied) message.success(`Скопировано путей: ${paths.length}`)
@@ -85,14 +178,28 @@ export default function SuiteTree({
     <>
       <div className="allure-list-head">
         <div className="allure-list-title">
-          Наборы <span className="allure-list-total">{total}</span>
+          <Dropdown
+            menu={{ items: viewItems, selectedKeys: [view], selectable: true, onClick: ({ key }) => onViewChange(key) }}
+            trigger={['click']}
+          >
+            <button
+              type="button"
+              className="allure-view-button"
+              aria-label="Как отображать тесты (как в Allure)"
+              title="Как отображать тесты (как в Allure)"
+            >
+              <span className="allure-view-label">{currentView.label}</span>
+              <DownOutlined className="allure-view-caret" />
+            </button>
+          </Dropdown>
+          <span className="allure-list-total">{total}</span>
         </div>
         <div className="allure-list-actions">
           <Input
             size="small"
             allowClear
             prefix={<SearchOutlined />}
-            placeholder="Поиск"
+            placeholder="Поиск кейса"
             className="allure-search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
@@ -114,11 +221,11 @@ export default function SuiteTree({
               <Button size="small" type={filtersActive ? 'primary' : 'text'} icon={<FilterOutlined />} aria-label="Фильтры: эпик, владелец, метки, требуют анализа" />
             </Tooltip>
           </Popover>
-          <Tooltip title="Развернуть все наборы">
-            <Button size="small" type="text" icon={<PlusSquareOutlined />} onClick={onExpandAll} aria-label="Развернуть все наборы" />
+          <Tooltip title="Развернуть все группы">
+            <Button size="small" type="text" icon={<PlusSquareOutlined />} onClick={onExpandAll} aria-label="Развернуть все группы" />
           </Tooltip>
-          <Tooltip title="Свернуть все наборы">
-            <Button size="small" type="text" icon={<MinusSquareOutlined />} onClick={onCollapseAll} aria-label="Свернуть все наборы" />
+          <Tooltip title="Свернуть все группы">
+            <Button size="small" type="text" icon={<MinusSquareOutlined />} onClick={onCollapseAll} aria-label="Свернуть все группы" />
           </Tooltip>
         </div>
       </div>
@@ -151,74 +258,22 @@ export default function SuiteTree({
         </div>
       </div>
 
-      <div className="allure-list" aria-label="Наборы отчёта">
-        {suites.length === 0 ? (
+      <div className="allure-list" aria-label="Тесты отчёта">
+        {tree.length === 0 ? (
           <div className="allure-list-empty">
             <Text type="secondary">Нет кейсов под текущими фильтрами</Text>
           </div>
-        ) : suites.map((suite) => {
-          const open = expandedKeys.has(suite.key)
-          const countsByStatus = suiteCounts(suite.tests)
-          return (
-            <div key={suite.key} className="allure-suite">
-              <button
-                type="button"
-                className="allure-suite-row"
-                aria-expanded={open}
-                onClick={() => onToggleSuite(suite.key)}
-                title={suite.suiteName}
-              >
-                <DownOutlined className={`allure-suite-caret${open ? '' : ' is-collapsed'}`} />
-                <span className="allure-suite-name">{suite.suiteName}</span>
-                <span className="allure-suite-counts">
-                  {statusOrder
-                    .filter((status) => countsByStatus[status])
-                    .map((status) => {
-                      const meta = getStatusMeta(status)
-                      return (
-                        <Tooltip key={status} title={`${meta.label}: ${countsByStatus[status]}`}>
-                          <span className="allure-count-chip" style={{ background: meta.color, color: meta.contrast }}>
-                            {countsByStatus[status]}
-                          </span>
-                        </Tooltip>
-                      )
-                    })}
-                </span>
-              </button>
-
-              {open ? suite.tests.map((test) => {
-                const title = test.caseName || test.name || 'Unknown test'
-                const selected = test.rowKey === selectedKey
-                // A launch row keeps every attempt of its test; the row itself
-                // describes the last one, so `length - 1` is the retry count.
-                const retries = Array.isArray(test.attempts) ? test.attempts.length - 1 : 0
-                return (
-                  <button
-                    key={test.rowKey}
-                    type="button"
-                    className={`allure-test-row${selected ? ' selected' : ''}`}
-                    onClick={() => onSelect(test.rowKey)}
-                    aria-pressed={selected}
-                    title={title}
-                  >
-                    <span className="allure-test-order">
-                      <StatusIcon status={test.status} />
-                      <span className="allure-test-order-number">#{test.order}</span>
-                    </span>
-                    <span className="allure-test-name">{title}</span>
-                    {retries > 0 ? (
-                      <Tooltip title={`Повторов: ${retries}`}>
-                        <span className="allure-test-retries">×{retries}</span>
-                      </Tooltip>
-                    ) : null}
-                    <span className="allure-test-duration">{formatTestDuration(test.durationMs)}</span>
-                    <span className="allure-test-status-cell" aria-hidden="true" />
-                  </button>
-                )
-              }) : null}
-            </div>
-          )
-        })}
+        ) : tree.map((node) => (
+          <GroupNode
+            key={node.key}
+            node={node}
+            expandedKeys={expandedKeys}
+            onToggleSuite={onToggleSuite}
+            selectedKey={selectedKey}
+            onSelect={onSelect}
+            depth={0}
+          />
+        ))}
       </div>
     </>
   )

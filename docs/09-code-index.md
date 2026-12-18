@@ -42,6 +42,7 @@
 | `pages/SettingsPage.jsx` | 50 | настройки | `default SettingsPage`; тумблер «Allure style таблицы» и `StorageCard` (размеры хранилища, очистка) |
 | `pages/PeriodsPage.jsx` | 292 | список периодов и расписание отчётов | `default PeriodsPage`; создание/редактирование через `PeriodModal`, расписание — через `ReportScheduleModal` (`openSchedule`, `describeSchedule`), `openCreate`/`openEdit` |
 | `pages/ReportsPage.jsx` | 144 | отчёты периода | `default ReportsPage`; внутри `save`, `remove`, колонки; `ReportModal` в режимах создания/редактирования |
+| `pages/HelpPage.jsx` + `pages/helpCode.js` | 465 + 986 | страница «Как подключить отчёт» и Java-код клиентов | `default HelpPage`; `helpCode.js` экспортирует `REPORTER_CLIENT`, `JUNIT5_RESULT_WRITER`, `JUNIT5_UPLOADER`, `JUNIT4_RESULT_WRITER`, `JUNIT4_RUNNER`, `JUNIT4_RULE`, `TESTNG_RESULT_WRITER`, `TESTNG_UPLOADER` (генерируется из `docs/12-client-integration.md` скриптом `scripts/generate-help-code.mjs`) |
 | `pages/ReportPage.jsx` | 48 | результаты отчёта | `default ReportPage`; `ResultsExplorer`, импорт архива, drawer деталей |
 | `pages/RunsHistoryPage.jsx` | 186 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
 | `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer`, кнопка «Открыть аналитику» |
@@ -60,6 +61,7 @@
 | `components/RunDetails.jsx` | 147 | форма обратной связи по падению | `FailureFeedbackFields` (+ кнопка «Ко всем с такой же ошибкой» и боковое уведомление о групповой записи), `failureReasons` |
 | `components/ResultsChart.jsx` | 65 | SVG-донат результатов | `default ResultsChart`; в правом верхнем углу карточки — причины падения с количеством |
 | `components/ResultsExplorer.jsx` | 113 | результаты отчёта/прогона | `default ResultsExplorer`; `ResultsChart` + фильтры + `SuiteTable`; по умолчанию `failed` + `broken`, чекбокс «Требуют анализа»; группы ошибок для формы падения |
+| `components/report-experimental/` | 5 файлов, 1 350 | Allure-style вид отчёта | `ExperimentalReportView` (фильтры, сортировка, выбор кейса, переключатель видов «Обзор/Категории/Наборы/Поведение/Пакеты»), `SuiteTree` (дерево, чипы статусов, копирование путей), `views.js` (модель видов и построение иерархий Обзор/Категории/Наборы/Поведение/Пакеты, группировка по ошибкам в «Категориях»), `TestDetailsPane` (вкладки «Обзор»/«История»/«Повторы», шаги, форма падения), `meta.jsx` (статусы/длительности) |
 | `components/ReportsSummaryChart.jsx` | 103 | сводка по отчётам периода | `default ReportsSummaryChart`; накопительный результат, стековые полосы, числа и проценты под полосой |
 | `components/CatalogTableParts.jsx` | 109 | колонки каталога | `toDtoPayload`, `getCaseColumns`, `getSuiteColumns`, `caseEmptyText`, `catalogEmptyText` |
 | `components/catalog/` | 2 файла, ~64 | таблица каталога | `CatalogTable.jsx` (раскрывающиеся наборы), `catalogUtils.js` (`groupCatalog`, `compareCatalogNames`) |
@@ -77,7 +79,7 @@ main.jsx → App.jsx → Dashboard.jsx
                          ├─ ReportsPage → ReportModal, TestCatalogModal
                          │                   └─ CatalogTableParts + catalog/CatalogTable
                          │                   └─ ReportsSummaryChart
-                         ├─ ReportPage → ResultsExplorer → ResultsChart, ReportTables → RunDetails
+                         ├─ ReportPage → ResultsExplorer → ResultsChart, ReportTables / report-experimental (ExperimentalReportView) → RunDetails
                          ├─ RunsHistoryPage (lazy) → таблица прогонов
                          ├─ LaunchReportPage (lazy) → ResultsExplorer
                          ├─ LaunchAnalytics (lazy) → launch-analytics/{metrics, TimelineSection, timeline, RetriesTable} + report-dashboard/*
@@ -284,6 +286,9 @@ ScheduleModule   → AttachmentStorageService (removeExpired — @Cron, раз �
 
 - Ветка `feature/allure-import-and-testresult-detail-split`; рабочее дерево содержит незакоммиченную
   аналитику отчёта/периода, импорт Allure и расписания отчётов (`git status`).
+- В работе — Allure-style переключатель видов (Обзор/Категории/Наборы/Поведение/Пакеты) в
+  `report-experimental/`; в «Категориях» тесты внутри дефектной категории сгруппированы по ошибкам.
+  Документация — [03-frontend.md](03-frontend.md), [11-analytics.md](11-analytics.md).
 - Workspace, документация и deployment-настройки закоммичены.
 - Seed-скрипта нет: установка пустая, демо-данных нет. Workspace создаётся в UI или
   автоматически при приёме запуска с `projectName`.

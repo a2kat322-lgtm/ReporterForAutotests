@@ -110,9 +110,9 @@ Allure Report строит отчёт вокруг статусов, катег�
 | Allure | Что даёт | Наш аналог | Статус |
 | --- | --- | --- | --- |
 | Summary (total/passed/failed/broken/skipped) | Сводка статусов | Плитки и донат отчёта | Есть |
-| Categories (Product defects / Test defects) | Разделение «дефект продукта» и «дефект теста» | `failed` / `broken` + `failureReason` | Частично |
-| Suites / Packages | Разрез по наборам и пакетам | `suiteName`, префикс `path` | Есть набор, нет пакетов |
-| Behaviors (epic → feature → story) | Иерархия требований | `epic`, `suiteName` + `caseName` | `epic` хранится, есть фильтр отчёта; иерархии нет |
+| Categories (Product defects / Test defects) | Разделение «дефект продукта» и «дефект теста» | Вид «Категории»: `failed` → «Дефект продукта», `broken` → «Дефект теста», остальные → «Без категории»; внутри дефектной категории тесты сгруппированы по подписи ошибки | Есть |
+| Suites / Packages | Разрез по наборам и пакетам | Виды «Наборы» (`suiteName` → тест-класс) и «Пакеты» (Java-пакет → тест-класс) | Есть |
+| Behaviors (epic → feature → story) | Иерархия требований | Вид «Поведение»: `epic` → `suiteName` (feature) → `caseName` (story) | Есть |
 | Severity | Критичность теста | Нет поля; можно тег `severity:*` | Нет |
 | Status dynamics | Статусы по сборкам | Статусы по отчётам периода | Частично (только полосы) |
 | Duration trend | Время по сборкам | Время по отчётам | Нет |
