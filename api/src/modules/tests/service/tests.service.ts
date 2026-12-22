@@ -125,7 +125,7 @@ export class TestsService {
       const run = latestByPath.get(path)
       return {
         resultPath: path,
-        defaultCaseName: run?.caseName || path,
+        defaultCaseName: run?.displayName || run?.caseName || path,
         defaultSuiteName: run?.suiteName ?? undefined,
         defaultOwner: run?.owner ?? undefined,
         tags: Array.isArray(run?.tags) ? (run.tags as unknown[]).map(String) : [],

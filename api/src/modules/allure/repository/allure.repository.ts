@@ -19,6 +19,8 @@ export interface MergeCandidate {
   message: string | null
   suiteName: string | null
   caseName: string | null
+  displayName: string | null
+  classDisplayName: string | null
   epic: string | null
   owner: string | null
   tags: unknown
@@ -89,6 +91,7 @@ export class AllureRepository {
       workspaceId,
       keyed.map((run) => run.result.externalId as string),
     )
+    await this.backfillDisplayNames(workspaceId, keyed)
     const details: NewTestResultDetail[] = []
     for (const run of keyed) {
       if (!run.detail) continue
@@ -114,6 +117,36 @@ export class AllureRepository {
     }
 
     return { count }
+  }
+
+  /**
+   * A repeated archive upload is a duplicate, but an older import may not have
+   * stored `@DisplayName` yet. Fill only missing display fields so the original
+   * status, timing and an already-known custom title stay untouched.
+   */
+  private async backfillDisplayNames(workspaceId: bigint, runs: ImportedRun[]) {
+    const rows = runs
+      .map((run) => ({
+        externalId: run.result.externalId,
+        displayName: run.result.displayName ?? null,
+        classDisplayName: run.result.classDisplayName ?? null,
+      }))
+      .filter((row) => row.externalId != null && (row.displayName != null || row.classDisplayName != null))
+    for (let index = 0; index < rows.length; index += BATCH_SIZE) {
+      const chunk = rows.slice(index, index + BATCH_SIZE)
+      const values = sql.join(
+        chunk.map((row) => sql`(${row.externalId}::varchar(128), ${row.displayName}::varchar(300), ${row.classDisplayName}::varchar(200))`),
+        sql`, `,
+      )
+      await this.database.run(sql`
+        UPDATE "TestResult" AS result
+        SET "displayName" = COALESCE(result."displayName", source."displayName"),
+            "classDisplayName" = COALESCE(result."classDisplayName", source."classDisplayName")
+        FROM (VALUES ${values}) AS source("externalId", "displayName", "classDisplayName")
+        WHERE result."workspaceId" = ${workspaceId}
+          AND result."externalId" = source."externalId"
+      `)
+    }
   }
 
   private async resolveIds(workspaceId: bigint, externalIds: string[]) {
@@ -173,6 +206,8 @@ export class AllureRepository {
         status: testResults.status,
         suiteName: testResults.suiteName,
         caseName: testResults.caseName,
+        displayName: testResults.displayName,
+        classDisplayName: testResults.classDisplayName,
         epic: testResults.epic,
         owner: testResults.owner,
         tags: testResults.tags,

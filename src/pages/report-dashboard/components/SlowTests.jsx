@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Card, Table, Typography } from 'antd'
 import TableMore from '../../../components/TableMore'
 import { formatDuration } from '../../../utils/format'
+import { testDisplayName } from '../../../utils/reportView'
 import StatusBadge from './StatusBadge'
 
 const { Text } = Typography
@@ -19,7 +20,7 @@ export default function SlowTests({ tests }) {
       dataIndex: 'name',
       render: (name, test) => (
         <div className="analytics-test-cell">
-          <Text strong ellipsis={{ tooltip: test.path }}>{name || test.caseName}</Text>
+          <Text strong ellipsis={{ tooltip: test.path }}>{testDisplayName(test)}</Text>
           <Text type="secondary" ellipsis={{ tooltip: test.path }}>{test.path}</Text>
         </div>
       ),

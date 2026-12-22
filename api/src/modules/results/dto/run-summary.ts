@@ -19,6 +19,8 @@ export const runSummarySelect = {
   path: testResults.path,
   suiteName: testResults.suiteName,
   caseName: testResults.caseName,
+  displayName: testResults.displayName,
+  classDisplayName: testResults.classDisplayName,
   status: testResults.status,
   epic: testResults.epic,
   owner: testResults.owner,

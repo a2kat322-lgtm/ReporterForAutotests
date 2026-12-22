@@ -56,9 +56,10 @@ function packageOf(fqcn) {
 function classInfo(row) {
   const fqcn = classFromPath(row.path)
   const simple = simpleName(fqcn)
+  const custom = typeof row.classDisplayName === 'string' ? row.classDisplayName.trim() : ''
   return {
     fqcn,
-    label: simple || FALLBACK_CLASS,
+    label: custom || simple || FALLBACK_CLASS,
     title: fqcn || undefined,
     // Two classes with the same simple name may live in different packages
     // under one suite; the FQCN keeps their group keys distinct.

@@ -5,8 +5,13 @@
 после прогона. Серверная сторона описана в [05-api.md](05-api.md) и
 [07-ingestion-and-import.md](07-ingestion-and-import.md); здесь — только клиент.
 
-Код одинаков для всех трёх фреймворков: общий класс `ReporterClient` (HTTP + zip) и тонкие адаптеры
-под JUnit 4, JUnit 5 и TestNG.
+Есть два способа подключения:
+
+- **вручную** — скопировать общий `ReporterClient` (HTTP + zip) и тонкий адаптер под свой
+  фреймворк; этому посвящены разделы 2–10;
+- **через плагин ReporterSdk** — добавить готовую Maven-зависимость адаптера; см. раздел 11.
+
+Способы взаимоисключающие: не используйте ручной клиент и плагин одновременно.
 
 ## 1. Два канала отправки
 
@@ -75,7 +80,11 @@ Java-пакеты в примерах: только один общий (`com.ex
 | `reporter.origin` | `ci` при `CI`, иначе `local` | источник прогона в «Истории запусков» (`ci`/`local`); в CI задайте `ci` явно |
 | `reporter.timezone` | `Europe/Moscow` | только для форматирования дат в форме (с offset, см. ниже) |
 
-Значения по умолчанию вписаны в `ReporterClient`, поэтому «зелёная стрелка» работает без настройки.
+Это значения по умолчанию ручного клиента: они вписаны в `ReporterClient`, поэтому «зелёная
+стрелка» работает без настройки. В плагине ReporterSdk `reporter.project` и
+`reporter.environment` обязательны, а дополнительные свойства (`reporter.enabled`,
+`reporter.insecureTls`, `reporter.tags`, таймауты) описаны в разделе 11.5.
+
 Для другого сервера/окружения задайте свойства:
 
 - IntelliJ IDEA: Run / Debug Configuration → **VM options** → `-Dreporter.api=http://10.0.0.5:3001 -Dreporter.environment=stage`;
@@ -97,8 +106,10 @@ Java-пакеты в примерах: только один общий (`com.ex
 ### 2.3. Где лежит `allure-results`
 
 `ReporterClient` ищет папку так: system property `allure.results.directory` → `target/allure-results`
-(Maven) → `build/allure-results` (Gradle). Это же значение использует Allure-адаптер. Если у вас
-другой каталог, задайте `-Dallure.results.directory=...` для **всех** (Allure и клиент).
+(Maven) → `build/allure-results` (Gradle). Плагин ReporterSdk дополнительно проверяет
+`allure-results` в корне проекта — стандартный каталог Allure. Это же значение использует
+Allure-адаптер. Если у вас другой каталог, задайте `-Dallure.results.directory=...` для
+**всех** (Allure и клиент).
 
 ## 3. Общий клиент `ReporterClient`
 
@@ -1364,6 +1375,8 @@ IDE создаёт один синтетический suite: `onFinish(ISuite)`
 Во всех вариантах архив можно отключить (`-Dreporter.allure=false`): форма продолжит работать,
 а строки `POST /api/allure/import` в логе не будет.
 
+Ручное подключение описано в разделах 4–6; вариант без копирования кода — в разделе 11.
+
 ## 8. Настройка CI
 
 Maven Surefire:
@@ -1469,7 +1482,7 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 | `imported = 0, duplicates > 0` | архив уже импортировался (идемпотентность по `externalId`) — это ожидаемо |
 | В логе нет `POST /api/allure/import` | `reporter.allure=false` — архив отключён, это ожидаемо; статусы формы при этом есть |
 
-## 10. Чеклист подключения
+## 10. Чеклист ручного подключения
 
 - [ ] добавлены зависимости: REST Assured, `junit-platform-launcher` (JUnit 5), а для канала «архив» — адаптер Allure своего фреймворка;
 - [ ] скопирован `ReporterClient` (пакет `com.example.reporting`);
@@ -1483,3 +1496,231 @@ curl -X POST "http://localhost:3001/api/allure/import?environment=dso&projectNam
 - [ ] ручная проверка `curl` из п. 9.1 проходит;
 - [ ] для проекта только с формой — открыт «Каталог тестов» периода (автосбор) или путь добавлен через `POST /api/tests`;
 - [ ] в CI задан `reporter.launch` (номер сборки), чтобы прогон группировался в один `launchId`.
+
+## 11. Подключение через плагин ReporterSdk
+
+ReporterSdk — набор Maven-артефактов: общий `reporter-core` и три адаптера. Потребитель
+подключает только адаптер своего фреймворка, остальные фреймворки транзитивно не приходят.
+JUnit 5-адаптер сам подтягивает `junit-platform-launcher`; JUnit 4 и TestNG адаптеры ожидают
+фреймворк от проекта (scope `provided`).
+
+Координаты в примерах — `com.example.reporter` версии `0.1.0-SNAPSHOT`. Замените groupId и
+версию на координаты публикации в Maven-репозитории компании. Артефакты должны быть доступны
+Maven: репозиторий настроен в `settings.xml` или в POM потребителя.
+
+Плагин и ручной клиент — взаимоисключающие способы. Перед переходом на плагин удалите
+скопированные `ReporterClient`, `ResultWriter`/uploader и их регистрацию, иначе результаты
+будут отправляться дважды.
+
+### 11.1. Общие шаги
+
+1. Добавьте в `pom.xml` зависимость адаптера своего фреймворка с scope `test`.
+2. Для JUnit 5 и TestNG дополнительная регистрация не нужна. Для JUnit 4 зарегистрируйте
+   `ReportingRunner` или `ReporterRule`.
+3. Задайте `reporter.project`, `reporter.environment` и `reporter.api` в JVM тестов — без
+   `project`/`environment` плагин не отправляет данные.
+4. Если нужен архив, добавьте Allure-адаптер и настройте его регистрацию. Сам плагин
+   `allure-results` не создаёт.
+5. В CI задайте `reporter.launch` номером сборки, чтобы прогон группировался в один `launchId`.
+
+REST Assured плагину не нужен: транспорт реализован на штатном HTTP-клиенте JDK. Allure
+необязателен: адаптеры читают `@Feature`/`@Story`/`@Owner`/`@Epic` через reflection и работают
+без Allure-библиотек. Каналы формы и архива, склейка на сервере и логи `[reporter]` те же, что и
+у ручного клиента.
+
+### 11.2. JUnit 5
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-junit5</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-junit5</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+```
+
+`reporter-junit5` содержит
+`META-INF/services/org.junit.platform.launcher.TestExecutionListener` и регистрируется
+автоматически. `@ExtendWith(ResultWriter.class)` и старые файлы `META-INF/services` удалите.
+
+Для архива Allure добавьте `allure-junit5` и включите автодетект extension в
+`src/test/resources/junit-platform.properties`:
+
+```properties
+junit.jupiter.extensions.autodetection.enabled=true
+```
+
+Либо добавьте `@ExtendWith(AllureJunit5.class)` на базовый класс. Это нужно для Allure:
+listener Reporter загружается независимо от автодетекта extension.
+
+### 11.3. JUnit 4
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-junit4</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-junit4</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+```
+
+У JUnit 4 нет ServiceLoader для `RunListener`, поэтому нужна одна регистрация на базовом классе:
+
+```java
+import com.example.reporter.junit4.ReportingRunner;
+import org.junit.runner.RunWith;
+
+@RunWith(ReportingRunner.class)
+public abstract class BaseTest {
+    // все тесты проекта наследуются от этого класса
+}
+```
+
+Если у классов уже есть свой `@RunWith`, используйте `ReporterRule`:
+
+```java
+import com.example.reporter.junit4.ReporterRule;
+import org.junit.Rule;
+
+public class LoginTest {
+    @Rule
+    public final ReporterRule reporter = new ReporterRule();
+}
+```
+
+Плагин не регистрирует Allure. Оставьте существующую регистрацию `AllureJunit4` (Surefire
+listener или собственный runner). Если раньше её добавлял самописный `ReportingRunner`,
+перенесите регистрацию Allure отдельно.
+
+### 11.4. TestNG
+
+```xml
+<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-testng</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-testng</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+```
+
+`reporter-testng` регистрируется через
+`META-INF/services/org.testng.ITestNGListener` автоматически; `testng.xml`, `@Listeners` и
+`META-INF/services` в проекте не нужны. Старые ручные слушатели удалите.
+
+Для архива добавьте `allure-testng`. Свежие версии сами регистрируют `AllureTestNg` через
+ServiceLoader; если `allure-results` пуст, зарегистрируйте его вручную как раньше.
+
+### 11.5. Настройки плагина
+
+Минимальный набор для `systemPropertyVariables` Surefire:
+
+```xml
+<systemPropertyVariables>
+    <reporter.enabled>true</reporter.enabled>
+    <reporter.api>http://reporter.internal:3001</reporter.api>
+    <reporter.project>cwi</reporter.project>
+    <reporter.environment>dso</reporter.environment>
+</systemPropertyVariables>
+```
+
+`reporter.project` и `reporter.environment` в плагине обязательны. Если любое из них пусто,
+отправка отключается и один раз пишется предупреждение; значения должны совпадать с проектом
+и окружением периода. Свойства должны попасть в forked JVM тестов: в Maven — через
+`systemPropertyVariables`, в Gradle — через `systemProperty` или переменные окружения
+`REPORTER_*`.
+
+Общие свойства `reporter.api`, `reporter.launch`, `reporter.batch`, `reporter.allure`,
+`reporter.origin` и `reporter.timezone` работают так же, как в разделе 2.1. Дополнительные
+свойства плагина:
+
+| Property | По умолчанию | Смысл |
+| --- | --- | --- |
+| `reporter.enabled` | `true` | `false` полностью отключает отправку |
+| `reporter.insecureTls` | `false` | отключить проверку TLS и разрешить fallback на HTTP, если TLS на стенде недоступен |
+| `reporter.tags` | пусто | дополнительные теги через запятую добавляются к каждому запуску |
+| `reporter.connectTimeoutMs` | `5000` | таймаут соединения |
+| `reporter.readTimeoutMs` | `30000` | таймаут чтения |
+
+**HTTPS.** С валидным сертификатом ничего включать не нужно. Для самоподписанного или
+недоверенного сертификата задайте `reporter.insecureTls=true`: цепочка доверия и hostname
+перестанут проверяться, HTTPS продолжит использоваться. В этом же режиме, если TLS на стенде
+недоступен, первый HTTPS-запрос повторяется по HTTP на тот же `host:port`, а выбор
+запоминается до конца JVM. Это только для тестовых контуров. Если сервер слушает только HTTPS
+и не имеет сертификата, соединение по HTTPS невозможно — нужен HTTP-endpoint или сертификат на
+сервере.
+
+Плагин ищет `allure-results` в `allure.results.directory`, затем в `target/allure-results`,
+`build/allure-results` и `allure-results`. Архив упаковывается один раз за JVM в shutdown hook;
+если JVM убить, архив и хвост пачки формы не уйдут.
+
+### 11.6. Отображаемые имена (`@DisplayName`)
+
+Аннотация необязательна. Если её нет, отчёт показывает прежние имена из `caseName`/`name`/`path`.
+Плагин передаёт заголовок теста в поле формы/JSON `displayName`, а заголовок тест-класса — в
+`classDisplayName`; эти же поля читает API. Для архива Allure значение уже пишет Allure:
+`result.name` (метод) и `labels.suite` (класс, если он не совпадает с FQCN); сервер также
+принимает явное поле результата `displayName` и импортирует эти заголовки без изменений. Оба
+канала склеиваются как раньше, поэтому `@DisplayName` работает и при
+`reporter.allure=true`, и при `reporter.allure=false`.
+
+Пример:
+
+```java
+@Epic("epic")
+@Feature("feature")
+@Story("story")
+@DisplayName("name")
+public class TestClass {
+    @Test
+    @DisplayName("name1")
+    public void test1() {
+    }
+}
+```
+
+- **JUnit 5** — стандартная `org.junit.jupiter.api.DisplayName` на классе и методе.
+- **JUnit 4** — `io.qameta.allure.junit4.DisplayName` из Allure-адаптера.
+- **TestNG** — отдельной стандартной `@DisplayName` у Allure 2 нет; плагин читает штатные
+  `@Test(testName = "...")` и `description` (как Allure), а также `io.qameta.allure.DisplayName`,
+  если такая аннотация есть в classpath.
+
+### 11.7. Проверка плагина
+
+- [ ] добавлена зависимость одного адаптера в scope `test`, при необходимости — Allure-адаптер;
+- [ ] удалён старый ручной клиент и его регистрация;
+- [ ] `reporter.project` и `reporter.environment` заданы и совпадают с периодом;
+- [ ] JUnit 4 зарегистрирован через `ReportingRunner`/`ReporterRule`; JUnit 5 и TestNG не
+  требуют ручной регистрации;
+- [ ] регистрация Allure сохранена или настроена заново;
+- [ ] свойства переданы в forked JVM тестов, в CI задан `reporter.launch`;
+- [ ] при наличии `@DisplayName` заголовки тестов и классов видны в дереве отчёта и сохраняются
+  после сортировки/смены вида;
+- [ ] в логе есть `[reporter] POST /api/results`/`/batch` и, при включённом архиве,
+  `[reporter] POST /api/allure/import`.

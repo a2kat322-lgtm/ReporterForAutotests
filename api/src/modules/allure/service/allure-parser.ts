@@ -85,6 +85,10 @@ export interface ParsedResult {
   path: string
   suiteName: string | null
   caseName: string | null
+  /** Method-level `@DisplayName`: explicit `displayName` or a non-generated Allure `name`. */
+  displayName: string | null
+  /** Allure `labels.suite` when it is a human-readable class title, not the raw FQCN. */
+  classDisplayName: string | null
   /** Allure `labels.epic`; the report filters by it. */
   epic: string | null
   owner: string | null
@@ -138,6 +142,21 @@ function normalizeStatus(value: unknown): NormalizedStatus {
   const status = typeof value === 'string' ? value.trim().toLowerCase() : ''
   if (status === 'passed' || status === 'failed' || status === 'broken' || status === 'skipped') return status
   return 'skipped'
+}
+
+/**
+ * Allure always writes a title into `name`. Without `@DisplayName` it is the
+ * generated method/parameter title (`test()`, `test(String)[1]`, `[1] value`).
+ * A `story` label makes that generated title shadow the story in older form
+ * rows, so only treat non-generated titles as an explicit display name.
+ */
+function isGeneratedAllureTitle(title: string | null, testMethod: string | null): boolean {
+  if (!title) return true
+  if (testMethod) {
+    if (title === testMethod || title === `${testMethod}()`) return true
+    if (title.startsWith(`${testMethod}(`) || title.startsWith(`${testMethod}[`)) return true
+  }
+  return title.startsWith('[')
 }
 
 function parseAttachmentRefs(value: unknown): AttachmentRef[] {
@@ -300,12 +319,28 @@ function parseResult(
 
   const testClass = label('testclass') ?? label('class')
   const testMethod = label('testmethod') ?? label('method')
-  const fallbackPath = text(value.fullName, 300) ?? text(value.name, 300) ?? 'unknown'
+  const rawFullName = text(value.fullName, 300)
+  const resultName = text(value.name, 300)
+  const story = label('story')
+  const explicitDisplayName = text(value.displayName, 300)
+  const displayName = explicitDisplayName
+    ?? (story && isGeneratedAllureTitle(resultName, testMethod) ? null : resultName)
+  const fallbackPath = rawFullName ?? resultName ?? 'unknown'
   const path = testClass && testMethod
     // Matches the path used by the JUnit extension (Class#method), so imported
     // and posted runs land in the same catalog entry.
     ? `${testClass}#${testMethod}`.slice(0, 300)
     : fallbackPath.replace(/\(\)$/, '').slice(0, 300)
+
+  // JUnit 5 Allure writes a class-level @DisplayName into labels.suite, replacing
+  // the raw class name. Without the annotation the label is the FQCN itself.
+  // `testClass` is absent in some exports, so derive the class from fullName.
+  const classIdentity = testClass
+    ?? (rawFullName?.includes('.') ? rawFullName.slice(0, rawFullName.lastIndexOf('.')) : null)
+  const suiteLabel = label('suite')
+  const classDisplayName = suiteLabel && suiteLabel !== classIdentity
+    ? suiteLabel.slice(0, 200)
+    : null
 
   // Current Allure writes worker metadata as labels; older exports may put the
   // same names on the result itself. The timeline uses host + thread to rebuild
@@ -339,7 +374,9 @@ function parseResult(
     externalId,
     path,
     suiteName: (label('feature') ?? label('suite') ?? label('parentsuite'))?.slice(0, 200) ?? null,
-    caseName: (label('story') ?? text(value.name, 300))?.slice(0, 300) ?? null,
+    caseName: (story ?? resultName)?.slice(0, 300) ?? null,
+    displayName,
+    classDisplayName,
     epic: label('epic')?.slice(0, 200) ?? null,
     owner: label('owner')?.slice(0, 120) ?? null,
     host,

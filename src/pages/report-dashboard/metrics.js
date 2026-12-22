@@ -1,4 +1,5 @@
 import { normalizeErrorMessage } from '../../utils/errorSignature'
+import { testDisplayName } from '../../utils/reportView'
 import { DURATION_BUCKETS, FAILURE_STATUSES, STATUS_META } from './constants'
 import { emptyCounts, percentile, rate, stability } from './utils'
 
@@ -66,7 +67,7 @@ export function buildReportMetrics(results) {
       current.count += 1
       current.tests.push({
         path: test.path,
-        name: test.name || test.caseName || test.path,
+        name: testDisplayName(test),
         status: test.status,
         owner: test.owner || 'Не назначен',
       })

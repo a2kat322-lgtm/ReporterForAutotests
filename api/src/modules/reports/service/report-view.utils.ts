@@ -32,9 +32,11 @@ export function toRow(
   return {
     rowKey: run?.id != null ? Number(run.id) : `catalog-${test?.id}`,
     path: run?.path ?? test?.resultPath ?? '',
-    name: run?.caseName || test?.defaultCaseName || run?.path || 'Unknown test',
+    name: run?.displayName || run?.caseName || test?.defaultCaseName || run?.path || 'Unknown test',
     suiteName: run?.suiteName ?? test?.defaultSuiteName ?? null,
     caseName: run?.caseName ?? test?.defaultCaseName ?? null,
+    displayName: run?.displayName ?? null,
+    classDisplayName: run?.classDisplayName ?? null,
     epic: run?.epic ?? null,
     owner: run?.owner ?? test?.defaultOwner ?? null,
     circuit: run?.circuit ?? null,

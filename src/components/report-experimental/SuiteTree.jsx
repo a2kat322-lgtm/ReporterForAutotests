@@ -11,6 +11,7 @@ import {
   SearchOutlined,
 } from '@ant-design/icons'
 import { copyText } from '../../utils/clipboard'
+import { testDisplayName } from '../../utils/reportView'
 import { formatTestDuration, getStatusMeta, statusOrder, StatusIcon } from './meta'
 import { flattenTests, REPORT_VIEWS } from './views'
 
@@ -41,7 +42,7 @@ function SortButton({ column, sort, onSort }) {
 }
 
 function TestRow({ test, selectedKey, onSelect, depth }) {
-  const title = test.caseName || test.name || 'Unknown test'
+  const title = testDisplayName(test)
   const selected = test.rowKey === selectedKey
   // A launch row keeps every attempt of its test; the row itself describes the
   // last one, so `length - 1` is the retry count.

@@ -187,7 +187,8 @@ export class ResultsRepository {
   ): Promise<RunSummary[]> {
     const circuit = environment?.trim().toLowerCase()
     const rows = await this.database.rows<RunSummary>(sql`
-      SELECT "id", "workspaceId", "projectName", "path", "suiteName", "caseName", "status",
+      SELECT "id", "workspaceId", "projectName", "path", "suiteName", "caseName",
+             "displayName", "classDisplayName", "status",
              "epic", "owner", "circuit", "failureReason", "failureComment",
              "startDate", "endDate", "tags", "externalId", "launchId", "createdAt", "updatedAt"
       FROM "TestResult"

@@ -70,6 +70,8 @@ export interface LaunchRunRow {
   name: string
   suiteName: string | null
   caseName: string | null
+  displayName: string | null
+  classDisplayName: string | null
   epic: string | null
   owner: string | null
   circuit: string | null

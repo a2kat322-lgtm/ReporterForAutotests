@@ -8,6 +8,8 @@
  * start/end intervals, so the parallel pattern is still visible.
  */
 
+import { testDisplayName } from '../../utils/reportView'
+
 function toTime(value) {
   const time = new Date(value).valueOf()
   return Number.isFinite(time) ? time : null
@@ -41,7 +43,7 @@ export function collectTimelineItems(results) {
       items.push({
         resultId: Number(attempt.resultId ?? row.resultId ?? row.rowKey),
         path: row.path,
-        name: row.caseName || row.name || row.path,
+        name: testDisplayName(row),
         status: attempt.status || row.status,
         host: attempt.host ?? row.host ?? null,
         thread: attempt.thread ?? row.thread ?? null,

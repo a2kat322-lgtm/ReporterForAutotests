@@ -4,6 +4,7 @@ import { AttachmentList, LinkList, StepNode } from '../ResultDetailsDrawer'
 import { FailureFeedbackFields } from '../RunDetails'
 import { getResultDetails } from '../../services/dataService'
 import { formatDate } from '../../utils/format'
+import { testDisplayName } from '../../utils/reportView'
 import { formatTestDuration, getStatusMeta, StatusBadge } from './meta'
 
 const { Text, Title } = Typography
@@ -80,6 +81,7 @@ function Overview({ test, details, loading, error, reload, signatureGroups }) {
       <dl className="allure-meta">
         <dt>Длительность</dt><dd>{formatTestDuration(test.durationMs)}</dd>
         <dt>Набор</dt><dd>{test.suiteName || '—'}</dd>
+        {test.classDisplayName ? <><dt>Класс</dt><dd>{test.classDisplayName}</dd></> : null}
         <dt>Владелец</dt><dd>{test.owner || '—'}</dd>
         <dt>Эпик</dt><dd>{test.epic || '—'}</dd>
         <dt>Контур</dt><dd>{test.circuit || '—'}</dd>
@@ -313,7 +315,7 @@ export default function TestDetailsPane({ test, reload, signatureGroups }) {
         </Text>
         <div className="allure-detail-title-row">
           <StatusBadge status={test.status} />
-          <Title level={3} className="allure-detail-title">{test.caseName || test.name}</Title>
+          <Title level={3} className="allure-detail-title">{testDisplayName(test)}</Title>
           {test.inCatalog === false ? <Tag color="orange">не зарегистрирован</Tag> : null}
         </div>
       </div>

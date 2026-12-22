@@ -179,6 +179,10 @@ export const testResults = pgTable(
     path: varchar('path', { length: 300 }).notNull(),
     suiteName: varchar('suiteName', { length: 200 }),
     caseName: varchar('caseName', { length: 300 }),
+    /** Human-readable test title from `@DisplayName`; optional. */
+    displayName: varchar('displayName', { length: 300 }),
+    /** Human-readable test-class title from `@DisplayName` on the class; optional. */
+    classDisplayName: varchar('classDisplayName', { length: 200 }),
     status: testStatusEnum('status').notNull(),
     epic: varchar('epic', { length: 200 }),
     owner: varchar('owner', { length: 120 }),

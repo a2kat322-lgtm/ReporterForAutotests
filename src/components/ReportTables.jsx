@@ -3,6 +3,7 @@ import { Button, Empty, Popover, Space, Table, Tag, Tooltip, Typography } from '
 import StatusTag from './StatusTag'
 import { FailureFeedbackFields } from './RunDetails'
 import { formatDuration } from '../utils/format'
+import { testDisplayName } from '../utils/reportView'
 
 const { Text } = Typography
 
@@ -80,32 +81,35 @@ const getCaseColumns = (reload, onOpenDetails, signatureGroups) => [
     title: 'НАЗВАНИЕ КЕЙСА',
     dataIndex: 'caseName',
     width: 280,
-    render: (caseName, test) => (
-      <div className="test-name">
-        <div>
-          <Text strong>{caseName || test.name}</Text>
-          {!test.inCatalog ? <Tag color="orange" style={{ marginLeft: 8 }}>не зарегистрирован</Tag> : null}
-          {Array.isArray(test.attempts) && test.attempts.length > 1
-            ? <Tag color="gold" style={{ marginLeft: 8 }}>повторов: {test.attempts.length - 1}</Tag>
-            : null}
-          <div><Text type="secondary" className="period-id">{test.path}</Text></div>
-          {test.message ? (
-            <Popover
-              title="Сообщение об ошибке"
-              content={<div className="test-message-popover">{test.message}</div>}
-              trigger="click"
-              placement="bottomLeft"
-            >
-              <span className="test-inline-message" title="Нажмите, чтобы посмотреть сообщение целиком">
-                {formatInlineErrorMessage(test.message).map((line, index) => (
-                  <span key={`${line}-${index}`} className="test-inline-message-line">{line}</span>
-                ))}
-              </span>
-            </Popover>
-          ) : null}
+    render: (caseName, test) => {
+      const title = testDisplayName(test)
+      return (
+        <div className="test-name">
+          <div>
+            <Text strong>{title}</Text>
+            {!test.inCatalog ? <Tag color="orange" style={{ marginLeft: 8 }}>не зарегистрирован</Tag> : null}
+            {Array.isArray(test.attempts) && test.attempts.length > 1
+              ? <Tag color="gold" style={{ marginLeft: 8 }}>повторов: {test.attempts.length - 1}</Tag>
+              : null}
+            <div><Text type="secondary" className="period-id">{test.path}</Text></div>
+            {test.message ? (
+              <Popover
+                title="Сообщение об ошибке"
+                content={<div className="test-message-popover">{test.message}</div>}
+                trigger="click"
+                placement="bottomLeft"
+              >
+                <span className="test-inline-message" title="Нажмите, чтобы посмотреть сообщение целиком">
+                  {formatInlineErrorMessage(test.message).map((line, index) => (
+                    <span key={`${line}-${index}`} className="test-inline-message-line">{line}</span>
+                  ))}
+                </span>
+              </Popover>
+            ) : null}
+          </div>
         </div>
-      </div>
-    ),
+      )
+    },
   },
   { title: 'СТАТУС', dataIndex: 'status', width: 110, render: (status) => <StatusTag status={status} /> },
   { title: 'ВЛАДЕЛЕЦ', dataIndex: 'owner', width: 130, render: (value) => <Text type="secondary">{value || '—'}</Text> },

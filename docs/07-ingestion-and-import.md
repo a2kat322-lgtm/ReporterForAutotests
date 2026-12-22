@@ -26,6 +26,8 @@
 | `projectName` | нет | `lower(trim)`, по умолчанию `default` | 200 символов |
 | `suiteName` | нет | `trim` | 200 |
 | `caseName` | нет | `trim` | 300 |
+| `displayName` | нет | `trim` | 300; заголовок теста из `@DisplayName` метода |
+| `classDisplayName` | нет | `trim` | 200; заголовок тест-класса из `@DisplayName` класса |
 | `epic` | нет | `trim` | 200; у импортированных запусков берётся из `labels.epic` |
 | `owner` | нет | `trim` | 120 |
 | `circuit` | нет | `lower(trim)` | 120 |
@@ -36,6 +38,10 @@
 примеры — массив `tags`. Если переданы оба, используется `tags`.
 
 Неизвестные поля **игнорируются** (контракт внешний). Пустые строки превращаются в `null`.
+`displayName` и `classDisplayName` необязательны: без них отчёт использует прежний fallback
+(`caseName`/`name`/`path`, а для класса — простое имя из `path`). Если `@DisplayName` есть и в
+форме, и в архиве Allure, сервер сохраняет значение формы, а архив дополняет его только при
+отсутствии.
 
 ### Кодирование повторяющихся полей
 
@@ -250,8 +256,10 @@ Invoke-RestMethod -Method Post `
 | --- | --- |
 | `uuid` | `TestResult.externalId` (идемпотентность) |
 | `labels.testClass` + `labels.testMethod` | `path` как `Class#method`; иначе `fullName` |
-| `labels.feature` | `suiteName` |
+| `labels.feature` (иначе `suite` / `parentSuite`) | `suiteName` |
 | `labels.story` / `name` | `caseName` |
+| `displayName` (если есть) или `name`, если это не сгенерированный заголовок `method()`/`[n] ...` | `displayName` — `@DisplayName` метода |
+| `labels.suite`, если не совпадает с именем тест-класса | `classDisplayName` — заголовок тест-класса (`@DisplayName` класса) |
 | `labels.epic` | `epic` (фильтр на странице отчёта) |
 | `labels.owner` | `owner` |
 | `labels.host` / `labels.thread` | `host` / `thread` — воркер для таймлайна (Allure Timeline) |
@@ -276,6 +284,8 @@ Invoke-RestMethod -Method Post `
   архив нужен только для детального разбора.
 - **Один архив — один прогон.** Повторная загрузка того же архива не создаёт дублей
   (уникальный `(workspaceId, externalId)`), в ответе `imported = 0`, `duplicates = N`.
+  Отсутствующие `displayName`/`classDisplayName` у существующей строки при этом дозаполняются
+  из новой копии архива; статус, время и уже сохранённые заголовки не перезаписываются.
 - **Таймлайн как в Allure.** `labels.host` + `labels.thread` пишутся в `TestResult.host/thread`;
   страница прогона группирует попытки по этой паре, как оригинальный Allure Timeline. Если адаптер
   меток не пишет (или архив старый), `host/thread` остаются `NULL` и дорожки восстанавливаются по
@@ -385,8 +395,8 @@ Query-параметры:
 3. `groupBy(path)` по запускам, интервал `startDate…endDate` которых **пересекается** с окном
    (`circuit = lower(environment)`, если задан). То же правило дат, что у отчёта.
 4. Для каждого пути берёт самый поздний запуск за тот же период.
-5. Формирует записи каталога: `defaultCaseName = caseName || path`, `defaultSuiteName`, `defaultOwner`,
-   `tags` — из последнего запуска.
+5. Формирует записи каталога: `defaultCaseName = displayName || caseName || path`, `defaultSuiteName`,
+   `defaultOwner`, `tags` — из последнего запуска.
 6. В одной транзакции: `createMany(skipDuplicates)` новых записей + `createMany(skipDuplicates)`
    членств `AutomatedTestEnvironment` для **всех** найденных путей.
 7. Возвращает `{ created, skipped, paths }`.

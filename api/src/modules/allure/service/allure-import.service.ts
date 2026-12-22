@@ -184,7 +184,7 @@ export class AllureImportService {
       if (!catalog.has(result.path)) {
         catalog.set(result.path, {
           resultPath: result.path,
-          defaultCaseName: result.caseName ?? result.path,
+          defaultCaseName: result.displayName ?? result.caseName ?? result.path,
           defaultSuiteName: result.suiteName ?? undefined,
           defaultOwner: result.owner ?? undefined,
           tags: result.tags,
@@ -261,6 +261,8 @@ export class AllureImportService {
       path: result.path,
       suiteName: result.suiteName,
       caseName: result.caseName,
+      displayName: result.displayName,
+      classDisplayName: result.classDisplayName,
       status: result.status,
       epic: result.epic,
       owner: result.owner,
@@ -347,6 +349,8 @@ export class AllureImportService {
       launchId,
       suiteName: candidate.suiteName ?? result.suiteName,
       caseName: candidate.caseName ?? result.caseName,
+      displayName: candidate.displayName ?? result.displayName,
+      classDisplayName: candidate.classDisplayName ?? result.classDisplayName,
       epic: candidate.epic ?? result.epic,
       owner: candidate.owner ?? result.owner,
       // Worker metadata is Allure-owned; the form contract has no such fields.

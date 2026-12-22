@@ -174,6 +174,8 @@ PK — составной `(automatedTestId, environment)`; индекс `Automa
 | `path` | `VARCHAR(300)` | NOT NULL; CHECK `path = btrim(path) AND path <> ''` |
 | `suiteName` | `VARCHAR(200)` | NULL |
 | `caseName` | `VARCHAR(300)` | NULL |
+| `displayName` | `VARCHAR(300)` | NULL; `@DisplayName` метода: явное поле `displayName` архива или неслужебный `name` Allure — заголовок теста |
+| `classDisplayName` | `VARCHAR(200)` | NULL; `@DisplayName` класса или `labels.suite` Allure, отличный от FQCN |
 | `status` | `TestStatus` | NOT NULL (`passed`, `failed`, `broken`, `skipped`) |
 | `epic` | `VARCHAR(200)` | NULL; Allure `labels.epic` — верхний уровень иерархии Behaviour |
 | `owner` | `VARCHAR(120)` | NULL |
@@ -421,6 +423,10 @@ CHECK-ограничения удаляются, `ReportSchedule_frequency_check
 Allure-контейнеров, которые раньше не импортировались, — и в `TestResult` колонки `host`/`thread`
 для дорожек таймлайна. Существующие строки получают пустые массивы и `NULL`; фикстуры и воркеры
 появляются после повторного импорта архива.
+
+Миграция `20261222150000_test_result_display_names` добавляет в `TestResult` необязательные
+колонки `displayName` и `classDisplayName` для заголовков из `@DisplayName`. Старые строки
+получают `NULL` и продолжают отображаться по прежнему fallback (`caseName`/`name`/`path`).
 
 ### Порядок миграций
 

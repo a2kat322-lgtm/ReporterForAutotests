@@ -23,7 +23,10 @@ export function buildMatrix(
     const latestRun = latest?.selected.get(test.resultPath) ?? null
     return {
       path: test.resultPath,
-      name: latestRun?.caseName?.trim() || test.defaultCaseName?.trim() || test.resultPath,
+      name: latestRun?.displayName?.trim()
+        || latestRun?.caseName?.trim()
+        || test.defaultCaseName?.trim()
+        || test.resultPath,
       suiteName: latestRun?.suiteName?.trim() || test.defaultSuiteName?.trim() || 'Без набора',
       owner: latestRun?.owner?.trim() || test.defaultOwner?.trim() || null,
       cells: entries.map((entry) => statusCode(entry.statusByPath.get(test.resultPath) ?? 'no_run')),

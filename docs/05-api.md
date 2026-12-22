@@ -296,8 +296,10 @@ curl -X PATCH http://localhost:3001/api/reports/2 \
 | --- | --- | --- |
 | `rowKey` | number \| string | `resultId` или `catalog-<id>` |
 | `path` | string | `resultPath` / `path` |
-| `name` | string | `caseName` → `defaultCaseName` → `path` |
+| `name` | string | `displayName` → `caseName` → `defaultCaseName` → `path` |
 | `suiteName`, `caseName` | string \| null | из запуска, иначе из каталога |
+| `displayName` | string \| null | `@DisplayName` метода (`name` результата Allure); заголовок теста |
+| `classDisplayName` | string \| null | `@DisplayName` класса (`labels.suite` Allure, если он не совпадает с FQCN) |
 | `epic` | string \| null | Allure `labels.epic` выбранного запуска |
 | `owner` | string \| null | из запуска, иначе `defaultOwner` |
 | `circuit` | string \| null | окружение запуска |
@@ -741,15 +743,19 @@ curl -X POST "http://localhost:3001/api/allure/import?workspaceId=1&environment=
   «Завершение (after)». Битый контейнер стоит только своих фикстур: результат импортируется, файл
   попадает в `warnings`;
 - **один архив = один прогон.** Повторная загрузка того же архива не создаёт дублей:
-  `imported = 0`, `duplicates = N` (уникальность по `(workspaceId, externalId)`);
+  `imported = 0`, `duplicates = N` (уникальность по `(workspaceId, externalId)`); при этом
+  отсутствующие `displayName`/`classDisplayName` у уже импортированной строки дозаполняются
+  из новой копии, статус и остальные поля не перезаписываются;
 - отсутствующие пути автоматически попадают в каталог с членством в окружении `environment`
   (`source = 'allure'`), иначе запуски были бы не видны в отчётах;
 - `path` собирается как `testClass#testMethod` из labels (как у JUnit-расширения), иначе берётся
   `fullName`;
 - статус берётся из Allure как есть: `skipped`, `unknown` и отсутствие статуса дают `skipped`
   (игнорируемые тесты и прерванные прогоны не попадают в `broken`);
-- `suiteName` ← label `feature`, `caseName` ← label `story` (или `name`), `epic` ← label `epic`,
-  `owner` ← label `owner`, теги ← labels `tag`;
+- `suiteName` ← label `feature` (иначе `suite`/`parentSuite`), `caseName` ← label `story` (или `name`),
+  `displayName` ← явное поле `displayName` результата или его `name`, если это не сгенерированный
+  заголовок вида `method()`/`[n] ...`; `classDisplayName` ← label `suite`, если он не совпадает с
+  именем тест-класса; `epic` ← label `epic`, `owner` ← label `owner`, теги ← labels `tag`;
 - лимит архива — 512 МиБ (`ALLURE_IMPORT_MAX_BYTES`), rate limit 2/10 сек и 30/мин;
 - файлы вложений пишутся в `ATTACHMENTS_DIR` (по умолчанию `api/storage/attachments`) под именем
   `sha256`, поэтому одинаковые скриншоты не дублируются; файлы старше `ATTACHMENT_TTL_HOURS`
@@ -830,6 +836,8 @@ Query `workspaceId` необязателен (без него — все workspa
       "name": "ТК_1. STORY1",
       "suiteName": "ADMINKA",
       "caseName": "ТК_1. STORY1",
+      "displayName": "ТК_1. STORY1",
+      "classDisplayName": null,
       "epic": "ТК",
       "owner": "qa",
       "circuit": "dso",

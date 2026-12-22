@@ -1,4 +1,5 @@
 import { buildReportMetrics } from '../report-dashboard/metrics'
+import { testDisplayName } from '../../utils/reportView'
 
 const FAILURE_STATUSES = new Set(['failed', 'broken'])
 
@@ -48,7 +49,7 @@ export function buildLaunchMetrics(results, launch) {
       const lastStatus = statuses[statuses.length - 1]
       return {
         path: row.path,
-        name: row.caseName || row.name || row.path,
+        name: testDisplayName(row),
         attempts: ordered.length,
         statuses,
         firstStatus,

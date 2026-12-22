@@ -79,6 +79,79 @@ const TESTNG_DEPS = String.raw`<dependencies>
     </dependency>
 </dependencies>`
 
+const PLUGIN_JUNIT5_DEPS = String.raw`<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-junit5</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-junit5</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`
+
+const PLUGIN_JUNIT4_DEPS = String.raw`<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-junit4</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-junit4</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`
+
+const PLUGIN_TESTNG_DEPS = String.raw`<dependencies>
+    <dependency>
+        <groupId>com.example.reporter</groupId>
+        <artifactId>reporter-testng</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <scope>test</scope>
+    </dependency>
+    <!-- Опционально: архив и шаги Allure -->
+    <dependency>
+        <groupId>io.qameta.allure</groupId>
+        <artifactId>allure-testng</artifactId>
+        <version>2.25.0</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>`
+
+const PLUGIN_SETTINGS = String.raw`<systemPropertyVariables>
+    <reporter.enabled>true</reporter.enabled>
+    <reporter.api>http://reporter.internal:3001</reporter.api>
+    <reporter.project>cwi</reporter.project>
+    <reporter.environment>dso</reporter.environment>
+</systemPropertyVariables>`
+
+const PLUGIN_JUNIT4_BASE = String.raw`import com.example.reporter.junit4.ReportingRunner;
+import org.junit.runner.RunWith;
+
+@RunWith(ReportingRunner.class)
+public abstract class BaseTest {
+    // все тесты проекта наследуются от этого класса
+}`
+
+const PLUGIN_JUNIT4_RULE_BASE = String.raw`import com.example.reporter.junit4.ReporterRule;
+import org.junit.Rule;
+
+public class LoginTest {
+    @Rule
+    public final ReporterRule reporter = new ReporterRule();
+}`
+
+const PLUGIN_JUNIT5_ALLURE_PROPERTIES = 'junit.jupiter.extensions.autodetection.enabled=true'
+
 const JUNIT5_SERVICE = 'com.example.reporting.junit5.AllureResultsUploader'
 
 const TESTNG_SERVICE = String.raw`com.example.reporting.testng.ResultWriter
@@ -183,13 +256,16 @@ const TESTNG_BUNDLE = [
 
 const properties = [
   { key: 'reporter.api', value: 'http://localhost:3001', meaning: 'Адрес API без /api на конце.' },
-  { key: 'reporter.project', value: 'cwi', meaning: 'Имя проекта (workspace), в который пишутся запуски.' },
-  { key: 'reporter.environment', value: 'DSO', meaning: 'Окружение: circuit формы и environment импорта; должно совпадать с окружением периода.' },
+  { key: 'reporter.project', value: 'cwi (ручной) / обязателен в плагине', meaning: 'Имя проекта (workspace), в который пишутся запуски.' },
+  { key: 'reporter.environment', value: 'DSO (ручной) / обязателен в плагине', meaning: 'Окружение: circuit формы и environment импорта; должно совпадать с окружением периода.' },
   { key: 'reporter.launch', value: 'случайный UUID на JVM', meaning: 'Идентификатор прогона; в CI передавайте номер сборки, чтобы один прогон имел один launchId.' },
   { key: 'reporter.batch', value: '1', meaning: 'Размер пачки формы: 1 — запрос на каждый тест, N > 1 — один POST /api/results/batch на N запусков; хвост уходит на выходе JVM.' },
   { key: 'reporter.allure', value: 'true', meaning: 'Отправлять ли ZIP allure-results в POST /api/allure/import; false — только статусы формы, без шагов и вложений.' },
   { key: 'reporter.origin', value: 'ci / local (по env CI)', meaning: 'Источник прогона для «Истории запусков»; в CI задайте ci явно, локально можно не задавать.' },
-  { key: 'allure.results.directory', value: 'target/allure-results', meaning: 'Каталог результатов Allure, если он нестандартный (например, build/allure-results).' },
+  { key: 'reporter.enabled', value: 'true (только плагин)', meaning: 'Полностью выключить отправку плагином при false.' },
+  { key: 'reporter.insecureTls', value: 'false (только плагин)', meaning: 'Отключить проверку TLS и разрешить HTTP-fallback, если TLS на стенде недоступен. Только для тестовых контуров.' },
+  { key: 'reporter.tags', value: 'пусто (только плагин)', meaning: 'Дополнительные теги через запятую добавляются к каждому запуску.' },
+  { key: 'allure.results.directory', value: 'target/allure-results', meaning: 'Каталог результатов Allure, если он нестандартный (например, build/allure-results). Плагин также проверяет build/allure-results и allure-results.' },
 ]
 
 const propertyColumns = [
@@ -281,6 +357,51 @@ function IntegrationTab({ title, description, entries, extra }) {
   )
 }
 
+function IntegrationMethods({ manual, plugin }) {
+  return (
+    <Tabs
+      className="help-method-tabs"
+      size="small"
+      defaultActiveKey="manual"
+      items={[
+        { key: 'manual', label: 'Ручное подключение', children: manual },
+        { key: 'plugin', label: 'Через плагин', children: plugin },
+      ]}
+    />
+  )
+}
+
+function PluginTab({ title, description, dependency, registration, archive }) {
+  return (
+    <>
+      <Title level={4}>{title}</Title>
+      <Paragraph type="secondary">{description}</Paragraph>
+      <Alert
+        className="help-plugin-alert"
+        type="warning"
+        showIcon
+        message="Не используйте плагин и ручной клиент одновременно"
+        description="Удалите из проекта скопированные ReporterClient, ResultWriter, uploader и их регистрацию — иначе каждый тест уйдёт в Reporter дважды."
+      />
+      <Title level={5}>Maven-зависимость</Title>
+      <Paragraph type="secondary">
+        Ниже — адаптер ReporterSdk и опциональный Allure-адаптер для архива. Артефакты должны быть
+        опубликованы в Maven-репозитории компании; координаты ниже — пример для текущей версии SDK.
+        Зависимости JUnit/TestNG у проекта остаются своими.
+      </Paragraph>
+      <CodeBlock title="pom.xml — адаптер ReporterSdk и Allure (опционально)" code={dependency} />
+      {registration}
+      <Title level={5}>Настройки Reporter</Title>
+      <Paragraph type="secondary">
+        В плагине <Text code>reporter.project</Text> и <Text code>reporter.environment</Text>{' '}
+        обязательны: без них отправка отключена. Свойства должны попасть в forked JVM тестов.
+      </Paragraph>
+      <CodeBlock title="pom.xml — минимальные systemPropertyVariables" code={PLUGIN_SETTINGS} />
+      {archive}
+    </>
+  )
+}
+
 function JUnit5Extra() {
   return (
     <details className="help-details">
@@ -331,7 +452,7 @@ export default function HelpPage({ navigate }) {
       <PageHeading
         eyebrow="ДОКУМЕНТАЦИЯ"
         title="Как подключить отчёт"
-        description="Отправка результатов из тестового проекта: JUnit 5, JUnit 4 и TestNG. Всё, что нужно, — на этой странице: скопируйте код кнопкой и разложите файлы по указанным путям."
+        description="Отправка результатов из тестового проекта: JUnit 5, JUnit 4 и TestNG. Выберите фреймворк и способ — вручную или через готовый плагин ReporterSdk."
         action={<Button icon={<ArrowLeftOutlined />} onClick={() => navigate({ page: 'periods' })}>К периодам</Button>}
       />
 
@@ -339,8 +460,8 @@ export default function HelpPage({ navigate }) {
         className="help-alert"
         type="info"
         showIcon
-        message="Код для JUnit 5, JUnit 4 и TestNG можно скопировать целиком"
-        description="В каждой вкладке — зависимости, все классы/файлы и регистрация. Java: http://localhost:3001, проект cwi, окружение DSO; источник — reporter.origin (в CI ci), пачка формы — reporter.batch, архив — reporter.allure."
+        message="JUnit 5, JUnit 4 и TestNG: ручное подключение или плагин ReporterSdk"
+        description="В каждом фреймворке — две вкладки. Ручной режим: скопируйте код и файлы в проект. Плагин: добавьте Maven-зависимость адаптера и настройте свойства Reporter. Одновременно оба способа не используйте. Для ручного клиента Java по умолчанию: http://localhost:3001, проект cwi, окружение DSO; в плагине reporter.project и reporter.environment обязательны."
       />
 
       <Card className="help-card">
@@ -384,9 +505,11 @@ export default function HelpPage({ navigate }) {
           при загрузке архива через веб-интерфейс его можно выбрать в форме.
         </Paragraph>
         <Paragraph type="secondary" className="help-note">
-          HTTPS стенда с самоподписанным сертификатом работает без настройки: клиент создаёт REST
-          Assured с <Text code>relaxedHTTPSValidation()</Text> и не проверяет цепочку. Для
-          продакшена с валидным сертификатом эту настройку можно убрать.
+          В ручном клиенте HTTPS стенда с самоподписанным сертификатом работает без настройки:
+          клиент создаёт REST Assured с <Text code>relaxedHTTPSValidation()</Text>. В плагине
+          проверка TLS включена по умолчанию: для самоподписанного сертификата задайте{' '}
+          <Text code>reporter.insecureTls=true</Text>. Этот же режим разрешает fallback на HTTP,
+          если TLS на стенде недоступен; HTTPS без сертификата на сервере невозможен.
         </Paragraph>
       </Card>
 
@@ -398,11 +521,52 @@ export default function HelpPage({ navigate }) {
               key: 'junit5',
               label: 'JUnit 5',
               children: (
-                <IntegrationTab
-                  title="JUnit 5"
-                  description="ResultWriter отправляет статус на каждый тест или пачкой (reporter.batch); AllureResultsUploader — один архив при завершении JVM, после всех ретраев Surefire."
-                  entries={JUNIT5_BUNDLE}
-                  extra={<JUnit5Extra />}
+                <IntegrationMethods
+                  manual={(
+                    <IntegrationTab
+                      title="JUnit 5"
+                      description="ResultWriter отправляет статус на каждый тест или пачкой (reporter.batch); AllureResultsUploader — один архив при завершении JVM, после всех ретраев Surefire."
+                      entries={JUNIT5_BUNDLE}
+                      extra={<JUnit5Extra />}
+                    />
+                  )}
+                  plugin={(
+                    <PluginTab
+                      title="JUnit 5"
+                      description="Готовый адаптер ReporterSdk: listener загружается JUnit Platform автоматически, код тестов менять не нужно. Нужны Maven-зависимость и настройки Reporter."
+                      dependency={PLUGIN_JUNIT5_DEPS}
+                      registration={(
+                        <>
+                          <Title level={5}>Регистрация</Title>
+                          <Paragraph type="secondary">
+                            Дополнительная регистрация не нужна:{' '}
+                            <Text code>reporter-junit5</Text> содержит ServiceLoader-провайдер{' '}
+                            <Text code>TestExecutionListener</Text>. Старые{' '}
+                            <Text code>@ExtendWith</Text> и <Text code>META-INF/services</Text> для
+                            ручного <Text code>ResultWriter</Text>/uploader удалите.
+                          </Paragraph>
+                        </>
+                      )}
+                      archive={(
+                        <>
+                          <Title level={5}>Allure</Title>
+                          <Paragraph type="secondary">
+                            Для архива и шагов добавьте <Text code>allure-junit5</Text> (в примере
+                            выше) и включите автодетект extension:
+                          </Paragraph>
+                          <CodeBlock
+                            title="src/test/resources/junit-platform.properties"
+                            code={PLUGIN_JUNIT5_ALLURE_PROPERTIES}
+                          />
+                          <Paragraph type="secondary">
+                            Либо добавьте <Text code>@ExtendWith(AllureJunit5.class)</Text> на
+                            базовый класс. Это относится к Allure; listener Reporter загружается
+                            независимо.
+                          </Paragraph>
+                        </>
+                      )}
+                    />
+                  )}
                 />
               ),
             },
@@ -410,11 +574,55 @@ export default function HelpPage({ navigate }) {
               key: 'junit4',
               label: 'JUnit 4',
               children: (
-                <IntegrationTab
-                  title="JUnit 4"
-                  description="ReportingRunner регистрирует RunListener и планирует архив в testRunFinished, а ZIP уходит на выходе JVM. Один класс-раннер — и оба канала работают."
-                  entries={JUNIT4_BUNDLE}
-                  extra={<JUnit4Extra />}
+                <IntegrationMethods
+                  manual={(
+                    <IntegrationTab
+                      title="JUnit 4"
+                      description="ReportingRunner регистрирует RunListener и планирует архив в testRunFinished, а ZIP уходит на выходе JVM. Один класс-раннер — и оба канала работают."
+                      entries={JUNIT4_BUNDLE}
+                      extra={<JUnit4Extra />}
+                    />
+                  )}
+                  plugin={(
+                    <PluginTab
+                      title="JUnit 4"
+                      description="Готовый адаптер ReporterSdk: одна регистрация на базовом классе (ReportingRunner) или ReporterRule для классов со своим @RunWith. Остальное — Maven-зависимость и настройки."
+                      dependency={PLUGIN_JUNIT4_DEPS}
+                      registration={(
+                        <>
+                          <Title level={5}>Регистрация</Title>
+                          <Paragraph type="secondary">
+                            У JUnit 4 нет ServiceLoader для RunListener. Добавьте одну регистрацию
+                            на базовом классе:
+                          </Paragraph>
+                          <CodeBlock title="BaseTest.java — ReportingRunner" code={PLUGIN_JUNIT4_BASE} />
+                          <details className="help-details">
+                            <summary>Если у классов уже есть свой @RunWith (Parameterized, Suite, Mockito)</summary>
+                            <Paragraph type="secondary">
+                              Используйте <Text code>ReporterRule</Text> — правило оборачивает
+                              каждый тест:
+                            </Paragraph>
+                            <CodeBlock
+                              title="LoginTest.java — ReporterRule"
+                              code={PLUGIN_JUNIT4_RULE_BASE}
+                            />
+                          </details>
+                        </>
+                      )}
+                      archive={(
+                        <>
+                          <Title level={5}>Allure</Title>
+                          <Paragraph type="secondary">
+                            Плагин не регистрирует Allure. Оставьте существующую регистрацию{' '}
+                            <Text code>AllureJunit4</Text> (Surefire listener или собственный
+                            runner). Если раньше её добавлял ручной{' '}
+                            <Text code>ReportingRunner</Text>, перенесите регистрацию Allure
+                            отдельно.
+                          </Paragraph>
+                        </>
+                      )}
+                    />
+                  )}
                 />
               ),
             },
@@ -422,11 +630,45 @@ export default function HelpPage({ navigate }) {
               key: 'testng',
               label: 'TestNG',
               children: (
-                <IntegrationTab
-                  title="TestNG"
-                  description="ResultWriter (ITestListener) отправляет статусы (на каждый тест или пачкой), AllureResultsUploader (ISuiteListener) планирует архив в конце suite; ZIP уходит один раз на JVM. Слушатели подхватываются автоматически."
-                  entries={TESTNG_BUNDLE}
-                  extra={<TestNgExtra />}
+                <IntegrationMethods
+                  manual={(
+                    <IntegrationTab
+                      title="TestNG"
+                      description="ResultWriter (ITestListener) отправляет статусы (на каждый тест или пачкой), AllureResultsUploader (ISuiteListener) планирует архив в конце suite; ZIP уходит один раз на JVM. Слушатели подхватываются автоматически."
+                      entries={TESTNG_BUNDLE}
+                      extra={<TestNgExtra />}
+                    />
+                  )}
+                  plugin={(
+                    <PluginTab
+                      title="TestNG"
+                      description="Готовый адаптер ReporterSdk: TestNG сам загружает listener через ServiceLoader; testng.xml, @Listeners и META-INF/services добавлять не нужно."
+                      dependency={PLUGIN_TESTNG_DEPS}
+                      registration={(
+                        <>
+                          <Title level={5}>Регистрация</Title>
+                          <Paragraph type="secondary">
+                            Дополнительная регистрация не нужна:{' '}
+                            <Text code>reporter-testng</Text> подключается как{' '}
+                            <Text code>ITestNGListener</Text> через ServiceLoader. Старые слушатели
+                            из <Text code>testng.xml</Text>, <Text code>@Listeners</Text> и{' '}
+                            <Text code>META-INF/services</Text> удалите.
+                          </Paragraph>
+                        </>
+                      )}
+                      archive={(
+                        <>
+                          <Title level={5}>Allure</Title>
+                          <Paragraph type="secondary">
+                            Для архива добавьте <Text code>allure-testng</Text>. Свежие версии сами
+                            регистрируют <Text code>AllureTestNg</Text> через ServiceLoader; если{' '}
+                            <Text code>allure-results</Text> пуст, зарегистрируйте его вручную как
+                            раньше.
+                          </Paragraph>
+                        </>
+                      )}
+                    />
+                  )}
                 />
               ),
             },
@@ -436,6 +678,11 @@ export default function HelpPage({ navigate }) {
 
       <Card className="help-card" title="Настройки (system properties)">
         <Table rowKey="key" columns={propertyColumns} dataSource={properties} pagination={false} size="small" />
+        <Paragraph type="secondary" className="help-note">
+          Значения <Text code>cwi</Text>/<Text code>DSO</Text> относятся к ручному клиенту. В
+          плагине <Text code>reporter.project</Text> и <Text code>reporter.environment</Text>{' '}
+          обязательны; свойства с пометкой «только плагин» ручной клиент не читает.
+        </Paragraph>
         <Paragraph type="secondary" className="help-note">
           В IDE задайте их в VM options конфигурации запуска, в CI — через{' '}
           <Text code>systemPropertyVariables</Text> Surefire или <Text code>systemProperty</Text> Gradle:

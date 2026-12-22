@@ -3,7 +3,7 @@ import { Checkbox, Empty, Select, Typography } from 'antd'
 import SuiteTree from './SuiteTree'
 import TestDetailsPane from './TestDetailsPane'
 import ResultsChart from '../ResultsChart'
-import { buildResultsSummary, groupFailuresBySignature, needsAnalysis } from '../../utils/reportView'
+import { buildResultsSummary, groupFailuresBySignature, needsAnalysis, testDisplayName } from '../../utils/reportView'
 import { statusRank } from './meta'
 import { buildViewTree, collectGroupKeys, DEFAULT_VIEW, flattenTests, leafKey, VIEW_IDS } from './views'
 
@@ -41,7 +41,7 @@ function normalize(value) {
 
 function matchesSearch(row, needle) {
   if (!needle) return true
-  return [row.caseName, row.name, row.suiteName, row.path, row.message]
+  return [row.displayName, row.classDisplayName, row.caseName, row.name, row.suiteName, row.path, row.message]
     .some((value) => normalize(value).replace(/\s+/g, ' ').includes(needle))
 }
 
@@ -52,8 +52,8 @@ function ownerOf(row) {
 function compareTests(sort) {
   const direction = sort.dir === 'asc' ? 1 : -1
   if (sort.key === 'name') {
-    return (left, right) => direction * normalize(left.caseName || left.name)
-      .localeCompare(normalize(right.caseName || right.name), 'ru')
+    return (left, right) => direction * normalize(testDisplayName(left, ''))
+      .localeCompare(normalize(testDisplayName(right, '')), 'ru')
   }
   if (sort.key === 'duration') {
     return (left, right) => direction * ((left.durationMs ?? -1) - (right.durationMs ?? -1))

@@ -82,6 +82,8 @@ export class ResultsService {
       path: truncate(path, 300) as string,
       suiteName: truncate(firstString(body?.suiteName), 200),
       caseName: truncate(firstString(body?.caseName), 300),
+      displayName: truncate(firstString(body?.displayName), 300),
+      classDisplayName: truncate(firstString(body?.classDisplayName), 200),
       status: status as TestStatus,
       epic: truncate(firstString(body?.epic), 200),
       owner: truncate(firstString(body?.owner), 120),

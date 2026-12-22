@@ -296,6 +296,9 @@ body{background:var(--page-bg);color:var(--text)}.app-shell{background:var(--pag
 .help-card .ant-card-head-title{color:var(--text)}
 .help-card .ant-typography{max-width:980px}
 .help-card .ant-tabs-nav{margin-bottom:18px}
+.help-card .help-method-tabs > .ant-tabs-nav{margin-bottom:12px}
+.help-method-tabs > .ant-tabs-nav .ant-tabs-tab{font-size:14px}
+.help-plugin-alert{margin:12px 0 16px;border-radius:10px}
 .help-two-channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:4px 0 8px}
 .help-channel{border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:var(--surface-raised)}
 .help-channel h4{margin:0 0 8px;font-size:16px;color:var(--text)}

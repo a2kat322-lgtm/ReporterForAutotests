@@ -10,6 +10,10 @@ export interface RunPayload {
   path: string
   suiteName?: string
   caseName?: string
+  /** Method-level `@DisplayName` (or the Allure result `name`). */
+  displayName?: string
+  /** Class-level `@DisplayName` (the Allure `suite` label when it is not the raw class name). */
+  classDisplayName?: string
   status: TestStatus
   /** Allure behaviour hierarchy; imported runs take it from `labels.epic`. */
   epic?: string
@@ -29,6 +33,8 @@ export interface NormalizedRun {
   path: string
   suiteName: string | null
   caseName: string | null
+  displayName: string | null
+  classDisplayName: string | null
   status: TestStatus
   epic: string | null
   owner: string | null
@@ -71,6 +77,8 @@ export interface ReportResultRow {
   name: string
   suiteName: string | null
   caseName: string | null
+  displayName: string | null
+  classDisplayName: string | null
   epic: string | null
   owner: string | null
   circuit: string | null

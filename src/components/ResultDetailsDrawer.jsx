@@ -4,6 +4,7 @@ import { CaretDownOutlined, CaretRightOutlined, LinkOutlined } from '@ant-design
 import StatusTag from './StatusTag'
 import { getAttachmentUrl, getResultDetails } from '../services/dataService'
 import { formatDate, formatDuration } from '../utils/format'
+import { testDisplayName } from '../utils/reportView'
 
 const { Text, Title } = Typography
 
@@ -198,7 +199,7 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
       onClose={onClose}
       width={760}
       destroyOnClose
-      title={details ? (details.caseName || details.path) : 'Детали запуска'}
+      title={details ? testDisplayName(details, details.path) : 'Детали запуска'}
     >
       {loading ? <Spin /> : null}
       {error ? <Alert type="error" showIcon message={error} /> : null}
@@ -206,7 +207,7 @@ export default function ResultDetailsDrawer({ resultId, open, onClose }) {
         <>
           <div className="result-detail-header">
             <StatusTag status={details.status} />
-            <Title level={4} className="result-detail-title">{details.caseName || details.path}</Title>
+            <Title level={4} className="result-detail-title">{testDisplayName(details, details.path)}</Title>
             <Text type="secondary" className="period-id">{details.path}</Text>
           </div>
 

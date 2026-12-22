@@ -3,6 +3,14 @@ import { normalizeErrorMessage } from './errorSignature'
 const suiteFallback = 'Без набора'
 
 /**
+ * Human-readable test title shared by every report view. `@DisplayName` wins;
+ * older rows and API clients fall back to the pre-existing case/name fields.
+ */
+export function testDisplayName(row, fallback = 'Unknown test') {
+  return row?.displayName || row?.caseName || row?.name || row?.path || fallback
+}
+
+/**
  * A failed/broken case still needs analysis while nobody has put a failure
  * reason on it. `passed`, `skipped` and `no_run` rows never need it.
  */
@@ -87,7 +95,7 @@ export function buildReportView(results, filters) {
     suite.tests.push(test)
   }
   for (const suite of suites) {
-    suite.tests.sort((a, b) => (a.caseName || a.name || '').localeCompare(b.caseName || b.name || '', undefined, { sensitivity: 'base' }))
+    suite.tests.sort((a, b) => testDisplayName(a, '').localeCompare(testDisplayName(b, ''), undefined, { sensitivity: 'base' }))
   }
   suites.sort((a, b) => a.suiteName.localeCompare(b.suiteName, undefined, { sensitivity: 'base' }))
   return { tests: matched, suites, counts: tally }
