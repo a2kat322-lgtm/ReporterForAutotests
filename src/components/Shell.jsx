@@ -2,6 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { App, Button, Dropdown, Input, Layout, Modal, Space, Switch, Tooltip, Typography } from 'antd'
 import { BulbOutlined, ClockCircleOutlined, CodeOutlined, DeleteOutlined, DownOutlined, FolderOpenOutlined, LeftOutlined, MoonOutlined, PlusOutlined, RightOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
 import { createWorkspace, deleteWorkspace } from '../services/dataService'
+import NewYearGarland from './NewYearGarland'
 import { formatCount } from '../utils/format'
 
 const { Header, Sider, Content } = Layout
@@ -149,6 +150,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
       </Sider>
       <Layout>
         <Header className="topbar">
+          <NewYearGarland />
           <div className="topbar-left">
             <span className="breadcrumb-muted">Рабочее пространство</span>
             <RightOutlined />
