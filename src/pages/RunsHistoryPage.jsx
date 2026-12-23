@@ -40,7 +40,7 @@ function LaunchStatusBadges({ counts, total }) {
               className="suite-status-badge"
               style={{
                 backgroundColor: statusColors[status],
-                color: status === 'no_run' ? 'var(--text-on-action)' : 'var(--ink-on-bright)',
+                color: status === 'no_run' ? 'var(--on-grey-fill)' : 'var(--ink-on-bright)',
               }}
               data-status={status}
             >
