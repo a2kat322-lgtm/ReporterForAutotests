@@ -20,8 +20,8 @@ export function getStatusMeta(status) {
 }
 
 export function StatusIcon({ status, size = 14 }) {
-  const { Icon, text } = getStatusMeta(status)
-  return <Icon aria-hidden style={{ color: text, fontSize: size }} />
+  const { Icon, color } = getStatusMeta(status)
+  return <Icon aria-hidden style={{ color, fontSize: size }} />
 }
 
 export function StatusBadge({ status }) {
