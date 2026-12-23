@@ -98,10 +98,14 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
     }
   }
 
+  const logoSrc = colorMode === 'light'
+    ? (sidebarCollapsed ? '/reporter-favicon-light.svg' : '/reporter-logo-light.svg')
+    : (sidebarCollapsed ? '/reporter-favicon.svg' : '/reporter-logo.svg')
+
   return (
     <Layout className="app-shell">
       <Sider id="app-sidebar" width={232} collapsedWidth={72} collapsed={sidebarCollapsed} trigger={null} className={`sidebar${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
-        <div className="brand"><img src={colorMode === 'light' ? '/reporter-logo-light.svg' : '/reporter-logo.svg'} alt="Репортер автотестов" /></div>
+        <div className="brand"><img src={logoSrc} alt="Репортер автотестов" /></div>
         <Dropdown menu={{ items, selectedKeys: workspaceId != null ? [`workspace-${workspaceId}`] : [] }} trigger={['click']}>
           <div className="workspace" title={sidebarCollapsed ? (current?.name ?? 'Выберите пространство') : undefined}>
             <div className="workspace-avatar">{current ? current.name.slice(0, 2).toUpperCase() : '—'}</div>
