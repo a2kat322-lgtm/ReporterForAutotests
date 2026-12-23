@@ -2,10 +2,10 @@ import { Card, Empty, Progress, Typography } from 'antd'
 import { dateOnly, formatCount, percentOf, timeOfDay } from '../utils/format'
 
 const segments = [
-  { key: 'passed', label: 'Passed', color: '#4ade80' },
-  { key: 'failed', label: 'Failed', color: '#fb7185' },
-  { key: 'broken', label: 'Broken', color: '#fbbf24' },
-  { key: 'skipped', label: 'Skipped', color: '#9ca0af' },
+  { key: 'passed', label: 'Passed', color: 'var(--chart-passed)' },
+  { key: 'failed', label: 'Failed', color: 'var(--chart-failed)' },
+  { key: 'broken', label: 'Broken', color: 'var(--chart-broken)' },
+  { key: 'skipped', label: 'Skipped', color: 'var(--chart-skipped)' },
 ]
 
 // A failed test in a report of thousands is a fraction of a pixel on the bar,
@@ -48,7 +48,7 @@ export default function ReportsSummaryChart({ reports, summaries, cumulative }) 
           </div>
           <Progress
             percent={percentOf(cumulative.passed, cumulative.total) ?? 0}
-            strokeColor="#4ade80"
+            strokeColor="var(--chart-passed)"
             trailColor="var(--track)"
             showInfo
           />

@@ -30,9 +30,10 @@
 | Файл | Строк | Роль | Экспорты / ключевые сущности |
 | --- | ---: | --- | --- |
 | `main.jsx` | 5 | точка входа React | монтирует `<App />` в `#root`, `StrictMode` |
-| `App.jsx` | 91 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
+| `App.jsx` | 109 | провайдеры, тема, роутинг | `default App`; внутренние `getRoute`, `getPath`, `getInitialTheme`, `getInitialWorkspaceId` |
 | `constants.js` | 18 | константы UI | `envColors`, `environmentOptions`, `runOriginMeta`, `runOriginOptions` |
-| `styles.css` | 540 | темы и стили | CSS-переменные `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
+| `styles.css` | 747 | темы и стили | primitive-шкалы и семантические токены `:root`, `[data-theme="light"]`, стили таблиц, аналитики, матриц |
+| `theme/tokens.js` | 147 | токены Ant Design | `darkTokens`, `lightTokens` — зеркало семантических CSS-переменных для `ConfigProvider` |
 | `services/dataService.js` | 244 | HTTP-клиент | `getData`, `getPeriodAnalytics`, `getReportSchedule`, `upsertReportSchedule`, `deleteReportSchedule`, `runReportScheduleNow`, `getWorkspaces`, `getLaunches`, `getLaunch`, `getStorageUsage`, `purgeStorage`, `createWorkspace`, `deleteWorkspace`, `createPeriod`, `updatePeriod`, `deletePeriod`, `createReport`, `updateReport`, `deleteReport`, `updateResultFeedback`, `updateResultsFeedback`, `getAutomatedTests`, `createAutomatedTest`, `updateAutomatedTestsVisibility`, `deleteAutomatedTest`, `harvestAutomatedTests`, `importAllureResults` |
 | `utils/format.js` | 148 | форматирование | `formatDate`, `formatDateOnly`, `dateOnly`, `timeOfDay`, `formatBoundary`, `boundaryMoment`, `boundaryValue`, `boundaryApiValue`, `formatZonedDateTime`, `todayInZone`, `formatDuration`, `formatBytes`, `formatCount`, `percentOf`, `formatPercent` (проценты обрезаются до сотых) |
 | `utils/errorSignature.js` | 27 | нормализация ошибок | `normalizeErrorMessage` (id, line numbers, URL, числа) |
@@ -44,7 +45,7 @@
 | `pages/ReportsPage.jsx` | 144 | отчёты периода | `default ReportsPage`; внутри `save`, `remove`, колонки; `ReportModal` в режимах создания/редактирования |
 | `pages/HelpPage.jsx` + `pages/helpCode.js` | 712 + 986 | страница «Как подключить отчёт» и Java-код клиентов | `default HelpPage`; вкладки по фреймворкам JUnit 4/5 и TestNG, внутри — «Ручное подключение» и «Через плагин ReporterSdk»; `helpCode.js` экспортирует `REPORTER_CLIENT`, `JUNIT5_RESULT_WRITER`, `JUNIT5_UPLOADER`, `JUNIT4_RESULT_WRITER`, `JUNIT4_RUNNER`, `JUNIT4_RULE`, `TESTNG_RESULT_WRITER`, `TESTNG_UPLOADER` (генерируется из `docs/12-client-integration.md` скриптом `scripts/generate-help-code.mjs`) |
 | `pages/ReportPage.jsx` | 48 | результаты отчёта | `default ReportPage`; `ResultsExplorer`, импорт архива, drawer деталей |
-| `pages/RunsHistoryPage.jsx` | 186 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
+| `pages/RunsHistoryPage.jsx` | 244 | история запусков | `default RunsHistoryPage`; `LaunchStatusBadges`, фильтры поиска/окружения/источника, таблица прогонов |
 | `pages/LaunchReportPage.jsx` | 85 | отчёт одного прогона | `default LaunchReportPage`; шапка прогона, источник, предупреждения импорта, `ResultsExplorer`, кнопка «Открыть аналитику» |
 | `pages/LaunchAnalytics.jsx` | 3 | barrel ленивого маршрута | реэкспорт из `pages/launch-analytics/` |
 | `pages/launch-analytics/` | 6 файлов, ~440 | аналитика прогона | `LaunchAnalytics.jsx` (композиция), `metrics.js` (`buildLaunchMetrics`: wall-clock, параллелизм, уникальные тесты, повторы), `TimelineSection.jsx` + `timeline.js` (таймлайн: группировка по `host/thread`, fallback — упаковка интервалов), `RetriesTable.jsx`, `index.js`; разделы переиспользуются из `report-dashboard` |
@@ -54,7 +55,7 @@
 | `pages/period-analytics/` | 13 файлов, ~710 | аналитика периода | `PeriodAnalytics.jsx`, `constants.js`, `utils.js`; `components/*` — графики, `PeriodMatrix`, `ReportComparison`, таблицы владельцев/наборов |
 | `components/charts/` | 11 файлов, ~800 | SVG-графики аналитики | `index.js` — barrel; `StackedBarChart`, `ColumnChart`, `LineChart`, `DonutChart`, `BoxPlot`, `DurationProfile`, `ParetoChart`, `TimelineChart`; общие `chartUtils.js` и `ChartPrimitives.jsx` |
 | `components/MetricCard.jsx` | 11 | плитка KPI | общая для аналитики отчёта и периода |
-| `components/Shell.jsx` | 148 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
+| `components/Shell.jsx` | 170 | каркас, workspace switcher, тема, сворачиваемый сайдбар | `default Shell` |
 | `components/PageHeading.jsx` | 16 | заголовок страницы | `default PageHeading` |
 | `components/StatusTag.jsx` | 15 | тег статуса | `default StatusTag` |
 | `components/ReportTables.jsx` | 214 | таблицы наборов/кейсов | `SuiteTable`, `CaseTable`; внутри `getCaseColumns`; пробрасывает группы ошибок в форму падения |

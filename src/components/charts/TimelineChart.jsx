@@ -68,7 +68,7 @@ export function TimelineChart({ lanes, zoomStart, zoomEnd, series, onSelect }) {
       <svg viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label="Таймлайн запусков тестов по потокам">
         <defs>
           <pattern id={RETRY_PATTERN_ID} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,0.38)" strokeWidth="2" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--ink-on-bright)" strokeOpacity="0.38" strokeWidth="2" />
           </pattern>
         </defs>
 
@@ -115,7 +115,7 @@ export function TimelineChart({ lanes, zoomStart, zoomEnd, series, onSelect }) {
                       width={barWidth}
                       height={BAR_HEIGHT}
                       rx="3"
-                      fill={meta?.color ?? '#9ca0af'}
+                      fill={meta?.color ?? 'var(--chart-skipped)'}
                       stroke="var(--surface)"
                       strokeWidth="1"
                       role={interactive ? 'button' : undefined}

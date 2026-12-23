@@ -8,6 +8,7 @@ import dayjs from 'dayjs'
 dayjs.locale('ru')
 import Dashboard from './pages/Dashboard'
 import { SettingsProvider } from './settings/SettingsContext'
+import { darkTokens, lightTokens } from './theme/tokens'
 import './styles.css'
 
 function getRoute() {
@@ -49,10 +50,9 @@ function getPath(route) {
   return '/'
 }
 
-// Hoisted so the object identity only changes when the theme actually flips;
-// ConfigProvider compares its theme prop by reference.
-const lightTokens = { colorPrimary: '#7c3aed', colorBgBase: '#f5f6fa', colorBgContainer: '#ffffff', colorBorder: '#e5e7eb', colorText: '#20212a', colorTextSecondary: '#737684', borderRadius: 10, fontSize: 16, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
-const darkTokens = { colorPrimary: '#8b5cf6', colorBgBase: '#0f1015', colorBgContainer: '#171820', colorBorder: '#292b38', borderRadius: 10, fontSize: 16, fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }
+// Theme tokens are hoisted module constants (src/theme/tokens.js): ConfigProvider
+// compares its theme prop by reference, so the object identity must not change
+// unless the theme flips.
 
 function getInitialTheme() {
   try { return localStorage.getItem('reporter-for-autotests-theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' }

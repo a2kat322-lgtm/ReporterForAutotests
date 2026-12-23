@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { App, Button, Dropdown, Input, Layout, Modal, Space, Switch, Tooltip, Typography } from 'antd'
 import { BulbOutlined, ClockCircleOutlined, CodeOutlined, DeleteOutlined, DownOutlined, FolderOpenOutlined, LeftOutlined, MoonOutlined, PlusOutlined, RightOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons'
 import { createWorkspace, deleteWorkspace } from '../services/dataService'
@@ -9,6 +9,22 @@ const { Text } = Typography
 
 const pageTitles = { periods: 'Тестовые периоды', runs: 'История запусков', launchAnalytics: 'Аналитика прогона', help: 'Как подключить отчёт', settings: 'Настройки' }
 
+const compactSidebarQuery = '(max-width: 800px)'
+
+function subscribeCompactSidebar(callback) {
+  const media = window.matchMedia(compactSidebarQuery)
+  media.addEventListener('change', callback)
+  return () => media.removeEventListener('change', callback)
+}
+
+function getCompactSidebarSnapshot() {
+  return window.matchMedia(compactSidebarQuery).matches
+}
+
+function getCompactSidebarServerSnapshot() {
+  return false
+}
+
 export default function Shell({ children, route, navigate, colorMode, onToggleTheme, workspaces, workspaceId, onSelectWorkspace, onReloadWorkspaces }) {
   const { message, modal } = App.useApp()
   const [creating, setCreating] = useState(false)
@@ -16,6 +32,7 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('reporter-for-autotests-sidebar-collapsed') === 'true' } catch { return false }
   })
+  const compactViewport = useSyncExternalStore(subscribeCompactSidebar, getCompactSidebarSnapshot, getCompactSidebarServerSnapshot)
 
   const toggleSidebar = () => setSidebarCollapsed((collapsed) => {
     const nextCollapsed = !collapsed
@@ -98,9 +115,10 @@ export default function Shell({ children, route, navigate, colorMode, onToggleTh
     }
   }
 
+  const compactLogo = sidebarCollapsed || compactViewport
   const logoSrc = colorMode === 'light'
-    ? (sidebarCollapsed ? '/reporter-favicon-light.svg' : '/reporter-logo-light.svg')
-    : (sidebarCollapsed ? '/reporter-favicon.svg' : '/reporter-logo.svg')
+    ? (compactLogo ? '/reporter-favicon-light.svg' : '/reporter-logo-light.svg')
+    : (compactLogo ? '/reporter-favicon.svg' : '/reporter-logo.svg')
 
   return (
     <Layout className="app-shell">

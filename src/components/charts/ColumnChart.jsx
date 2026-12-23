@@ -1,7 +1,7 @@
 import { EmptyChart } from './ChartPrimitives'
 import { WIDTH, axisTicks, truncate } from './chartUtils'
 
-export function ColumnChart({ rows, labelKey = 'label', valueKey = 'value', height = 260, color = '#8b5cf6', valueFormatter = (value) => value }) {
+export function ColumnChart({ rows, labelKey = 'label', valueKey = 'value', height = 260, color = 'var(--primary-500)', valueFormatter = (value) => value }) {
   if (!rows.length) return <EmptyChart label="Нет данных" />
 
   const margin = { top: 22, right: 16, bottom: 46, left: 42 }

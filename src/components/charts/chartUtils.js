@@ -1,5 +1,5 @@
 export const WIDTH = 720
-export const PALETTE = ['#8b5cf6', '#4ade80', '#fb7185', '#fbbf24', '#38bdf8', '#9ca0af', '#a78bfa']
+export const PALETTE = ['var(--primary-500)', 'var(--chart-passed)', 'var(--chart-failed)', 'var(--chart-broken)', 'var(--chart-info)', 'var(--chart-skipped)', 'var(--primary-400)']
 
 export function truncate(value, limit = 16) {
   const text = String(value ?? '')
